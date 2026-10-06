@@ -135,6 +135,10 @@
       "path": "../LzyGaokaoHelper",
     },
     {
+      "name": "LzyGaokaoHelper-v2（后端·只读参考）",
+      "path": "../LzyGaokaoHelper-v2",
+    },
+    {
       "path": "../../软件工程（专科起点）（全日制本科）/2F 学校课程学习/2025-2026-2/毕业设计（论文）/选题实现/开发实现过程文件",
     },
   ],
