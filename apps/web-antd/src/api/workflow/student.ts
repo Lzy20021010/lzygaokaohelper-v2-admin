@@ -1,0 +1,324 @@
+// Workflow 模块 API - 考生管理相关接口
+import { requestClient } from '#/api/request';
+
+export interface Student {
+  id: number;
+  name?: string; // 允许为空（根据后端返回数据）
+  gender: 'F' | 'M';
+  mobile?: string; // 允许为空
+  wechat?: string;
+  origin_area?: string; // 考生来源地（可选）
+  admission_year: number; // 招生年份（后端实际字段名）
+  exam_type: 'GK' | 'VE'; // GK: 普通高考，VE: 高职分类
+  candidate_type: string;
+  optional_subjects?: string; // 如："CH,GE"
+  score?: number;
+  rank?: number;
+  health_restrictions?: string; // 体检受限情况（允许为空）
+  consultant?: number;
+  order_date?: string; // 接单时间，格式：YYYY-MM-DD（允许为空）
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StudentListParams {
+  admission_year?: number; // 招生年份搜索参数（统一使用 admission_year）
+  exam_type?: 'GK' | 'VE';
+  candidate_type?: string;
+  consultant_id?: number;
+  search?: string;
+  page_size?: number;
+  page?: number;
+  ordering?: string; // 排序字段，如：'id', '-created_at' 等
+}
+
+export interface StudentProfile {
+  raw_demand?: string;
+  notes?: string; // 咨询备注
+  preferences?: {
+    career_goal?: null | string; // 职业目标
+    constraint_req?: {
+      target_region_only: boolean;
+      tuition_max?: null | number;
+      tuition_pref: string;
+    };
+    // 兼容旧字段（手动填写的偏好）
+    cost_sensitivity?: 'high' | 'low' | 'medium';
+    exam_category?: null | {
+      admission_year: number;
+      category: string;
+      conf: number;
+      lvl: string;
+      map_version: string;
+      type: string;
+    };
+    // AI分析返回的完整字段
+    major_preference?: Array<{
+      cat: string;
+      conf: number;
+      lvl: string;
+      name: string;
+      pri: number;
+    }>;
+    metadata?: {
+      admission_year: number;
+      len: number;
+      map_version: string;
+      model: string;
+      src: string;
+      time: string;
+    };
+    region_preference?: Array<{
+      cty?: null | string;
+      lvl: string;
+      pri: number;
+      prv: string;
+      rsn: string;
+    }>;
+    risk_tol?: string; // 风险承受能力
+    sch_type?: null | string; // 学校类型
+    school_type_preference?: string[];
+    score_req?: null | {
+      exp_rank?: null | number;
+      exp_score?: null | number;
+      score_range?: null | Record<string, number>;
+    };
+    special_req?: string[]; // 特殊要求列表
+  };
+  geo_recommendations?: {
+    cities?: string[];
+    reason?: string;
+  };
+}
+
+// 选项常量
+export const EXAM_TYPE_OPTIONS = [
+  { label: '普通高考', value: 'GK' },
+  { label: '高职分类考试', value: 'VE' },
+];
+
+export const GENDER_OPTIONS = [
+  { label: '男', value: 'M' },
+  { label: '女', value: 'F' },
+];
+
+// AI分析结果枚举映射（参照后端QwenAnalyzer.py定义）
+export const RISK_TOLERANCE_OPTIONS = [
+  { label: '激进型', value: 'AG' },
+  { label: '稳健型', value: 'BA' },
+  { label: '保守型', value: 'CO' },
+];
+
+export const SCHOOL_TYPE_OPTIONS = [
+  { label: '本科', value: 'UG' },
+  { label: '专科', value: 'JC' },
+  { label: '985', value: '98' },
+  { label: '211', value: '21' },
+  { label: '双一流', value: 'DF' },
+  { label: '公办', value: 'GA' },
+  { label: '民办', value: 'PR' },
+  { label: '中外合作', value: 'ZF' },
+];
+
+export const CAREER_GOAL_OPTIONS = [
+  { label: '就业', value: 'EM' },
+  { label: '考研', value: 'PG' },
+  { label: '考公', value: 'CS' },
+  { label: '创业', value: 'EN' },
+  { label: '留学', value: 'SA' },
+  { label: '专升本', value: 'UB' },
+];
+
+/**
+ * 获取枚举标签
+ */
+export function getEnumLabel(
+  options: Array<{ label: string; value: string }>,
+  value: string,
+): string {
+  const option = options.find((opt) => opt.value === value);
+  return option ? option.label : value;
+}
+
+/**
+ * 获取考生列表（支持搜索、过滤）
+ */
+export async function getStudentList(params?: StudentListParams) {
+  const response = await requestClient.get<any>('/workflow/api/students/', {
+    params,
+  });
+
+  // 处理后端返回的分页数据格式
+  // 后端可能返回：{success: true, data: [], count: 8} 或 {count, results}
+  if (response && typeof response === 'object') {
+    if ('data' in response && Array.isArray(response.data)) {
+      return response.data;
+    }
+    if ('results' in response && Array.isArray(response.results)) {
+      return response.results;
+    }
+  }
+
+  // 如果已经是数组，直接返回
+  return response || [];
+}
+
+/**
+ * 获取考生详情
+ */
+export async function getStudentDetail(id: number) {
+  const response = await requestClient.get<any>(
+    `/workflow/api/students/${id}/`,
+  );
+  console.warn('[API] getStudentDetail 返回结果:', response);
+
+  // 后端可能返回分页格式 { success: true, data: {...} }
+  // 直接返回整个响应对象，让调用方决定如何提取
+  return response;
+}
+
+/**
+ * 创建考生
+ */
+export async function createStudent(data: Partial<Student>) {
+  return requestClient.post<Student>('/workflow/api/students/', data);
+}
+
+/**
+ * 更新考生
+ */
+export async function updateStudent(id: number, data: Partial<Student>) {
+  return requestClient.put<Student>(`/workflow/api/students/${id}/`, data);
+}
+
+/**
+ * 删除考生
+ */
+export async function deleteStudent(id: number) {
+  return requestClient.delete(`/workflow/api/students/${id}/`);
+}
+
+/**
+ * 获取考生档案
+ */
+export async function getStudentProfile(studentId: number) {
+  try {
+    const response = await requestClient.get<any>(
+      `/workflow/api/students/${studentId}/profile/`,
+    );
+
+    // 后端返回格式：{ success: true, data: {...}, from_cache: false }
+    if (
+      response &&
+      typeof response === 'object' && // 成功的情况
+      'data' in response
+    ) {
+      return response.data as StudentProfile;
+    }
+
+    // 如果直接返回数据对象
+    return response as StudentProfile;
+  } catch (error: any) {
+    // 检查是否是"档案不存在"的业务错误
+    const errorMessage = error?.message || '';
+    const isProfileNotFound =
+      errorMessage === '档案记录不存在' ||
+      errorMessage.includes('档案记录不存在');
+
+    if (isProfileNotFound) {
+      // 静默处理，返回null
+      console.warn('考生档案不存在');
+      return null;
+    }
+
+    // 其他错误继续抛出（如网络错误、服务器错误等）
+    throw error;
+  }
+}
+
+/**
+ * 创建/更新考生档案
+ * @param studentId 考生ID
+ * @param data 档案数据
+ * @param isUpdate 是否为更新操作（true=PUT更新，false=POST创建）
+ */
+export async function saveStudentProfile(
+  studentId: number,
+  data: StudentProfile,
+  isUpdate: boolean = false,
+) {
+  // 根据isUpdate参数选择HTTP方法
+  const response = await (isUpdate
+    ? requestClient.put<any>(
+        `/workflow/api/students/${studentId}/profile/`,
+        data,
+      )
+    : requestClient.post<any>(
+        `/workflow/api/students/${studentId}/profile/`,
+        data,
+      ));
+
+  // 后端返回格式：{ success: true, message: '...', data: {...} }
+  if (response && typeof response === 'object') {
+    // 如果返回了success字段且为false，说明请求失败
+    if ('success' in response && response.success === false) {
+      const error: any = new Error(response.message || '保存档案失败');
+      throw error;
+    }
+
+    // 成功的情况
+    if ('data' in response) {
+      return response.data as StudentProfile;
+    }
+  }
+
+  // 如果直接返回数据对象
+  return response as StudentProfile;
+}
+
+/**
+ * 获取咨询师列表（仅限高考咨询师角色）
+ */
+export async function getCounselorList() {
+  const response = await requestClient.get<any>(
+    '/user_role/api/counselors/', // 使用后端提供的咨询师列表 API
+  );
+
+  // 处理后端返回的分页数据格式 {success: true, data: [...]}
+  if (response && typeof response === 'object') {
+    // 如果有 data 字段，返回 data 数组
+    if ('data' in response && Array.isArray(response.data)) {
+      return response.data as UserInfo[];
+    }
+    // 如果有 results 字段（DRF 标准格式），返回 results 数组
+    if ('results' in response && Array.isArray(response.results)) {
+      return response.results as UserInfo[];
+    }
+  }
+
+  // 如果直接是数组，直接返回
+  return Array.isArray(response) ? response : [];
+}
+
+/**
+ * 获取当前用户信息
+ */
+export async function getUserInfoApi() {
+  return requestClient.get<UserInfo>('/user_role/api/auth/profile/');
+}
+
+/**
+ * User 信息接口（与后端 CounselorSerializer 对应）
+ */
+export interface UserInfo {
+  id: number;
+  username: string;
+  name?: string; // 姓名（可能是 first_name + last_name 的组合）
+  first_name?: string; // 名
+  last_name?: string; // 姓
+  title?: string; // 角色显示名称
+  mobile?: string;
+  email?: string;
+  role?: string;
+  role_display?: string;
+}
