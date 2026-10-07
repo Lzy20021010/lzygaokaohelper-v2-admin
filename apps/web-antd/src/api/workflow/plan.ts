@@ -1,44 +1,100 @@
 /**
  * Workflow 模块 API - 志愿方案管理相关接口
+ *
+ * 字段契约与后端 workflow/serializers/PlanSerializers.py（PlanSerializer）
+ * 及 workflow/models/PlanModel.py 对齐。
+ * 后端响应为 { success, data } 包装，统一经 unwrap 解包为裸数据。
  */
 import { requestClient } from '#/api/request';
 
-export type PlanType = 'CS' | 'SD'; // CS:咨询师，SD:考生
+import { unwrap } from './unwrap';
 
-export interface PlanContent {
-  optimal_plan?: Array<{
-    gradient?: 'rush' | 'safe' | 'stable';
-    major: string;
-    probability?: number;
-    university: string;
-  }>;
-  success_rate?: number;
-  gradient_distribution?: {
-    rush: number;
-    safe: number;
-    stable: number;
-  };
+/** 方案类型：AI=AI生成方案，CS=高考咨询师方案，SD=考生最终方案 */
+export type PlanType = 'AI' | 'CS' | 'SD';
+
+/** 导出格式（后端 PlanExportView 支持 pdf|word|excel） */
+export type ExportFormat = 'excel' | 'pdf' | 'word';
+
+/** 单个志愿条目（content.optimal_plan 中的元素，AI 方案） */
+export interface PlanVolunteerItem {
+  volunteer_index?: number;
+  university_code?: string;
+  university_name?: string;
+  major_code?: string;
+  major_name?: string;
+  /** 梯度标签（冲/稳/保） */
+  gradient_label?: string;
+  /** 录取概率 */
+  probability?: number;
+  [key: string]: any;
 }
 
+/** 方案内容 JSONField 结构（AI 方案含以下关键信息） */
+export interface PlanContent {
+  optimal_plan?: PlanVolunteerItem[];
+  /** 预估成功率 */
+  success_rate?: number;
+  /** 梯度分布统计 */
+  gradient_distribution?: Record<string, any>;
+  /** 总志愿数 */
+  total_slots?: number;
+  /** 生成时间 */
+  generated_at?: null | string;
+  [key: string]: any;
+}
+
+/** 最优方案摘要条目（序列化器从 content.optimal_plan 提取前 5 个志愿） */
+export interface OptimalPlanSummaryItem {
+  volunteer_index?: number;
+  university_name?: string;
+  major_name?: string;
+  gradient_label?: string;
+  probability?: number;
+}
+
+/** 志愿方案接口（对应后端 PlanSerializer） */
 export interface Plan {
   id: number;
+  /** 学生 ID（外键 pk，只读） */
   student: number;
+  /** 学生姓名 */
+  student_name?: string;
   name: string;
   type: PlanType;
+  /** 方案类型中文名 */
+  type_display?: string;
   content: PlanContent;
   is_final: boolean;
   created_at?: string;
   updated_at?: string;
+
+  // ===== AI 方案解析字段（只读，动态提取自 content）=====
+  /** 最优方案摘要（前 5 个志愿） */
+  optimal_plan_summary?: null | OptimalPlanSummaryItem[];
+  /** 梯度分布统计 */
+  gradient_distribution?: null | Record<string, any>;
+  /** 预估成功率 */
+  success_rate?: null | number;
+  /** 总志愿数 */
+  total_slots?: null | number;
+  /** 生成时间 */
+  generated_at?: null | string;
 }
 
+/** 单方案导出参数（export_format 以 query 参数传递） */
 export interface ExportParams {
-  format: 'excel' | 'pdf' | 'word';
-  template?: 'custom' | 'standard';
+  format: ExportFormat;
 }
 
+/** 批量导出参数（对应后端 BatchExportView request.data 字段） */
 export interface BatchExportParams {
-  plan_ids: number[];
-  format: 'excel' | 'pdf' | 'word';
+  /** 方案 ID 列表（推荐，精确控制） */
+  plan_ids?: number[];
+  /** 学生 ID 列表（与 plan_ids 二选一，导出其名下方案） */
+  student_ids?: number[];
+  /** 导出格式，默认 excel */
+  format?: ExportFormat;
+  /** 是否仅导出最终方案（使用 student_ids 时生效），默认 true */
   is_final_only?: boolean;
 }
 
@@ -46,33 +102,42 @@ export interface BatchExportParams {
  * 获取学生方案列表
  */
 export async function getStudentPlans(studentId: number) {
-  return requestClient.get<Plan[]>(
+  const response = await requestClient.get<any>(
     `/workflow/api/students/${studentId}/plans/`,
   );
+  return unwrap<Plan[]>(response);
 }
 
 /**
  * 获取方案详情
  */
 export async function getPlanDetail(planId: number) {
-  return requestClient.get<Plan>(`/workflow/api/plans/${planId}/`);
+  const response = await requestClient.get<any>(
+    `/workflow/api/plans/${planId}/`,
+  );
+  return unwrap<Plan>(response);
 }
 
 /**
  * 创建方案
  */
 export async function createPlan(studentId: number, data: Partial<Plan>) {
-  return requestClient.post<Plan>(
+  const response = await requestClient.post<any>(
     `/workflow/api/students/${studentId}/plans/`,
     data,
   );
+  return unwrap<Plan>(response);
 }
 
 /**
  * 更新方案
  */
 export async function updatePlan(planId: number, data: Partial<Plan>) {
-  return requestClient.put<Plan>(`/workflow/api/plans/${planId}/`, data);
+  const response = await requestClient.put<any>(
+    `/workflow/api/plans/${planId}/`,
+    data,
+  );
+  return unwrap<Plan>(response);
 }
 
 /**
@@ -84,19 +149,22 @@ export async function deletePlan(planId: number) {
 
 /**
  * 导出单个方案
+ * 后端契约：POST /workflow/api/plans/{id}/export/?export_format=pdf|word|excel
+ * export_format 走 query 参数，响应为文件二进制流。
  */
 export async function exportPlan(planId: number, params: ExportParams) {
   return requestClient.post<Blob>(
     `/workflow/api/plans/${planId}/export/`,
-    params,
+    undefined,
     {
+      params: { export_format: params.format },
       responseType: 'blob',
     },
   );
 }
 
 /**
- * 批量导出方案
+ * 批量导出方案（请求体含 plan_ids/student_ids/format/is_final_only）
  */
 export async function batchExportPlans(params: BatchExportParams) {
   return requestClient.post<Blob>('/workflow/api/plans/batch-export/', params, {

@@ -1,86 +1,139 @@
 /**
  * Workflow 模块 API - 订单管理相关接口
+ *
+ * 字段契约与后端 workflow/serializers/OrderSerializers.py 对齐
+ * （ServiceOrderSerializer / PaymentSerializer）。
+ * 后端响应为 { success, data, count? } 包装，统一经 unwrap 解包为裸数据。
  */
 import { requestClient } from '#/api/request';
 
+import { unwrap } from './unwrap';
+
+/** 服务类型：GP=福建高职分类考试志愿填报规划1V1咨询，VP=福建高考志愿填报规划1V1咨询 */
+export type ServiceType = 'GP' | 'VP';
+
+/** 支付状态：UP=未支付，PL=部分支付，PD=已付清，RF=已退款 */
+export type PaymentStatus = 'PD' | 'PL' | 'RF' | 'UP';
+
+/** 支付方式：WC=微信，AL=支付宝，BK=银行转账 */
+export type PaymentMethod = 'AL' | 'BK' | 'WC';
+
+/** 订单接口（对应后端 ServiceOrderSerializer） */
 export interface Order {
   id: number;
+  /** 学生 ID（外键 pk，只读） */
   student: number;
-  service_type: 'GP' | 'VP'; // GP:高职分类，VP:普通高考
-  total_amount: number;
-  paid_amount?: number;
-  status?: 'PAID' | 'PARTIAL' | 'REFUNDED' | 'UNPAID';
-  notes?: string;
+  /** 学生 ID（序列化器冗余字段） */
+  student_id: number;
+  /** 学生姓名（考生未登记姓名时为 null） */
+  student_name: null | string;
+  /** 咨询师用户名（学生未分配咨询师时为 null） */
+  consultant_name: null | string;
+  service_type: ServiceType;
+  /** 服务类型中文名 */
+  service_type_display: string;
+  /** 订单总额（DecimalField 序列化为字符串） */
+  total_amount: string;
+  /** 已付金额（DecimalField 序列化为字符串） */
+  paid_amount: string;
+  payment_status: PaymentStatus;
+  /** 支付状态中文名 */
+  payment_status_display: string;
+  notes?: null | string;
   created_at?: string;
   updated_at?: string;
+  /** 嵌套支付记录（详情/缓存路径返回） */
+  payments?: Payment[];
 }
 
+/** 支付记录接口（对应后端 PaymentSerializer） */
 export interface Payment {
   id: number;
+  /** 订单 ID（外键 pk） */
   order: number;
-  amount: number;
-  payment_method: 'ALIPAY' | 'BANK' | 'WECHAT';
-  transaction_id?: string;
-  pay_time?: string;
-  notes?: string;
-  created_at?: string;
+  /** 订单 ID（序列化器冗余字段） */
+  order_id: number;
+  /** 支付金额（DecimalField 序列化为字符串） */
+  amount: string;
+  payment_method: PaymentMethod;
+  /** 支付方式中文名 */
+  payment_method_display: string;
+  /** 第三方支付平台流水号 */
+  transaction_id?: null | string;
+  /** 支付时间 */
+  pay_time?: null | string;
+  notes?: null | string;
 }
 
 /**
  * 获取学生订单列表
  */
 export async function getStudentOrders(studentId: number) {
-  return requestClient.get<Order[]>(
+  const response = await requestClient.get<any>(
     `/workflow/api/students/${studentId}/orders/`,
   );
+  return unwrap<Order[]>(response);
 }
 
 /**
  * 获取订单详情
  */
 export async function getOrderDetail(orderId: number) {
-  return requestClient.get<Order>(`/workflow/api/orders/${orderId}/`);
+  const response = await requestClient.get<any>(
+    `/workflow/api/orders/${orderId}/`,
+  );
+  return unwrap<Order>(response);
 }
 
 /**
  * 创建订单
  */
 export async function createOrder(studentId: number, data: Partial<Order>) {
-  return requestClient.post<Order>(
+  const response = await requestClient.post<any>(
     `/workflow/api/students/${studentId}/orders/`,
     data,
   );
+  return unwrap<Order>(response);
 }
 
 /**
  * 更新订单
  */
 export async function updateOrder(orderId: number, data: Partial<Order>) {
-  return requestClient.put<Order>(`/workflow/api/orders/${orderId}/`, data);
+  const response = await requestClient.put<any>(
+    `/workflow/api/orders/${orderId}/`,
+    data,
+  );
+  return unwrap<Order>(response);
 }
 
 /**
  * 获取订单支付记录列表
  */
 export async function getOrderPayments(orderId: number) {
-  return requestClient.get<Payment[]>(
+  const response = await requestClient.get<any>(
     `/workflow/api/orders/${orderId}/payments/`,
   );
+  return unwrap<Payment[]>(response);
 }
 
 /**
  * 创建支付记录
  */
 export async function createPayment(orderId: number, data: Partial<Payment>) {
-  return requestClient.post<Payment>(
+  const response = await requestClient.post<any>(
     `/workflow/api/orders/${orderId}/payments/`,
     data,
   );
+  return unwrap<Payment>(response);
 }
 
 /**
  * 获取支付记录详情
  */
 export async function getPaymentDetail(paymentId: number) {
-  return requestClient.get<Payment>(`/workflow/api/payments/${paymentId}/`);
+  const response = await requestClient.get<any>(
+    `/workflow/api/payments/${paymentId}/`,
+  );
+  return unwrap<Payment>(response);
 }
