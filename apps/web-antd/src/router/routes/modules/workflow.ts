@@ -63,69 +63,76 @@ const routes: RouteRecordRaw[] = [
           activePath: '/workflow/students', // 高亮"考生管理"菜单路径
         },
       },
+      // ===== FE-A1（QA-1 方案 B）：考生中心化路由 =====
+      // 订单/进度/方案 6 条业务路由全部平级挂在 /workflow 的 children 下，
+      // 不再使用「父路由带 component + children」形式（消除 P-5：父组件模板
+      // 无 <router-view /> 导致 :id/detail 子路由渲染不出来）。
+      // 参数名固定 studentId / orderId / planId，与后端 /students/{student_pk}/... 对齐（消除 P-2）。
       {
+        name: 'StudentOrders',
+        path: 'students/:studentId/orders',
+        component: () => import('#/views/workflow/order/list.vue'),
         meta: {
           icon: 'lucide:shopping-cart',
           title: '订单管理',
+          hideInMenu: true,
+          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
         },
-        name: 'OrderManagement',
-        path: 'orders',
-        component: () => import('#/views/workflow/order/list.vue'),
-        children: [
-          {
-            name: 'OrderDetail',
-            path: ':id/detail',
-            component: () => import('#/views/workflow/order/detail.vue'),
-            meta: {
-              icon: 'lucide:receipt',
-              title: '订单详情',
-              hideInMenu: true,
-              activePath: '/workflow/orders', // 高亮"订单管理"菜单路径
-            },
-          },
-        ],
       },
       {
+        name: 'StudentOrderDetail',
+        path: 'students/:studentId/orders/:orderId/detail',
+        component: () => import('#/views/workflow/order/detail.vue'),
+        meta: {
+          icon: 'lucide:receipt',
+          title: '订单详情',
+          hideInMenu: true,
+          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
+        },
+      },
+      {
+        name: 'StudentProgress',
+        path: 'students/:studentId/progress',
+        component: () => import('#/views/workflow/progress/track.vue'),
         meta: {
           icon: 'lucide:trending-up',
           title: '服务进度',
+          hideInMenu: true,
+          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
         },
-        name: 'ProgressTracking',
-        path: 'progress',
-        component: () => import('#/views/workflow/progress/track.vue'),
       },
       {
+        name: 'StudentPlans',
+        path: 'students/:studentId/plans',
+        component: () => import('#/views/workflow/plan/list.vue'),
         meta: {
           icon: 'lucide:file-check',
           title: '志愿方案',
+          hideInMenu: true,
+          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
         },
-        name: 'VolunteerPlan',
-        path: 'plans',
-        component: () => import('#/views/workflow/plan/list.vue'),
-        children: [
-          {
-            name: 'PlanDetail',
-            path: ':id/detail',
-            component: () => import('#/views/workflow/plan/detail.vue'),
-            meta: {
-              icon: 'lucide:file-spreadsheet',
-              title: '方案详情',
-              hideInMenu: true,
-              activePath: '/workflow/plans', // 高亮"志愿方案"菜单路径
-            },
-          },
-          {
-            name: 'PlanExport',
-            path: ':id/export',
-            component: () => import('#/views/workflow/plan/export.vue'),
-            meta: {
-              icon: 'lucide:download',
-              title: '方案导出',
-              hideInMenu: true,
-              activePath: '/workflow/plans', // 高亮"志愿方案"菜单路径
-            },
-          },
-        ],
+      },
+      {
+        name: 'StudentPlanDetail',
+        path: 'students/:studentId/plans/:planId/detail',
+        component: () => import('#/views/workflow/plan/detail.vue'),
+        meta: {
+          icon: 'lucide:file-spreadsheet',
+          title: '方案详情',
+          hideInMenu: true,
+          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
+        },
+      },
+      {
+        name: 'StudentPlanExport',
+        path: 'students/:studentId/plans/:planId/export',
+        component: () => import('#/views/workflow/plan/export.vue'),
+        meta: {
+          icon: 'lucide:download',
+          title: '方案导出',
+          hideInMenu: true,
+          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
+        },
       },
     ],
   },

@@ -134,17 +134,17 @@ function handleViewProfile() {
 
 // 导航到订单管理
 function navigateToOrder() {
-  router.push('/workflow/orders');
+  router.push(`/workflow/students/${studentId.value}/orders`);
 }
 
 // 导航到服务进度
 function navigateToProgress() {
-  router.push('/workflow/progress');
+  router.push(`/workflow/students/${studentId.value}/progress`);
 }
 
 // 导航到志愿方案
 function navigateToPlan() {
-  router.push('/workflow/plans');
+  router.push(`/workflow/students/${studentId.value}/plans`);
 }
 
 onMounted(() => {
