@@ -137,8 +137,11 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
       const url = error?.config?.url || '';
       const isSilentError =
         // 考生档案不存在的情况，由页面自行处理
-        url.includes('/profile/') &&
-        (errorMessage === '档案记录不存在' || error?.response?.status === 404);
+        (url.includes('/profile/') &&
+          (errorMessage === '档案记录不存在' ||
+            error?.response?.status === 404)) ||
+        // FE-4：服务进度 404 为设计内「尚未创建」态，由页面自行处理（不弹红字）
+        (url.includes('/progress/') && error?.response?.status === 404);
 
       if (!isSilentError) {
         // 如果没有错误信息，则会根据状态码进行提示
