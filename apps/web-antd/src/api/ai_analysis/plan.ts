@@ -18,7 +18,6 @@ export interface PlanGenerationData {
     probability: number;
     university: string;
   }>;
-  success_rate: number;
   gradient_distribution: {
     rush: number;
     safe: number;

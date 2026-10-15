@@ -32,8 +32,6 @@ export interface PlanVolunteerItem {
 /** 方案内容 JSONField 结构（AI 方案含以下关键信息） */
 export interface PlanContent {
   optimal_plan?: PlanVolunteerItem[];
-  /** 预估成功率 */
-  success_rate?: number;
   /** 梯度分布统计 */
   gradient_distribution?: Record<string, any>;
   /** 总志愿数 */
@@ -73,8 +71,6 @@ export interface Plan {
   optimal_plan_summary?: null | OptimalPlanSummaryItem[];
   /** 梯度分布统计 */
   gradient_distribution?: null | Record<string, any>;
-  /** 预估成功率 */
-  success_rate?: null | number;
   /** 总志愿数 */
   total_slots?: null | number;
   /** 生成时间 */
