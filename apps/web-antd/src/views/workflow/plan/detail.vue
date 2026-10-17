@@ -11,15 +11,14 @@
  *  - 梯度只有 rush / stable / safe 三档（实测无第四档），禁止自造；
  *  - 院校/专业名三级降级：直取 → citation 按「 · 」切分 → 显示破折号；
  *  - 概率缺失显示破折号，不补 0、不补 100%；
- *  - 收藏写入必须「GET 完整 → 取全量 content → 只改一个键 → 整体回写」，
- *    否则接口仍返回 200 却把 content 覆盖成单键（已实证，等于毁数据）；
  *  - 导出属 M4-6，未交付 ⇒ 按钮 disabled，不调接口、不伪造结果。
+ *  - 本页为考生查看态，不含暂存类交互（暂存属咨询师设计态，见路线图 §三）。
  */
 import type { EchartsUIType } from '@vben/plugins/echarts';
 
 import type { Plan, PlanVolunteerItem } from '#/api/workflow/plan';
 
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
@@ -36,10 +35,9 @@ import {
   Table as ATable,
   Tag as ATag,
   Tooltip as ATooltip,
-  message,
 } from 'ant-design-vue';
 
-import { getPlanDetail, patchPlan } from '#/api/workflow/plan';
+import { getPlanDetail } from '#/api/workflow/plan';
 
 const route = useRoute();
 const router = useRouter();
@@ -61,10 +59,8 @@ const GRADIENT_ORDER = ['rush', 'stable', 'safe'] as const;
 
 // ===== 状态 =====
 const plan = ref<null | Plan>(null);
-const favorites = ref<PlanVolunteerItem[]>([]);
 const loading = ref(false);
 const errorText = ref('');
-const favPending = reactive<Record<number, boolean>>({});
 
 // ===== 派生 =====
 const content = computed<Record<string, any>>(() => plan.value?.content ?? {});
@@ -73,7 +69,6 @@ const volunteers = computed<PlanVolunteerItem[]>(() =>
 );
 const ungradedCount = computed(() => Number(content.value.ungraded_count ?? 0));
 const pageTitle = computed(() => plan.value?.name || '志愿方案详情');
-const favCount = computed(() => favorites.value.length);
 
 /** 三级降级取名称：直取 → citation 切分 → 破折号 */
 function resolveName(item: PlanVolunteerItem) {
@@ -211,9 +206,6 @@ async function loadPlan() {
       return;
     }
     plan.value = data;
-    favorites.value = Array.isArray(data.content?.favorites)
-      ? [...data.content.favorites]
-      : [];
     await nextTick();
     renderChart();
   } catch (error: any) {
@@ -231,45 +223,6 @@ function handleBackToList() {
   );
 }
 
-// ===== 收藏 =====
-function isFavorite(index?: number) {
-  return index === undefined
-    ? false
-    : favorites.value.some((f) => f.volunteer_index === index);
-}
-
-async function toggleFavorite(row: PlanVolunteerItem) {
-  const index = row.volunteer_index;
-  if (index === undefined || index === null) {
-    message.warning('该条目缺少序号，暂不可收藏');
-    return;
-  }
-  if (favPending[index]) return;
-
-  const wasFavorite = isFavorite(index);
-  const before = favorites.value;
-  // 元素是整条副本（不增不减键）；取消则按序号过滤掉
-  const next = wasFavorite
-    ? favorites.value.filter((f) => f.volunteer_index !== index)
-    : [...favorites.value, { ...row }];
-
-  favorites.value = next; // 乐观更新
-  favPending[index] = true;
-  try {
-    // 🔴 写库四步（顺序不可变）：先取完整方案 → 复制全量 content → 只改 favorites → 整体回写
-    const fresh = await getPlanDetail(PLAN_ID);
-    const merged = { ...fresh?.content, favorites: next };
-    await patchPlan(PLAN_ID, { content: merged });
-    if (plan.value) plan.value = { ...plan.value, content: merged };
-    message.success(wasFavorite ? '已取消收藏' : '已收藏该志愿');
-  } catch {
-    favorites.value = before; // 回滚
-    message.error('收藏失败，请重试');
-  } finally {
-    favPending[index] = false;
-  }
-}
-
 // ===== 表格列 =====
 const columns = [
   { dataIndex: 'volunteer_index', title: '序号', width: 70 },
@@ -277,7 +230,6 @@ const columns = [
   { dataIndex: 'major', ellipsis: true, title: '专业' },
   { dataIndex: 'gradient', title: '梯度', width: 90 },
   { dataIndex: 'probability', title: '录取概率', width: 110 },
-  { dataIndex: 'favorite', title: '收藏', width: 120 },
 ];
 
 onMounted(loadPlan);
@@ -395,9 +347,6 @@ onMounted(loadPlan);
               志愿列表
               <span class="ml-2 text-sm font-normal text-gray-500">
                 共 {{ volunteers.length }} 条
-                <template v-if="favCount > 0">
-                  ，已收藏 {{ favCount }} 条
-                </template>
               </span>
             </h2>
           </div>
@@ -435,41 +384,6 @@ onMounted(loadPlan);
                         (record as PlanVolunteerItem).probability,
                       )
                     }}
-                  </template>
-                  <template v-else-if="column.dataIndex === 'favorite'">
-                    <AButton
-                      :loading="
-                        !!favPending[
-                          (record as PlanVolunteerItem).volunteer_index ?? -1
-                        ]
-                      "
-                      :type="
-                        isFavorite(
-                          (record as PlanVolunteerItem).volunteer_index,
-                        )
-                          ? 'primary'
-                          : 'default'
-                      "
-                      size="small"
-                      @click="toggleFavorite(record as PlanVolunteerItem)"
-                    >
-                      <i
-                        :class="
-                          isFavorite(
-                            (record as PlanVolunteerItem).volunteer_index,
-                          )
-                            ? 'lucide-star-filled'
-                            : 'lucide-star'
-                        "
-                      ></i>
-                      {{
-                        isFavorite(
-                          (record as PlanVolunteerItem).volunteer_index,
-                        )
-                          ? '已收藏'
-                          : '收藏'
-                      }}
-                    </AButton>
                   </template>
                 </template>
                 <!-- 展开行：原始 JSON，用于溯源 citation / score_gap / admission_data_id 等 -->

@@ -136,6 +136,7 @@ export async function updatePlan(planId: number, data: Partial<Plan>) {
   return unwrap<Plan>(response);
 }
 
+// 当前无调用方：供「手动志愿填报工作台」设计态暂存复用（W-7 已从考生详情页移除入口）
 /**
  * 部分更新方案（PATCH）
  * FE-6 授权的唯一 api 层新增：收藏需只改 content 的一个键并整体回写，
