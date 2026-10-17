@@ -9,12 +9,12 @@
  * 🔴 W-1 契约：paid_amount 为只读派生字段——本页仅展示、绝不编辑，
  *    且不调用 updateOrder（PUT）；已付金额只能通过「新增支付记录」（POST payments）变更。
  */
-import type { Order, Payment, PaymentMethod } from '#/api/workflow/order';
+import type { Order, Payment } from '#/api/workflow/order';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
+import { Page, useVbenModal } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
 
 import {
@@ -22,20 +22,14 @@ import {
   Descriptions as ADescriptions,
   DescriptionsItem as ADescriptionsItem,
   Empty as AEmpty,
-  Form as AForm,
-  FormItem as AFormItem,
-  Input as AInput,
-  InputNumber as AInputNumber,
-  Modal as AModal,
-  Select as ASelect,
   Spin as ASpin,
   Table as ATable,
   Tag as ATag,
-  Textarea as ATextarea,
-  message,
 } from 'ant-design-vue';
 
-import { createPayment, getOrderDetail } from '#/api/workflow/order';
+import { getOrderDetail } from '#/api/workflow/order';
+
+import AddPaymentModal from './components/add-payment-modal.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -116,65 +110,15 @@ function handleBackToList() {
   }
 }
 
-// ===== 新增支付记录（仅 SA/IA；写后刷新订单，后端自动重算 paid_amount/状态） =====
-const modalVisible = ref(false);
-const submitting = ref(false);
-const form = reactive({
-  amount: undefined as number | undefined,
-  payment_method: 'WC' as PaymentMethod,
-  transaction_id: '',
-  notes: '',
+// ===== 新增支付记录（B2：弹窗抽离为子组件，改 api 驱动；写后刷新订单） =====
+const [PaymentModal, paymentModalApi] = useVbenModal({
+  connectedComponent: AddPaymentModal,
 });
-const METHOD_OPTIONS = [
-  { label: '微信', value: 'WC' },
-  { label: '支付宝', value: 'AL' },
-  { label: '银行转账', value: 'BK' },
-];
 
 function openAddModal() {
-  form.amount = undefined;
-  form.payment_method = 'WC';
-  form.transaction_id = '';
-  form.notes = '';
-  modalVisible.value = true;
-}
-
-async function doCreatePayment() {
-  submitting.value = true;
-  try {
-    // W-1：只走新增支付通道，绝不 PUT 订单；body 不含 paid_amount（该字段不可写）
-    await createPayment(Number(orderId), {
-      amount: String(form.amount),
-      payment_method: form.payment_method,
-      transaction_id: form.transaction_id || null,
-      notes: form.notes || null,
-    } as Partial<Payment>);
-    message.success('支付记录新增成功');
-    modalVisible.value = false;
-    await loadOrder(); // 后端已重算 paid_amount 与 payment_status
-  } catch {
-    // 失败提示由拦截器统一弹出；保持弹窗与已填数据
-  } finally {
-    submitting.value = false;
-  }
-}
-
-function handleModalOk() {
-  // 基础校验：金额必须 > 0
-  if (!form.amount || form.amount <= 0) {
-    message.warning('请输入大于 0 的支付金额');
-    return;
-  }
-  // 二次确认（HITL 铁律）
-  AModal.confirm({
-    title: '确认补录支付记录',
-    content: `确认为该订单补录 ${formatAmount(form.amount)}（${
-      METHOD_OPTIONS.find((m) => m.value === form.payment_method)?.label
-    }）的支付记录吗？确认后订单已付金额与状态将自动更新。`,
-    okText: '确认补录',
-    cancelText: '取消',
-    onOk: doCreatePayment,
-  });
+  paymentModalApi
+    .setData({ onCreated: loadOrder, orderId: Number(orderId) })
+    .open();
 }
 
 onMounted(loadOrder);
@@ -284,48 +228,7 @@ onMounted(loadOrder);
       </template>
     </ASpin>
 
-    <!-- ③ 新增支付记录弹窗（管理员） -->
-    <AModal
-      v-model:open="modalVisible"
-      :confirm-loading="submitting"
-      ok-text="提交（需二次确认）"
-      cancel-text="取消"
-      title="新增支付记录"
-      @ok="handleModalOk"
-    >
-      <AForm layout="vertical" class="mt-4">
-        <AFormItem label="支付金额（元）" required>
-          <AInputNumber
-            v-model:value="form.amount"
-            :min="0.01"
-            :precision="2"
-            addon-before="¥"
-            placeholder="请输入支付金额（> 0）"
-            style="width: 100%"
-          />
-        </AFormItem>
-        <AFormItem label="支付方式" required>
-          <ASelect
-            v-model:value="form.payment_method"
-            :options="METHOD_OPTIONS"
-          />
-        </AFormItem>
-        <AFormItem label="第三方流水号">
-          <AInput
-            v-model:value="form.transaction_id"
-            :maxlength="32"
-            placeholder="可选，第三方支付平台订单号"
-          />
-        </AFormItem>
-        <AFormItem label="备注">
-          <ATextarea
-            v-model:value="form.notes"
-            :maxlength="200"
-            :rows="3"
-            placeholder="可选"
-          />
-        </AFormItem>
-      </AForm>
-    </AModal>
+    <!-- ③ 新增支付记录弹窗（管理员；B2 抽离为子组件，api 驱动） -->
+    <PaymentModal />
   </Page>
 </template>

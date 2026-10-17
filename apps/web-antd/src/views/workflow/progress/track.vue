@@ -12,61 +12,32 @@
  */
 import type { ProgressStatus, StudentProgress } from '#/api/workflow/progress';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
+import { Page, useVbenModal } from '@vben/common-ui';
 
 import {
   Button as AButton,
   Empty as AEmpty,
-  Modal as AModal,
-  Select as ASelect,
   Spin as ASpin,
   Step as AStep,
   Steps as ASteps,
-  Textarea as ATextarea,
   Timeline as ATimeline,
   TimelineItem as ATimelineItem,
-  message,
 } from 'ant-design-vue';
 
-import {
-  getStudentProgress,
-  saveStudentProgress,
-  updateStudentProgress,
-} from '#/api/workflow/progress';
+import { getStudentProgress } from '#/api/workflow/progress';
 import { getStudentDetail } from '#/api/workflow/student';
+
+import ProgressFormModal from './components/progress-form-modal.vue';
+import { STATUS_LABELS, STATUS_SEQUENCE } from './status';
 
 const route = useRoute();
 const router = useRouter();
 
 // 考生上下文来自路由参数（页内不做考生选择器）
 const studentId = route.params.studentId as string;
-
-// ===== 状态枚举（与后端 ServiceProgress.status choices 一致）=====
-const STATUS_SEQUENCE: ProgressStatus[] = [
-  'IN',
-  'PA',
-  'AN',
-  'DR',
-  'FI',
-  'CO',
-  'AR',
-];
-const STATUS_LABELS: Record<ProgressStatus, string> = {
-  AN: '分析中',
-  AR: '已归档',
-  CO: '已完成',
-  DR: '方案初稿',
-  FI: '方案终稿',
-  IN: '待咨询',
-  PA: '已付费',
-};
-const STATUS_OPTIONS = STATUS_SEQUENCE.map((value) => ({
-  label: STATUS_LABELS[value],
-  value,
-}));
 
 // ===== 状态 =====
 const progress = ref<null | StudentProgress>(null);
@@ -158,70 +129,32 @@ function handleBackToStudent() {
   router.push(`/workflow/students/${studentId}/detail`);
 }
 
-// ===== 创建 / 更新弹窗 =====
-const modalVisible = ref(false);
-const modalMode = ref<'create' | 'update'>('update');
-const submitting = ref(false);
-const form = reactive({
-  status: 'IN' as ProgressStatus,
-  next_step: '',
+// ===== 创建 / 更新弹窗（B2：抽离为子组件，改 api 驱动）=====
+const [ProgressModal, progressModalApi] = useVbenModal({
+  connectedComponent: ProgressFormModal,
 });
 
 function openCreateModal() {
-  modalMode.value = 'create';
-  form.status = 'IN'; // 后端默认待咨询
-  form.next_step = '';
-  modalVisible.value = true;
+  progressModalApi
+    .setData({
+      mode: 'create',
+      onSaved: loadProgress,
+      status: 'IN', // 后端默认初始状态待咨询
+      studentId: Number(studentId),
+    })
+    .open();
 }
 
 function openUpdateModal() {
-  modalMode.value = 'update';
-  form.status = progress.value?.status ?? 'IN';
-  form.next_step = progress.value?.next_step || '';
-  modalVisible.value = true;
-}
-
-async function doSubmit() {
-  submitting.value = true;
-  try {
-    const payload: Partial<StudentProgress> = {
-      status: form.status,
-      next_step: form.next_step || undefined,
-    };
-    if (modalMode.value === 'create') {
-      // POST 仅首次创建
-      await saveStudentProgress(Number(studentId), payload);
-      message.success('进度记录创建成功');
-    } else {
-      // 更新一律 PUT（POST 会 400）
-      await updateStudentProgress(Number(studentId), payload);
-      message.success('进度更新成功');
-    }
-    modalVisible.value = false;
-    await loadProgress();
-  } catch {
-    // 失败提示（含 403 权限不足）由全局拦截器统一弹出；保持弹窗数据便于重试
-  } finally {
-    submitting.value = false;
-  }
-}
-
-function handleModalOk() {
-  const actionText = modalMode.value === 'create' ? '创建' : '更新';
-  const statusLabel = STATUS_LABELS[form.status];
-  AModal.confirm({
-    title: `确认${actionText}服务进度`,
-    content: `确认为该考生${actionText}服务进度：状态「${statusLabel}」${
-      form.next_step ? `，下一步计划「${form.next_step.slice(0, 40)}」` : ''
-    }？${
-      modalMode.value === 'update'
-        ? '（状态发生变更时后端将自动追加一条历史记录）'
-        : ''
-    }`,
-    okText: `确认${actionText}`,
-    cancelText: '取消',
-    onOk: doSubmit,
-  });
+  progressModalApi
+    .setData({
+      mode: 'update',
+      nextStep: progress.value?.next_step || '',
+      onSaved: loadProgress,
+      status: progress.value?.status ?? 'IN',
+      studentId: Number(studentId),
+    })
+    .open();
 }
 
 onMounted(() => {
@@ -348,41 +281,7 @@ onMounted(() => {
       </template>
     </ASpin>
 
-    <!-- ⑤ 创建 / 更新弹窗 -->
-    <AModal
-      v-model:open="modalVisible"
-      :confirm-loading="submitting"
-      :ok-text="
-        modalMode === 'create'
-          ? '提交创建（需二次确认）'
-          : '提交更新（需二次确认）'
-      "
-      cancel-text="取消"
-      :title="modalMode === 'create' ? '创建服务进度' : '更新服务进度'"
-      @ok="handleModalOk"
-    >
-      <div class="mt-4 space-y-4">
-        <div>
-          <div class="mb-1 font-medium">
-            状态 <span class="text-red-500">*</span>
-          </div>
-          <ASelect
-            v-model:value="form.status"
-            :options="STATUS_OPTIONS"
-            style="width: 100%"
-          />
-        </div>
-        <div>
-          <div class="mb-1 font-medium">下一步计划</div>
-          <ATextarea
-            v-model:value="form.next_step"
-            :maxlength="1000"
-            :rows="4"
-            :show-count="true"
-            placeholder="可选，最长 1000 字"
-          />
-        </div>
-      </div>
-    </AModal>
+    <!-- ⑤ 创建 / 更新弹窗（B2 抽离为子组件，api 驱动） -->
+    <ProgressModal />
   </Page>
 </template>
