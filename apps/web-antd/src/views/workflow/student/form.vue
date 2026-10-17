@@ -4,6 +4,7 @@ import type { UserInfo } from '#/api/workflow/student';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
 
 import { Button as AButton, message } from 'ant-design-vue';
@@ -985,14 +986,8 @@ watch(
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- 返回按钮和标题 -->
-    <div class="mb-6 flex items-center justify-between">
-      <div class="flex items-center gap-4">
-        <h1 class="text-2xl font-bold">
-          {{ isEdit ? '编辑考生' : '创建考生' }}
-        </h1>
-      </div>
+  <Page content-class="p-6" :title="isEdit ? '编辑考生' : '创建考生'">
+    <template #extra>
       <!-- 右上角返回按钮（仅编辑模式显示） -->
       <div v-if="isEdit" class="flex gap-2">
         <AButton @click="handleBackToDetail">
@@ -1000,13 +995,13 @@ watch(
           考生详情
         </AButton>
       </div>
-    </div>
+    </template>
 
     <!-- 表单区域 -->
     <div class="rounded-lg bg-white p-6 shadow">
       <BaseForm :disabled="submitting" :key="formRefreshKey" />
     </div>
-  </div>
+  </Page>
 </template>
 
 <style scoped>

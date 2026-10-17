@@ -4,6 +4,8 @@ import type { Student } from '#/api/workflow/student';
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
+
 import {
   Button as AButton,
   Descriptions as ADescriptions,
@@ -153,10 +155,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- 页面标题和操作按钮 -->
-    <div class="mb-6 flex items-center justify-between">
-      <h1 class="text-2xl font-bold">考生详情</h1>
+  <Page content-class="p-6" title="考生详情">
+    <template #extra>
       <div class="flex gap-2">
         <AButton type="primary" @click="handleEdit">
           <i class="lucide-edit"></i>
@@ -167,7 +167,7 @@ onMounted(() => {
           查看档案
         </AButton>
       </div>
-    </div>
+    </template>
 
     <!-- 加载状态 -->
     <div v-if="loading" class="flex justify-center py-12">
@@ -292,5 +292,5 @@ onMounted(() => {
         返回列表
       </AButton>
     </div>
-  </div>
+  </Page>
 </template>

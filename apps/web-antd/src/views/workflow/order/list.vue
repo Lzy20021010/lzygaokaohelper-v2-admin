@@ -10,6 +10,8 @@ import type { Order, PaymentStatus } from '#/api/workflow/order';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
+
 import {
   Button as AButton,
   Empty as AEmpty,
@@ -126,10 +128,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- 页面标题 -->
-    <h1 class="mb-6 text-2xl font-bold">订单管理</h1>
-
+  <Page
+    content-class="p-6"
+    description="查看名下订单与支付状态"
+    title="订单管理"
+  >
     <!-- ① 考生信息条（替代旧版考生选择器，QA-1 方案 B） -->
     <div class="mb-6 rounded-lg bg-white px-6 py-4 shadow">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -240,5 +243,5 @@ onMounted(() => {
         </ATable>
       </ASpin>
     </div>
-  </div>
+  </Page>
 </template>

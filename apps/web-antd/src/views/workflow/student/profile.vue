@@ -4,6 +4,8 @@ import type { StudentProfile } from '#/api/workflow/student';
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
+
 import {
   Button as AButton,
   Descriptions as ADescriptions,
@@ -188,17 +190,15 @@ function handleBackToDetail() {
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- 页面标题和返回按钮 -->
-    <div class="mb-6 flex items-center justify-between">
-      <h1 class="text-2xl font-bold">考生档案管理</h1>
+  <Page content-class="p-6" title="考生档案管理">
+    <template #extra>
       <div class="flex gap-2">
         <AButton @click="handleBackToDetail">
           <i class="lucide-arrow-left"></i>
           考生详情
         </AButton>
       </div>
-    </div>
+    </template>
 
     <!-- 加载状态 -->
     <div v-if="loading" class="flex justify-center py-12">
@@ -428,5 +428,5 @@ function handleBackToDetail() {
       <i class="lucide-alert-circle mx-auto mb-4 text-4xl text-red-500"></i>
       <p class="text-lg text-gray-600">加载失败</p>
     </div>
-  </div>
+  </Page>
 </template>

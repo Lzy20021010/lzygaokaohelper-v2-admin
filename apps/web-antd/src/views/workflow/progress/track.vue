@@ -15,6 +15,8 @@ import type { ProgressStatus, StudentProgress } from '#/api/workflow/progress';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
+
 import {
   Button as AButton,
   Empty as AEmpty,
@@ -229,10 +231,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- 页面标题 -->
-    <h1 class="mb-6 text-2xl font-bold">服务进度</h1>
-
+  <Page
+    content-class="p-6"
+    description="跟踪考生服务进度与阶段流转"
+    title="服务进度"
+  >
     <!-- ① 考生信息条 -->
     <div class="mb-6 rounded-lg bg-white px-6 py-4 shadow">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -381,5 +384,5 @@ onMounted(() => {
         </div>
       </div>
     </AModal>
-  </div>
+  </Page>
 </template>

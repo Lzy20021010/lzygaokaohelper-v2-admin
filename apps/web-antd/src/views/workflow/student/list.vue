@@ -8,6 +8,7 @@ import type {
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
 
 import {
@@ -621,10 +622,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- 页面标题 -->
-    <h1 class="mb-6 text-2xl font-bold">考生管理</h1>
-
+  <Page
+    content-class="p-6"
+    description="管理名下考生档案，支持条件筛选与详情跳转"
+    title="考生管理"
+  >
     <!-- 搜索过滤 -->
     <div class="mb-6 rounded-lg bg-white shadow">
       <div class="border-b px-6 py-4">
@@ -713,5 +715,5 @@ onMounted(async () => {
         </ATable>
       </div>
     </div>
-  </div>
+  </Page>
 </template>

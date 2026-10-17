@@ -14,6 +14,7 @@ import type { Order, Payment, PaymentMethod } from '#/api/workflow/order';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { Page } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
 
 import {
@@ -180,15 +181,13 @@ onMounted(loadOrder);
 </script>
 
 <template>
-  <div class="p-6">
-    <!-- 页面标题 + 返回列表 -->
-    <div class="mb-6 flex items-center justify-between">
-      <h1 class="text-2xl font-bold">订单详情</h1>
+  <Page content-class="p-6" title="订单详情">
+    <template #extra>
       <AButton @click="handleBackToList">
         <i class="lucide-arrow-left"></i>
         返回订单列表
       </AButton>
-    </div>
+    </template>
 
     <ASpin :spinning="loading">
       <!-- 友好失败/空态：订单不存在或无权访问 -->
@@ -328,5 +327,5 @@ onMounted(loadOrder);
         </AFormItem>
       </AForm>
     </AModal>
-  </div>
+  </Page>
 </template>
