@@ -137,6 +137,20 @@ export async function updatePlan(planId: number, data: Partial<Plan>) {
 }
 
 /**
+ * 部分更新方案（PATCH）
+ * FE-6 授权的唯一 api 层新增：收藏需只改 content 的一个键并整体回写，
+ * 而既有 updatePlan 是 PUT（需带全 name/type/content，会扩大写面）。
+ * 后端 PlanDetailView = RetrieveUpdateDestroyAPIView，支持 PATCH（实测 200）。
+ */
+export async function patchPlan(planId: number, data: Partial<Plan>) {
+  const response = await requestClient.patch<any>(
+    `/workflow/api/plans/${planId}/`,
+    data,
+  );
+  return unwrap<Plan>(response);
+}
+
+/**
  * 删除方案
  */
 export async function deletePlan(planId: number) {
