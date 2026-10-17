@@ -20,6 +20,7 @@ import { Page, useVbenModal } from '@vben/common-ui';
 import {
   Button as AButton,
   Empty as AEmpty,
+  Result as AResult,
   Spin as ASpin,
   Step as AStep,
   Steps as ASteps,
@@ -45,6 +46,7 @@ const studentName = ref('');
 const loading = ref(false);
 const notCreated = ref(false); // 404 设计内「尚未创建」态
 const noPermission = ref(false); // 403 友好态
+const errorText = ref(''); // W-6：通用错误态（不得再复用「权限不足」文案）
 
 // ASteps 高亮下标（未知值兜底 0）
 const stepIndex = computed(() => {
@@ -99,6 +101,7 @@ async function loadProgress() {
   loading.value = true;
   notCreated.value = false;
   noPermission.value = false;
+  errorText.value = '';
   try {
     const data = await getStudentProgress(Number(studentId));
     if (data && data.status) {
@@ -109,15 +112,17 @@ async function loadProgress() {
     }
   } catch (error: any) {
     progress.value = null;
-    const status = error?.response?.status;
-    if (status === 404) {
+    // W-6：状态码由 request.ts 的 __httpStatus 盖章透传（catch 到的通常是响应体本身）
+    const status = error?.__httpStatus ?? error?.response?.status;
+    const detail = String(error?.detail ?? error?.message ?? '');
+    if (status === 404 || /不存在/.test(detail)) {
       // 设计内「尚未创建」态（request.ts 已静默，不弹红字）
       notCreated.value = true;
-    } else if (status === 403) {
+    } else if (status === 403 || /权限/.test(detail)) {
       // 后端文案由全局拦截器弹出，此处落友好态
       noPermission.value = true;
     } else {
-      noPermission.value = true;
+      errorText.value = '加载失败，请稍后重试';
     }
   } finally {
     loading.value = false;
@@ -191,8 +196,20 @@ onMounted(() => {
     </div>
 
     <ASpin :spinning="loading">
+      <!-- W-6 通用错误态：非 403/404 的错误不得再显示为「权限不足」 -->
+      <AResult
+        v-if="errorText"
+        :sub-title="`考生 ID：${studentId}`"
+        :title="errorText"
+        status="error"
+      >
+        <template #extra>
+          <AButton type="primary" @click="loadProgress">重试</AButton>
+        </template>
+      </AResult>
+
       <!-- 403 友好态 -->
-      <div v-if="noPermission" class="rounded-lg bg-white p-6 shadow">
+      <div v-else-if="noPermission" class="rounded-lg bg-white p-6 shadow">
         <AEmpty description="权限不足：只能查看自己负责的学生进度" />
       </div>
 

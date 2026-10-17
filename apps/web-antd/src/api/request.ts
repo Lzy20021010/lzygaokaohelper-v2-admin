@@ -150,6 +150,24 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
     }),
   );
 
+  // W-6：RequestClient.request 会把 axios 错误替换为 error.response.data（request-client.ts:170），
+  // 导致组件层拿不到 HTTP 状态码。此处把状态码盖章进响应体，供各页读取（不改 body 其余结构）。
+  // 必须注册在 errorMessageResponseInterceptor 之后，保证拦截器链末端仍是原样 reject。
+  client.addResponseInterceptor({
+    rejected: (error: any) => {
+      const data = error?.response?.data;
+      const status = error?.response?.status;
+      if (status && data && typeof data === 'object') {
+        try {
+          data.__httpStatus = status;
+        } catch {
+          // 只读/冻结对象时忽略，不影响原有抛出
+        }
+      }
+      return Promise.reject(error);
+    },
+  });
+
   return client;
 }
 

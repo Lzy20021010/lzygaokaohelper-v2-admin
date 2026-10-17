@@ -169,23 +169,33 @@ function renderChart() {
 
 // ===== 错误分档（先确认 error 结构，再取状态码；取不到时按文案兜底）=====
 function resolveErrorText(error: any) {
-  const status = error?.response?.status;
+  // W-6：状态码经 request.ts 的 __httpStatus 盖章透传（RequestClient 会把错误替换为响应体，
+  // 见 request-client.ts:170），故 error?.detail / error?.message 即响应体字段。
+  const status = error?.__httpStatus ?? error?.response?.status;
   const detail = String(
-    error?.response?.data?.detail ??
-      error?.response?.data?.message ??
+    error?.detail ??
       error?.message ??
+      error?.response?.data?.detail ??
+      error?.response?.data?.message ??
       '',
   );
   if (import.meta.env.DEV) {
-    // 交付记录要求：打印一次真实错误结构，便于核对状态码取值路径
     console.warn('[FE-6] catch error 结构:', {
       detail,
-      keys: Object.keys(error ?? {}),
+      hasResponse: !!error?.response,
       status,
     });
   }
-  if (status === 404 || /不存在/.test(detail)) return '方案不存在或已被删除';
-  if (status === 403 || /无权|权限不足/.test(detail)) return '无权查看该方案';
+  if (
+    status === 404 ||
+    /不存在/.test(detail) ||
+    /No .* matches/i.test(detail)
+  ) {
+    return '方案不存在或已被删除';
+  }
+  if (status === 403 || /无权|权限不足|权限/.test(detail)) {
+    return '无权查看该方案';
+  }
   return '加载失败，请稍后重试';
 }
 
