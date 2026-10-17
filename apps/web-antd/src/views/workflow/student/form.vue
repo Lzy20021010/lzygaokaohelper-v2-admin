@@ -563,6 +563,33 @@ const [BaseForm, formApi] = useVbenForm({
       ),
     },
     {
+      component: 'Input',
+      componentProps: {
+        maxlength: 100,
+        placeholder: '如：学业桥 / 学校推荐 / 自主上门',
+      },
+      fieldName: 'source_platform',
+      label: '来源平台',
+    },
+    {
+      component: 'Input',
+      componentProps: {
+        maxlength: 50,
+        placeholder: '如：江苏 / 福建',
+      },
+      fieldName: 'exam_province',
+      label: '高考省份',
+    },
+    {
+      component: 'Input',
+      componentProps: {
+        maxlength: 100,
+        placeholder: '请输入毕业学校名称',
+      },
+      fieldName: 'high_school',
+      label: '毕业学校',
+    },
+    {
       component: 'Select',
       fieldName: 'consultant',
       label: '咨询师',

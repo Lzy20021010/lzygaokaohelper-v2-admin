@@ -17,6 +17,10 @@ export interface Student {
   health_restrictions?: string; // 体检受限情况（允许为空）
   consultant?: number;
   order_date?: string; // 接单时间，格式：YYYY-MM-DD（允许为空）
+  // CR-005（后端 11c2cf3）：三字段均 null=True、非必填，存量数据为 NULL
+  source_platform?: null | string; // 来源平台
+  exam_province?: null | string; // 高考省份
+  high_school?: null | string; // 毕业学校
   created_at?: string;
   updated_at?: string;
 }
