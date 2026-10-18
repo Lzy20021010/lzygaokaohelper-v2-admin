@@ -15,7 +15,6 @@ export interface SinglePredictionRequest {
 }
 
 export interface PredictionResult {
-  probability: number;
   gradient: GradientType;
   gradient_label: string; // "冲刺" | "稳妥" | "保底"
   confidence: number;

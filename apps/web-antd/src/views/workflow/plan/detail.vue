@@ -16,7 +16,11 @@
  */
 import type { EchartsUIType } from '@vben/plugins/echarts';
 
-import type { Plan, PlanVolunteerItem } from '#/api/workflow/plan';
+import type {
+  Plan,
+  PlanAdmissionDetail,
+  PlanVolunteerItem,
+} from '#/api/workflow/plan';
 
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -96,13 +100,6 @@ function gradientOf(item: PlanVolunteerItem) {
   return meta
     ? { label: meta.label, tag: meta.tag }
     : { label: '\u2014', tag: 'default' };
-}
-
-/** 概率：0–1 小数 → 百分数（1 位小数）；缺失显示破折号，不补 0 也不补 100% */
-function formatProbability(value: unknown) {
-  return typeof value === 'number' && !Number.isNaN(value)
-    ? `${(value * 100).toFixed(1)}%`
-    : '\u2014';
 }
 
 function dash(value: null | number | string | undefined) {
@@ -223,14 +220,62 @@ function handleBackToList() {
   );
 }
 
-// ===== 表格列 =====
-const columns = [
+// ===== 录取数据明细（W-8 只读字段，按 volunteer_index 对齐）=====
+const admissionDetails = computed<PlanAdmissionDetail[]>(() =>
+  Array.isArray(plan.value?.admission_detail)
+    ? plan.value!.admission_detail!
+    : [],
+);
+const detailMap = computed(() => {
+  const m = new Map<number, PlanAdmissionDetail>();
+  for (const d of admissionDetails.value) {
+    if (typeof d?.volunteer_index === 'number') {
+      m.set(d.volunteer_index, d);
+    }
+  }
+  return m;
+});
+const rowDetail = (record: PlanVolunteerItem) =>
+  record.volunteer_index === undefined
+    ? null
+    : (detailMap.value.get(record.volunteer_index) ?? null);
+const hasAdmissionDetail = computed(() => admissionDetails.value.length > 0);
+const prevYear = computed<null | number>(
+  () =>
+    admissionDetails.value.find((x) => typeof x?.prev_year === 'number')
+      ?.prev_year ?? null,
+);
+const prevYearLabel = computed(() =>
+  prevYear.value ? `（${prevYear.value}）` : '（上年）',
+);
+
+/** 统一空值口径：缺失显示破折号，不补 0、不猜测、不隐藏列 */
+function show(value: any) {
+  return value === null || value === undefined || value === ''
+    ? '—'
+    : String(value);
+}
+
+// ===== 表格列（9 列，顺序按 §3.1；概率列已随 CR-006 删除）=====
+const columns = computed(() => [
   { dataIndex: 'volunteer_index', title: '序号', width: 70 },
-  { dataIndex: 'university', ellipsis: true, title: '院校' },
-  { dataIndex: 'major', ellipsis: true, title: '专业' },
+  { dataIndex: 'admission_code', title: '院校代码', width: 100 },
+  { dataIndex: 'university', ellipsis: true, title: '院校', width: 200 },
+  { dataIndex: 'major_code', title: '专业代码', width: 100 },
+  { dataIndex: 'major', ellipsis: true, title: '专业', width: 180 },
   { dataIndex: 'gradient', title: '梯度', width: 90 },
-  { dataIndex: 'probability', title: '录取概率', width: 110 },
-];
+  { dataIndex: 'planned_enrollment', title: '招生人数', width: 100 },
+  {
+    dataIndex: 'lowest_score',
+    title: `最低分${prevYearLabel.value}`,
+    width: 130,
+  },
+  {
+    dataIndex: 'admission_rank',
+    title: `投档位次${prevYearLabel.value}`,
+    width: 140,
+  },
+]);
 
 onMounted(loadPlan);
 </script>
@@ -360,15 +405,26 @@ onMounted(loadPlan);
                 :columns="columns"
                 :data-source="volunteers"
                 :pagination="{ pageSize: 20, showSizeChanger: false }"
+                :scroll="{ x: 1200 }"
                 row-key="volunteer_index"
-                size="small"
+                size="middle"
               >
                 <template #bodyCell="{ column, record }">
                   <template v-if="column.dataIndex === 'volunteer_index'">
                     {{ dash((record as PlanVolunteerItem).volunteer_index) }}
                   </template>
+                  <template v-else-if="column.dataIndex === 'admission_code'">
+                    {{ show((record as PlanVolunteerItem).admission_code) }}
+                  </template>
                   <template v-else-if="column.dataIndex === 'university'">
                     {{ resolveName(record as PlanVolunteerItem).university }}
+                  </template>
+                  <template v-else-if="column.dataIndex === 'major_code'">
+                    {{
+                      show(
+                        rowDetail(record as PlanVolunteerItem)?.major_code_only,
+                      )
+                    }}
                   </template>
                   <template v-else-if="column.dataIndex === 'major'">
                     {{ resolveName(record as PlanVolunteerItem).major }}
@@ -378,20 +434,385 @@ onMounted(loadPlan);
                       {{ gradientOf(record as PlanVolunteerItem).label }}
                     </ATag>
                   </template>
-                  <template v-else-if="column.dataIndex === 'probability'">
+                  <template
+                    v-else-if="column.dataIndex === 'planned_enrollment'"
+                  >
+                    {{ show((record as PlanVolunteerItem).planned_enrollment) }}
+                  </template>
+                  <template v-else-if="column.dataIndex === 'lowest_score'">
                     {{
-                      formatProbability(
-                        (record as PlanVolunteerItem).probability,
+                      show(
+                        rowDetail(record as PlanVolunteerItem)?.previous
+                          ?.lowest_score,
+                      )
+                    }}
+                  </template>
+                  <template v-else-if="column.dataIndex === 'admission_rank'">
+                    {{
+                      show(
+                        rowDetail(record as PlanVolunteerItem)?.previous
+                          ?.admission_rank,
                       )
                     }}
                   </template>
                 </template>
-                <!-- 展开行：原始 JSON，用于溯源 citation / score_gap / admission_data_id 等 -->
+                <!-- 展开行：结构化字段面板（5 组），不再吐原始 JSON -->
                 <template #expandedRowRender="{ record }">
-                  <div
-                    class="max-h-64 overflow-auto whitespace-pre-wrap rounded bg-gray-50 p-3 font-mono text-xs"
-                  >
-                    {{ JSON.stringify(record, null, 2) }}
+                  <div class="space-y-4 py-2">
+                    <AAlert
+                      v-if="!hasAdmissionDetail"
+                      message="录取数据接口未就绪，代码/分数列暂显 —"
+                      show-icon
+                      type="info"
+                    />
+                    <AAlert
+                      v-else-if="
+                        rowDetail(record as PlanVolunteerItem)?.matched ===
+                        false
+                      "
+                      message="该方案生成时未记录院校/专业代码，无法关联录取数据"
+                      show-icon
+                      type="warning"
+                    />
+
+                    <!-- ① 志愿信息（来自 item 自身） -->
+                    <div>
+                      <div class="mb-2 text-sm font-semibold text-gray-700">
+                        志愿信息
+                      </div>
+                      <ADescriptions :column="3" bordered size="small">
+                        <ADescriptionsItem label="志愿序号">
+                          {{
+                            show((record as PlanVolunteerItem).volunteer_index)
+                          }}
+                        </ADescriptionsItem>
+                        <ADescriptionsItem label="梯度">
+                          {{
+                            show((record as PlanVolunteerItem).gradient_label)
+                          }}
+                          <span class="ml-1 text-xs text-gray-400">
+                            ({{ show((record as PlanVolunteerItem).gradient) }})
+                          </span>
+                        </ADescriptionsItem>
+                        <ADescriptionsItem label="代表分差">
+                          {{ show((record as PlanVolunteerItem).score_gap) }}
+                        </ADescriptionsItem>
+                        <ADescriptionsItem label="考生类别">
+                          {{
+                            show(
+                              (record as PlanVolunteerItem)
+                                .candidate_type_display,
+                            )
+                          }}
+                          <span class="ml-1 text-xs text-gray-400">
+                            ({{
+                              show(
+                                (record as PlanVolunteerItem).candidate_type,
+                              )
+                            }})
+                          </span>
+                        </ADescriptionsItem>
+                      </ADescriptions>
+                    </div>
+
+                    <template v-if="rowDetail(record as PlanVolunteerItem)">
+                      <!-- ② 院校信息（detail.university + detail） -->
+                      <div>
+                        <div class="mb-2 text-sm font-semibold text-gray-700">
+                          院校信息
+                        </div>
+                        <ADescriptions :column="3" bordered size="small">
+                          <ADescriptionsItem label="标准院校代码">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.university?.school_code,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="院校名称">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.university?.name,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="所在地区">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.university?.region,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="城市">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.university?.city,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="城市类型">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.university?.city_type,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="办学层次">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.university?.education_level,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="办学性质">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.university?.school_nature,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="主管部门">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.university?.governing_body,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="招生院校代号">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.admission_code,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="招生年份">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.admission_year,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="考试类型">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.exam_type,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="招生项目名称">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.project_name,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                        </ADescriptions>
+                      </div>
+
+                      <!-- ③ 招生专业（detail + item） -->
+                      <div>
+                        <div class="mb-2 text-sm font-semibold text-gray-700">
+                          招生专业
+                        </div>
+                        <ADescriptions :column="3" bordered size="small">
+                          <ADescriptionsItem label="专业代码">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.major_code_only,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="专业名称">
+                            {{ resolveName(record as PlanVolunteerItem).major }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="专业方向">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.major_direction ??
+                                  (record as PlanVolunteerItem).major_direction,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="面向地区">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)
+                                  ?.target_region,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="专业大类">
+                            {{
+                              show((record as PlanVolunteerItem).major_category)
+                            }}
+                          </ADescriptionsItem>
+                        </ADescriptions>
+                      </div>
+
+                      <!-- ④ 当年招生数据（detail.current） -->
+                      <div>
+                        <div class="mb-2 text-sm font-semibold text-gray-700">
+                          当年招生数据（{{
+                            show(
+                              rowDetail(record as PlanVolunteerItem)
+                                ?.admission_year,
+                            )
+                          }}）
+                        </div>
+                        <ADescriptions :column="3" bordered size="small">
+                          <ADescriptionsItem label="计划人数">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.current
+                                  ?.planned_enrollment,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="最高分">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.current
+                                  ?.highest_score,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="最低分">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.current
+                                  ?.lowest_score,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="平均分">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.current
+                                  ?.average_score,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="投档位次">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.current
+                                  ?.admission_rank,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="学费">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.current
+                                  ?.tuition_fee,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="备注">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.current
+                                  ?.remarks,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                        </ADescriptions>
+                      </div>
+
+                      <!-- ⑤ 上年录取数据（detail.previous；null ⇒ 整组提示） -->
+                      <div>
+                        <div class="mb-2 text-sm font-semibold text-gray-700">
+                          上年录取数据（{{
+                            show(
+                              rowDetail(record as PlanVolunteerItem)?.prev_year,
+                            )
+                          }}）
+                        </div>
+                        <AAlert
+                          v-if="
+                            !rowDetail(record as PlanVolunteerItem)?.previous
+                          "
+                          :message="`未查询到 ${
+                            rowDetail(record as PlanVolunteerItem)?.prev_year ??
+                            ''
+                          } 年录取数据`"
+                          show-icon
+                          type="info"
+                        />
+                        <ADescriptions v-else :column="3" bordered size="small">
+                          <ADescriptionsItem label="计划人数">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.previous
+                                  ?.planned_enrollment,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="最高分">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.previous
+                                  ?.highest_score,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="最低分">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.previous
+                                  ?.lowest_score,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="平均分">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.previous
+                                  ?.average_score,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="投档位次">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.previous
+                                  ?.admission_rank,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="学费">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.previous
+                                  ?.tuition_fee,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                          <ADescriptionsItem label="备注">
+                            {{
+                              show(
+                                rowDetail(record as PlanVolunteerItem)?.previous
+                                  ?.remarks,
+                              )
+                            }}
+                          </ADescriptionsItem>
+                        </ADescriptions>
+                      </div>
+                    </template>
                   </div>
                 </template>
               </ATable>

@@ -15,7 +15,6 @@ export interface PlanGenerationData {
   optimal_plan: Array<{
     gradient: 'rush' | 'safe' | 'stable';
     major: string;
-    probability: number;
     university: string;
   }>;
   gradient_distribution: {

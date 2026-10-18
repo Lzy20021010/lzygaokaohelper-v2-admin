@@ -24,8 +24,6 @@ export interface PlanVolunteerItem {
   major_name?: string;
   /** 梯度标签（冲/稳/保） */
   gradient_label?: string;
-  /** 录取概率 */
-  probability?: number;
   [key: string]: any;
 }
 
@@ -47,7 +45,45 @@ export interface OptimalPlanSummaryItem {
   university_name?: string;
   major_name?: string;
   gradient_label?: string;
-  probability?: number;
+}
+
+/** 当年/上年录取数据行（后端 W-8 admission_detail.current / .previous） */
+export interface PlanAdmissionRecord {
+  year: number;
+  planned_enrollment: null | string;
+  highest_score: null | string;
+  lowest_score: null | string;
+  average_score: null | string;
+  admission_rank: null | string;
+  tuition_fee: null | string;
+  remarks: null | string;
+}
+
+/** 单条志愿的录取数据明细（W-8 只读字段；按 volunteer_index 与 optimal_plan 对齐） */
+export interface PlanAdmissionDetail {
+  volunteer_index: number;
+  matched: boolean;
+  major_code_only: null | string;
+  admission_code: null | string;
+  admission_year: null | number;
+  prev_year: null | number;
+  exam_type: null | string;
+  project_name: null | string;
+  candidate_type: null | string;
+  target_region: null | string;
+  major_direction: null | string;
+  university: null | {
+    city: null | string;
+    city_type: null | string;
+    education_level: null | string;
+    governing_body: null | string;
+    name: null | string;
+    region: null | string;
+    school_code: null | string;
+    school_nature: null | string;
+  };
+  current: null | PlanAdmissionRecord;
+  previous: null | PlanAdmissionRecord;
 }
 
 /** 志愿方案接口（对应后端 PlanSerializer） */
@@ -75,6 +111,9 @@ export interface Plan {
   total_slots?: null | number;
   /** 生成时间 */
   generated_at?: null | string;
+
+  /** 录取数据明细（W-8 只读字段，PlanDetailSerializer 才有；与 optimal_plan 按 volunteer_index 对齐） */
+  admission_detail?: PlanAdmissionDetail[];
 }
 
 /** 单方案导出参数（export_format 以 query 参数传递） */
