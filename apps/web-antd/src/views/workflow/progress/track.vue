@@ -45,6 +45,7 @@ const progress = ref<null | StudentProgress>(null);
 const studentName = ref('');
 const loading = ref(false);
 const notCreated = ref(false); // 404 设计内「尚未创建」态
+const studentMissing = ref(false); // W-10：404 且文案含「考生」＝考生不存在（非「尚未创建」）
 const noPermission = ref(false); // 403 友好态
 const errorText = ref(''); // W-6：通用错误态（不得再复用「权限不足」文案）
 
@@ -100,6 +101,7 @@ async function loadStudentName() {
 async function loadProgress() {
   loading.value = true;
   notCreated.value = false;
+  studentMissing.value = false;
   noPermission.value = false;
   errorText.value = '';
   try {
@@ -114,11 +116,16 @@ async function loadProgress() {
     progress.value = null;
     // W-6：状态码由 request.ts 的 __httpStatus 盖章透传（catch 到的通常是响应体本身）
     const status = error?.__httpStatus ?? error?.response?.status;
-    const detail = String(error?.detail ?? error?.message ?? '');
-    if (status === 404 || /不存在/.test(detail)) {
+    const text = String(error?.detail ?? error?.message ?? '');
+    // W-10：后端两种 404 同码不同文案（ServiceProgressView.py）
+    //   404 '考生不存在'     -> 考生不存在（不得给创建入口）
+    //   404 '进度记录不存在' -> 尚未创建（设计内正常态）
+    if (status === 404 && /考生/.test(text)) {
+      studentMissing.value = true;
+    } else if (status === 404 || /进度/.test(text)) {
       // 设计内「尚未创建」态（request.ts 已静默，不弹红字）
       notCreated.value = true;
-    } else if (status === 403 || /权限/.test(detail)) {
+    } else if (status === 403 || /权限/.test(text)) {
       // 后端文案由全局拦截器弹出，此处落友好态
       noPermission.value = true;
     } else {
@@ -211,6 +218,17 @@ onMounted(() => {
       <!-- 403 友好态 -->
       <div v-else-if="noPermission" class="rounded-lg bg-white p-6 shadow">
         <AEmpty description="权限不足：只能查看自己负责的学生进度" />
+      </div>
+
+      <!-- W-10 考生不存在态（studentMissing：404 且文案含「考生」）：不得给创建入口 -->
+      <div
+        v-else-if="studentMissing"
+        class="rounded-lg bg-white p-6 text-center shadow"
+      >
+        <AEmpty description="该考生不存在或已被删除" />
+        <AButton class="mt-4" @click="router.push('/workflow/students')">
+          返回考生列表
+        </AButton>
       </div>
 
       <!-- 「尚未创建」态（设计内正常态，非错误） -->

@@ -131,7 +131,11 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
       // 这里可以根据业务进行定制，你可以拿到 error 内的信息进行定制化处理，根据不同的 code 做不同的提示，而不是直接使用 message.error 提示 msg
       // 当前 mock 接口返回的错误字段是 error 或者 message
       const responseData = error?.response?.data ?? {};
-      const errorMessage = responseData?.error ?? responseData?.message ?? '';
+      const rawDetail = responseData?.detail;
+      const errorMessage =
+        responseData?.error ??
+        responseData?.message ??
+        (typeof rawDetail === 'string' ? rawDetail : '');
 
       // 检查是否需要静默处理（不显示错误提示）
       const url = error?.config?.url || '';
