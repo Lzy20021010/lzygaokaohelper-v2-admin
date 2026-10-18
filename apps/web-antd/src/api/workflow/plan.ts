@@ -15,6 +15,17 @@ export type PlanType = 'AI' | 'CS' | 'SD';
 /** 导出格式（后端 PlanExportView 支持 pdf|word|excel） */
 export type ExportFormat = 'excel' | 'pdf' | 'word';
 
+/** 代表分差明细（旧数据形态：score_gap 可能是对象而非标量） */
+export interface ScoreGapDetail {
+  band?: null | string;
+  gaps?: Record<string, number>;
+  /** 代表分差（标量，前端应只展示此字段） */
+  gap_rep?: null | number;
+  n_used?: null | number;
+  student_rank?: null | number;
+  [key: string]: any;
+}
+
 /** 单个志愿条目（content.optimal_plan 中的元素，AI 方案） */
 export interface PlanVolunteerItem {
   volunteer_index?: number;
@@ -24,6 +35,8 @@ export interface PlanVolunteerItem {
   major_name?: string;
   /** 梯度标签（冲/稳/保） */
   gradient_label?: string;
+  /** 代表分差：新数据为标量，旧数据可能是 ScoreGapDetail 对象 */
+  score_gap?: null | number | ScoreGapDetail | string;
   [key: string]: any;
 }
 

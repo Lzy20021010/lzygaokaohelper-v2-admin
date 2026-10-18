@@ -256,6 +256,22 @@ function show(value: any) {
     : String(value);
 }
 
+/**
+ * 代表分差取值：后端该字段存在两种历史形态（新数据标量 / 旧数据对象）
+ * - 标量 / 字符串 → 原样展示
+ * - 对象 → 只取其中的 gap_rep 标量，不得整体 String() 化（会渲染成 [object Object]）
+ */
+function gapRep(value: unknown) {
+  if (value === null || value === undefined || value === '') {
+    return '—';
+  }
+  if (typeof value === 'object') {
+    const rep = (value as { gap_rep?: null | number }).gap_rep;
+    return rep === null || rep === undefined ? '—' : String(rep);
+  }
+  return String(value);
+}
+
 // ===== 表格列（9 列，顺序按 §3.1；概率列已随 CR-006 删除）=====
 const columns = computed(() => [
   { dataIndex: 'volunteer_index', title: '序号', width: 70 },
@@ -495,7 +511,7 @@ onMounted(loadPlan);
                           </span>
                         </ADescriptionsItem>
                         <ADescriptionsItem label="代表分差">
-                          {{ show((record as PlanVolunteerItem).score_gap) }}
+                          {{ gapRep((record as PlanVolunteerItem).score_gap) }}
                         </ADescriptionsItem>
                         <ADescriptionsItem label="考生类别">
                           {{
