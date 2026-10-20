@@ -5,6 +5,7 @@
  * 数据：GET /workflow/api/students/{studentId}/orders/（FE-A0 已解包，裸 Order[]）
  * 只读页：无写操作；统计条前端聚合（不调 /api/orders/statistics/，该接口未注册）
  */
+import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { Order, PaymentStatus } from '#/api/workflow/order';
 
 import { computed, onMounted, ref } from 'vue';
@@ -12,15 +13,9 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
 
-import {
-  Button as AButton,
-  Empty as AEmpty,
-  Spin as ASpin,
-  Table as ATable,
-  Tag as ATag,
-  message,
-} from 'ant-design-vue';
+import { Button as AButton, Tag as ATag, message } from 'ant-design-vue';
 
+import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { getStudentOrders } from '#/api/workflow/order';
 import { getStudentDetail } from '#/api/workflow/student';
 
@@ -34,7 +29,7 @@ const studentId = route.params.studentId as string;
 const orders = ref<Order[]>([]);
 const studentName = ref<string>('');
 const loading = ref(false);
-const loaded = ref(false); // 首次加载完成标记，用于区分加载态与空态
+const loaded = ref(false); // 保留：用于区分「加载中」与「真空」，见 §4.4 emptyText
 
 // ===== 统计条：前端按列表聚合 =====
 const stats = computed(() => {
@@ -74,17 +69,65 @@ function formatTime(value: null | string | undefined) {
   return value.replace('T', ' ').slice(0, 16);
 }
 
-// ===== 表格列定义 =====
-const columns = [
-  { dataIndex: 'id', title: '订单号', width: 90 },
-  { dataIndex: 'service_type_display', ellipsis: true, title: '服务类型' },
-  { dataIndex: 'total_amount', title: '订单总额', width: 130 },
-  { dataIndex: 'paid_amount', title: '已付金额', width: 130 },
-  { dataIndex: 'payment_status', title: '支付状态', width: 110 },
-  { dataIndex: 'consultant_name', title: '咨询师', width: 120 },
-  { dataIndex: 'created_at', title: '创建时间', width: 150 },
-  { dataIndex: 'action', fixed: 'right' as const, title: '操作', width: 120 },
-];
+// ===== 表格（B3-c：本页后端一次返回该考生全部订单，无服务端分页 ⇒ 本地 data 模式，与 B3-a plan/list 同构）=====
+const gridOptions: VxeTableGridOptions<Order> = {
+  border: true,
+  columns: [
+    { field: 'id', title: '订单号', width: 90 },
+    {
+      field: 'service_type_display',
+      minWidth: 160,
+      showOverflow: 'tooltip',
+      title: '服务类型',
+    },
+    {
+      field: 'total_amount',
+      slots: { default: 'totalAmount' },
+      title: '订单总额',
+      width: 130,
+    },
+    {
+      field: 'paid_amount',
+      slots: { default: 'paidAmount' },
+      title: '已付金额',
+      width: 130,
+    },
+    {
+      field: 'payment_status',
+      slots: { default: 'paymentStatus' },
+      title: '支付状态',
+      width: 110,
+    },
+    {
+      field: 'consultant_name',
+      slots: { default: 'consultantName' },
+      title: '咨询师',
+      width: 120,
+    },
+    {
+      field: 'created_at',
+      slots: { default: 'createdAt' },
+      title: '创建时间',
+      width: 160,
+    },
+    {
+      field: 'action',
+      fixed: 'right',
+      slots: { default: 'action' },
+      title: '操作',
+      width: 120,
+    },
+  ],
+  data: [],
+  // 初值必须为空串：加载中不许先闪一句“暂无订单”，完成后由 loadOrders 切成文案（见 §4.4）
+  emptyText: '',
+  minHeight: 200,
+  // 🔴 必须显式关闭：vxe 全局默认 enabled=true，写 {} 或不写都会冒出「共 0 条记录」的分页器
+  pagerConfig: { enabled: false },
+  rowConfig: { keyField: 'id' },
+};
+
+const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
 // ===== 数据加载 =====
 async function loadStudentName() {
@@ -101,14 +144,23 @@ async function loadStudentName() {
 
 async function loadOrders() {
   loading.value = true;
+  gridApi.setLoading(true);
   try {
-    orders.value = (await getStudentOrders(Number(studentId))) ?? [];
+    const list = (await getStudentOrders(Number(studentId))) ?? [];
+    orders.value = list;
+    // 本地 data 模式没有 proxy，query/reload 不会刷新数据，必须走 setGridOptions
+    gridApi.setGridOptions({
+      data: list,
+      emptyText: list.length > 0 ? '' : '该考生暂无订单',
+    });
   } catch {
     orders.value = [];
+    gridApi.setGridOptions({ data: [], emptyText: '获取订单列表失败' });
     message.error('获取订单列表失败');
   } finally {
     loading.value = false;
     loaded.value = true;
+    gridApi.setLoading(false);
   }
 }
 
@@ -184,64 +236,42 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- ③ 订单表格（三态：loading / 空态 / 数据） -->
+    <!-- ③ 订单表格（框架 vxe Grid：加载态 setLoading、空态 emptyText、数据态插槽） -->
     <div class="rounded-lg bg-white p-6 shadow">
       <h2 class="mb-4 flex items-center text-lg font-semibold">
         <i class="lucide-shopping-cart mr-2"></i>
         订单列表
       </h2>
 
-      <ASpin :spinning="loading">
-        <AEmpty
-          v-if="loaded && orders.length === 0"
-          description="该考生暂无订单"
-        />
-        <ATable
-          v-else
-          :columns="columns"
-          :data-source="orders"
-          :loading="loading"
-          :pagination="false"
-          bordered
-          row-key="id"
-          :scroll="{ x: 1000 }"
-        >
-          <template #bodyCell="{ column, record }">
-            <!-- 金额列 -->
-            <template v-if="column.dataIndex === 'total_amount'">
-              {{ formatAmount((record as Order).total_amount) }}
-            </template>
-            <template v-else-if="column.dataIndex === 'paid_amount'">
-              {{ formatAmount((record as Order).paid_amount) }}
-            </template>
-            <!-- 支付状态：中文 + 着色 -->
-            <template v-else-if="column.dataIndex === 'payment_status'">
-              <ATag :color="STATUS_COLORS[(record as Order).payment_status]">
-                {{ (record as Order).payment_status_display }}
-              </ATag>
-            </template>
-            <!-- 咨询师可空 -->
-            <template v-else-if="column.dataIndex === 'consultant_name'">
-              {{ (record as Order).consultant_name || '-' }}
-            </template>
-            <!-- 创建时间 -->
-            <template v-else-if="column.dataIndex === 'created_at'">
-              {{ formatTime((record as Order).created_at) }}
-            </template>
-            <!-- 行操作：查看详情 -->
-            <template v-else-if="column.dataIndex === 'action'">
-              <AButton
-                size="small"
-                type="primary"
-                @click="handleViewDetail(record as Order)"
-              >
-                <i class="lucide-eye"></i>
-                查看详情
-              </AButton>
-            </template>
-          </template>
-        </ATable>
-      </ASpin>
+      <Grid>
+        <template #totalAmount="{ row }">
+          {{ formatAmount((row as Order).total_amount) }}
+        </template>
+        <template #paidAmount="{ row }">
+          {{ formatAmount((row as Order).paid_amount) }}
+        </template>
+        <template #paymentStatus="{ row }">
+          <ATag :color="STATUS_COLORS[(row as Order).payment_status]">
+            {{ (row as Order).payment_status_display }}
+          </ATag>
+        </template>
+        <template #consultantName="{ row }">
+          {{ (row as Order).consultant_name || '-' }}
+        </template>
+        <template #createdAt="{ row }">
+          {{ formatTime((row as Order).created_at) }}
+        </template>
+        <template #action="{ row }">
+          <AButton
+            size="small"
+            type="primary"
+            @click="handleViewDetail(row as Order)"
+          >
+            <i class="lucide-eye"></i>
+            查看详情
+          </AButton>
+        </template>
+      </Grid>
     </div>
   </Page>
 </template>
