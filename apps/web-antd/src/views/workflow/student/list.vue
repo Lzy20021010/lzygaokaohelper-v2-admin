@@ -2,7 +2,7 @@
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { Student, UserInfo } from '#/api/workflow/student';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
@@ -27,10 +27,6 @@ const router = useRouter();
 
 // B3-b：page/page_size 由 vxe 分页器持有，这里只存筛选条件
 const filterParams = ref<Record<string, any>>({});
-
-// 当前选中的考试类型和招生年份
-const currentExamType = ref<'GK' | 'VE' | undefined>();
-const currentAdmissionYear = ref<number>();
 
 // 咨询师列表缓存（用于显示咨询师姓名）
 const counselorMap = ref<Map<number, string>>(new Map());
@@ -122,14 +118,6 @@ function getCandidateTypeOptions(
 
   return [];
 }
-
-// 动态计算考生类别选项
-const candidateTypeOptions = computed(() => {
-  return getCandidateTypeOptions(
-    currentExamType.value,
-    currentAdmissionYear.value,
-  );
-});
 
 /**
  * 加载咨询师列表并建立 ID 到姓名的映射
@@ -322,7 +310,8 @@ function consultantLabel(record: Student) {
 }
 
 // 使用 Vben Form 创建查询表单
-const [QueryForm, formApi] = useVbenForm({
+const [QueryForm] = useVbenForm({
+  // 死联动删除后无表单实例使用者，解构随之收窄
   // 默认展开
   collapsed: false,
   // 提交函数
@@ -373,7 +362,7 @@ const [QueryForm, formApi] = useVbenForm({
     {
       component: 'Select',
       componentProps: {
-        options: candidateTypeOptions.value,
+        options: [], // 初值恒空：真实选项由下方 dependencies.componentProps 下发
         placeholder: '请选择考生类别',
         allowClear: true,
         disabled: true,
@@ -408,41 +397,6 @@ const [QueryForm, formApi] = useVbenForm({
   // 表单项排列方式
   wrapperClass: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
 });
-
-// 监听考试类型和招生年份变化，更新考生类别选项
-watch(
-  [currentExamType, currentAdmissionYear],
-  ([newExamType, newAdmissionYear]) => {
-    // 清空考生类别选择
-    if (!newExamType || !newAdmissionYear) {
-      formApi.setFieldValue('candidate_type', undefined);
-    }
-
-    // 动态更新考生类别字段的选项
-    const newOptions = getCandidateTypeOptions(newExamType, newAdmissionYear);
-
-    formApi.updateSchema([
-      {
-        fieldName: 'candidate_type',
-        componentProps: {
-          options: newOptions,
-          placeholder: (() => {
-            if (!newExamType || !newAdmissionYear) {
-              return '请先选择考试类型和招生年份';
-            }
-            if (newOptions.length > 0) {
-              return '请选择考生类别';
-            }
-            return '暂无可选类别';
-          })(),
-          disabled:
-            !newExamType || !newAdmissionYear || newOptions.length === 0,
-        },
-      },
-    ]);
-  },
-  { immediate: true },
-);
 
 // 处理查询表单提交
 // 搜索：更新筛选条件 → reload（reload 会把页码重置到第 1 页，query 不会）
