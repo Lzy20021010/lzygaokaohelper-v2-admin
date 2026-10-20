@@ -146,6 +146,7 @@ export function getEnumLabel(
 
 /**
  * 获取考生列表（支持搜索、过滤）
+ * ⚠️ 本函数丢弃 count，服务端分页请用 getStudentListPage（B3-b）
  */
 export async function getStudentList(params?: StudentListParams) {
   const response = await requestClient.get<any>('/workflow/api/students/', {
@@ -325,4 +326,36 @@ export interface UserInfo {
   email?: string;
   role?: string;
   role_display?: string;
+}
+
+/**
+ * B3-b：考生列表分页接口（返回后端整包，保留 count）
+ * ⚠️ 与 getStudentList 的区别：本函数不丢弃 count，服务端分页场景必须用这个。
+ */
+export interface StudentListPagePayload {
+  data: Student[];
+  count: number;
+  has_more?: boolean;
+}
+
+export async function getStudentListPage(
+  params?: StudentListParams,
+): Promise<StudentListPagePayload> {
+  const response = await requestClient.get<any>('/workflow/api/students/', {
+    params,
+  });
+  if (
+    response &&
+    typeof response === 'object' &&
+    Array.isArray(response.data)
+  ) {
+    return {
+      data: response.data as Student[],
+      count: Number(response.count ?? response.data.length),
+      has_more: response.has_more,
+    };
+  }
+  // 兜底：后端退回全量数组（或 page_size 未生效）时，count 取数组长度
+  const list = Array.isArray(response) ? (response as Student[]) : [];
+  return { data: list, count: list.length };
 }

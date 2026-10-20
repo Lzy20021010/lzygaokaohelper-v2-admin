@@ -1,53 +1,32 @@
 <script setup lang="ts">
-import type {
-  Student,
-  StudentListParams,
-  UserInfo,
-} from '#/api/workflow/student';
+import type { VxeTableGridOptions } from '#/adapter/vxe-table';
+import type { Student, UserInfo } from '#/api/workflow/student';
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
-import { useUserStore } from '@vben/stores';
 
 import {
   Button as AButton,
   Popconfirm as APopconfirm,
-  Table as ATable,
   message,
 } from 'ant-design-vue';
 
 import { useVbenForm } from '#/adapter/form';
+import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import {
   deleteStudent,
   EXAM_TYPE_OPTIONS,
   getCounselorList,
-  getStudentList,
+  getStudentListPage,
 } from '#/api/workflow/student';
 
 // 路由和消息提示
 const router = useRouter();
-const userStore = useUserStore();
 
-// 统一的角色判断工具函数
-function getUserRoles() {
-  return (userStore.userInfo as any)?.groups || userStore.userInfo?.roles || [];
-}
-
-function isIA() {
-  const roles = getUserRoles();
-  return roles.includes('IA');
-}
-
-// 数据状态
-const students = ref<Student[]>([]);
-const loading = ref(false);
-const total = ref(0); // 总记录数
-const searchParams = ref<StudentListParams>({
-  page: 1,
-  page_size: 20,
-});
+// B3-b：page/page_size 由 vxe 分页器持有，这里只存筛选条件
+const filterParams = ref<Record<string, any>>({});
 
 // 当前选中的考试类型和招生年份
 const currentExamType = ref<'GK' | 'VE' | undefined>();
@@ -199,135 +178,148 @@ async function loadCounselorMap() {
   }
 }
 
-// 表格列配置
-const columns = [
-  {
-    title: 'ID',
-    dataIndex: 'id',
-    width: 60,
-    fixed: 'left' as const,
-  },
-  {
-    title: '姓名',
-    dataIndex: 'name',
-    width: 100,
-  },
-  {
-    title: '性别',
-    dataIndex: 'gender',
-    width: 80,
-    customRender: ({ value }: { value: string }) =>
-      value === 'M' ? '男' : '女',
-  },
-  {
-    title: '招生年份',
-    dataIndex: 'admission_year',
-    width: 100,
-    customRender: ({ value }: { value?: number }) => value ?? '-',
-  },
-  {
-    title: '考试类型',
-    dataIndex: 'exam_type',
-    width: 120,
-    customRender: ({ value }: { value: string }) =>
-      value === 'GK' ? '普通高考' : '高职分类考试',
-  },
-  {
-    title: '考生类别',
-    dataIndex: 'candidate_type',
-    width: 120,
-    ellipsis: true,
-    customRender: ({ record }: { record: Student }) => {
-      // 根据考试类型、招生年份和考生类别代码显示中文
-      const examType = record.exam_type;
-      const admissionYear = record.admission_year;
-      const candidateType = record.candidate_type;
-
-      if (!examType || !candidateType) return candidateType || '-';
-
-      // 传入招生年份以获取正确的选项
-      const options = getCandidateTypeOptions(examType, admissionYear);
-      const option = options.find((opt) => opt.value === candidateType);
-      return option?.label || candidateType;
+// ===== 表格（B3-b：框架 useVbenVxeGrid + 数据代理；本页是全项目唯一有服务端分页语义的列表）=====
+const gridOptions: VxeTableGridOptions<Student> = {
+  border: true,
+  columns: [
+    { field: 'id', fixed: 'left', title: 'ID', width: 60 },
+    { field: 'name', minWidth: 110, title: '姓名' },
+    {
+      field: 'gender',
+      formatter: ({ cellValue }) => (cellValue === 'M' ? '男' : '女'),
+      title: '性别',
+      width: 80,
+    },
+    {
+      field: 'admission_year',
+      formatter: ({ cellValue }) => cellValue ?? '-',
+      title: '招生年份',
+      width: 100,
+    },
+    {
+      field: 'exam_type',
+      formatter: ({ cellValue }) =>
+        cellValue === 'GK' ? '普通高考' : '高职分类考试',
+      title: '考试类型',
+      width: 120,
+    },
+    {
+      field: 'candidate_type',
+      showOverflow: 'tooltip',
+      slots: { default: 'candidateType' },
+      title: '考生类别',
+      width: 120,
+    },
+    {
+      field: 'optional_subjects',
+      slots: { default: 'optionalSubjects' },
+      title: '再选科目',
+      width: 110,
+    },
+    {
+      field: 'score',
+      formatter: ({ cellValue }) => cellValue ?? '-',
+      title: '分数',
+      width: 80,
+    },
+    {
+      field: 'rank',
+      formatter: ({ cellValue }) => cellValue ?? '-',
+      title: '位次',
+      width: 80,
+    },
+    { field: 'mobile', title: '手机号', width: 120 },
+    {
+      field: 'wechat',
+      formatter: ({ cellValue }) => cellValue || '-',
+      title: '微信',
+      width: 120,
+    },
+    {
+      field: 'consultant',
+      slots: { default: 'consultant' },
+      title: '咨询师',
+      width: 110,
+    },
+    {
+      field: 'action',
+      fixed: 'right',
+      slots: { default: 'action' },
+      title: '操作',
+      width: 300,
+    },
+  ],
+  emptyText: '暂无考生数据',
+  // 🔴 本页有服务端分页：分页器必须显式声明启用（B3-a-OC-4；不写则依赖全局默认，
+  // 一旦全局 config 变化就会静默漂移，且审阅时无法 grep 到本意）
+  pagerConfig: { enabled: true, pageSize: 20 },
+  proxyConfig: {
+    // 后端返回 { success, data, count, has_more }，与全局默认映射（items/total）不同，必须覆盖
+    response: { result: 'data', list: 'data', total: 'count' },
+    ajax: {
+      // params = { page: { currentPage, pageSize }, sort, filters, form, ... }
+      query: async (params: any) => {
+        const { currentPage, pageSize } = params.page;
+        try {
+          return await getStudentListPage({
+            ...filterParams.value,
+            ordering: 'id', // 稳定排序，翻页不重不漏
+            page: currentPage,
+            page_size: pageSize,
+          });
+        } catch {
+          // 错误文案由全局拦截器弹出（见 api/request.ts），此处只保证 grid 不卡在 loading
+          return { count: 0, data: [] };
+        }
+      },
     },
   },
-  {
-    title: '再选科目',
-    dataIndex: 'optional_subjects',
-    width: 100,
-    customRender: ({ record, value }: { record: Student; value?: string }) => {
-      console.warn(
-        `渲染再选科目列 - ID: ${record.id}, optional_subjects 值:`,
-        value,
-      );
+  rowConfig: { keyField: 'id' },
+};
 
-      if (!value || value.trim() === '') return '-';
-      // 将科目代码转换为中文显示 (严格遵循后端模型定义)
-      const subjectMap: Record<string, string> = {
-        CH: '化学',
-        BI: '生物',
-        PO: '政治',
-        GE: '地理',
-      };
-      // 使用正则分割，自动处理逗号后的空格，避免产生多余空格
-      const result = value
-        .split(/,\s*/)
-        .filter((code) => code.trim())
-        .map((code) => {
-          const trimmedCode = code.trim();
-          return subjectMap[trimmedCode] || trimmedCode;
-        })
-        .join(', ');
-      console.warn(`再选科目解析结果: "${value}" -> "${result}"`);
-      return result;
-    },
-  },
-  {
-    title: '分数',
-    dataIndex: 'score',
-    width: 80,
-    customRender: ({ value }: { value?: number }) => value ?? '-',
-  },
-  {
-    title: '位次',
-    dataIndex: 'rank',
-    width: 80,
-    customRender: ({ value }: { value?: number }) => value ?? '-',
-  },
-  {
-    title: '手机号',
-    dataIndex: 'mobile',
-    width: 120,
-  },
-  {
-    title: '微信',
-    dataIndex: 'wechat',
-    width: 120,
-    customRender: ({ value }: { value?: string }) => value || '-',
-  },
-  {
-    title: '咨询师',
-    dataIndex: 'consultant',
-    width: 100,
-    customRender: ({ record, value }: { record: Student; value?: number }) => {
-      console.warn(`渲染咨询师列 - ID: ${record.id}, consultant 值:`, value);
-      console.warn('当前咨询师缓存:', Object.fromEntries(counselorMap.value));
+const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
-      // 根据 consultant ID 从缓存中查找咨询师姓名
-      if (!value) return '未分配';
+// ===== 单元格渲染：逻辑逐字沿用改造前 customRender，仅入参 record → row =====
+function candidateTypeLabel(record: Student) {
+  const examType = record.exam_type;
+  const admissionYear = record.admission_year;
+  const candidateType = record.candidate_type;
 
-      const name = counselorMap.value.get(value);
-      console.warn(`查找 consultant ID ${value} 的结果:`, name);
-      return name || `ID:${value}`;
-    },
-  },
-  {
-    title: '操作',
-    dataIndex: 'action',
-    width: 300,
-    fixed: 'right' as const,
-  },
-];
+  if (!examType || !candidateType) return candidateType || '-';
+
+  // 传入招生年份以获取正确的选项
+  const options = getCandidateTypeOptions(examType, admissionYear);
+  const option = options.find((opt) => opt.value === candidateType);
+  return option?.label || candidateType;
+}
+
+function optionalSubjectsLabel(record: Student) {
+  const value = record.optional_subjects;
+
+  if (!value || value.trim() === '') return '-';
+  // 将科目代码转换为中文显示 (严格遵循后端模型定义)
+  const subjectMap: Record<string, string> = {
+    CH: '化学',
+    BI: '生物',
+    PO: '政治',
+    GE: '地理',
+  };
+  // 使用正则分割，自动处理逗号后的空格，避免产生多余空格
+  return value
+    .split(/,\s*/)
+    .filter((code) => code.trim())
+    .map((code) => {
+      const trimmedCode = code.trim();
+      return subjectMap[trimmedCode] || trimmedCode;
+    })
+    .join(', ');
+}
+
+function consultantLabel(record: Student) {
+  const value = record.consultant;
+  if (!value) return '未分配';
+  return counselorMap.value.get(value) || `ID:${value}`;
+}
 
 // 使用 Vben Form 创建查询表单
 const [QueryForm, formApi] = useVbenForm({
@@ -453,122 +445,10 @@ watch(
 );
 
 // 处理查询表单提交
+// 搜索：更新筛选条件 → reload（reload 会把页码重置到第 1 页，query 不会）
 async function onSubmit(values: Record<string, any>) {
-  searchParams.value.page = 1;
-  await loadStudents(values);
-}
-
-// 加载考生列表
-async function loadStudents(searchData?: Record<string, any>) {
-  loading.value = true;
-  try {
-    const params: StudentListParams = {
-      ...searchParams.value,
-      ...searchData,
-      ordering: 'id', // 按 ID 升序排列
-    };
-
-    console.warn('[loadStudents] 请求参数:', params);
-
-    const response = await getStudentList(params);
-
-    console.warn('后端返回的原始数据:', response);
-
-    // 处理后端返回的分页数据
-    let dataList: Student[] = [];
-    let totalCount = 0;
-
-    if (Array.isArray(response)) {
-      // 如果是数组，说明是非分页响应或自定义格式
-      dataList = response;
-      totalCount = response.length;
-    } else if (response && typeof response === 'object') {
-      // 情况 1: Django REST Framework 标准分页格式 {count, results, next, previous}
-      const resp = response as any;
-      if ('results' in resp && 'count' in resp) {
-        dataList = resp.results || [];
-        totalCount = resp.count || 0;
-      }
-      // 情况 2: 自定义分页格式 {success, data, count, has_more}
-      else if ('data' in resp && 'count' in resp) {
-        dataList = resp.data || [];
-        totalCount = resp.count || 0;
-      }
-      // 情况 3: 简单对象但包含 data 字段
-      else if ('data' in resp && Array.isArray(resp.data)) {
-        dataList = resp.data;
-        totalCount = resp.data.length;
-      }
-      // 其他情况
-      else {
-        dataList = [];
-        totalCount = 0;
-      }
-    } else {
-      dataList = [];
-      totalCount = 0;
-    }
-
-    console.warn('解析后的数据列表:', dataList);
-    console.warn('总数:', totalCount);
-
-    // 关键修复：如果查询条件中有招生年份，但后端返回的数据不包含该年份
-    // 说明后端可能没有正确过滤，前端进行二次过滤确保数据准确性
-    const filterYear = params.admission_year;
-    if (filterYear && dataList.length > 0) {
-      const filteredByYear = dataList.filter(
-        (student) => student.admission_year === filterYear,
-      );
-      console.warn(
-        `[前端二次过滤] 招生年份 ${filterYear}, 原始数据 ${dataList.length} 条，过滤后 ${filteredByYear.length} 条`,
-      );
-      dataList = filteredByYear;
-      totalCount = dataList.length;
-    }
-
-    // 权限控制：IA 不能看到 SA 带的考生
-    if (isIA()) {
-      const filteredData = dataList.filter((student: Student) => {
-        // 如果咨询师是 SA 或超级管理员，过滤掉
-        const consultantId = student.consultant;
-        if (!consultantId) return true; // 未分配的显示
-
-        const consultantName = counselorMap.value.get(consultantId) || '';
-        // 检查咨询师名称中是否包含 SA 或超级管理员标识
-        return (
-          !consultantName.includes('SA') &&
-          !consultantName.includes('超级管理员')
-        );
-      });
-
-      console.warn(
-        '[考生列表] IA 用户已过滤掉 SA 带的考生，原始数量:',
-        dataList.length,
-        '过滤后数量:',
-        filteredData.length,
-      );
-      students.value = filteredData;
-    } else {
-      students.value = dataList;
-    }
-
-    total.value = students.value.length;
-
-    console.warn(
-      '[loadStudents] 最终显示数据:',
-      students.value.length,
-      '条',
-      '总记录数:',
-      total.value,
-    );
-  } catch (error) {
-    console.error('加载考生列表失败:', error);
-    message.error('加载数据失败');
-    students.value = [];
-    total.value = 0;
-  } finally {
-    loading.value = false;
-  }
+  filterParams.value = { ...values };
+  await gridApi.reload();
 }
 
 // 查看详情
@@ -591,20 +471,13 @@ async function handleDelete(record: Student) {
   try {
     await deleteStudent(record.id);
     message.success('删除成功');
-    const currentValues = formApi.getValues();
-    await loadStudents(currentValues);
   } catch (error) {
     console.error('删除失败:', error);
     message.error('删除失败');
+    return;
   }
-}
-
-// 处理分页变化
-function handleTableChange(pagination: any) {
-  searchParams.value.page = pagination.current || 1;
-  searchParams.value.page_size = pagination.pageSize || 20;
-  const currentValues = formApi.getValues();
-  loadStudents(currentValues);
+  // 删除后刷新当前页（页码越界时 vxe 会自动回退到最后一页）
+  await gridApi.reload();
 }
 
 // 创建考生
@@ -612,12 +485,9 @@ function handleCreate() {
   router.push('/workflow/students/create');
 }
 
-// onMounted - 初始化加载数据
+// onMounted - 仅预热咨询师映射（表格数据由 proxyConfig 自动加载，见 use-vxe-grid.vue 的 autoLoad 分支）
 onMounted(async () => {
-  // 先加载咨询师列表缓存
   await loadCounselorMap();
-  // 再加载考生列表
-  await loadStudents();
 });
 </script>
 
@@ -655,64 +525,56 @@ onMounted(async () => {
         </div>
       </div>
       <div class="p-6">
-        <ATable
-          :columns="columns"
-          :data-source="students"
-          :loading="loading"
-          :pagination="{
-            pageSize: searchParams.page_size,
-            current: searchParams.page,
-            total,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total: number) => `共 ${total} 条`,
-          }"
-          bordered
-          :scroll="{ x: 1500 }"
-          @change="handleTableChange"
-        >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.dataIndex === 'action'">
-              <div class="flex flex-wrap items-center gap-2">
-                <AButton
-                  type="default"
-                  size="small"
-                  @click="handleView(record as Student)"
-                >
-                  <i class="lucide-eye"></i>
-                  查看
-                </AButton>
-                <AButton
-                  type="primary"
-                  size="small"
-                  @click="handleEdit(record as Student)"
-                >
-                  <i class="lucide-edit"></i>
-                  编辑
-                </AButton>
-                <AButton
-                  type="default"
-                  size="small"
-                  @click="handleProfile(record as Student)"
-                >
-                  <i class="lucide-file-text"></i>
-                  档案
-                </AButton>
-                <APopconfirm
-                  title="确认删除该考生吗？"
-                  ok-text="确定"
-                  cancel-text="取消"
-                  @confirm="handleDelete(record as Student)"
-                >
-                  <AButton danger type="primary" size="small">
-                    <i class="lucide-trash-2"></i>
-                    删除
-                  </AButton>
-                </APopconfirm>
-              </div>
-            </template>
+        <Grid>
+          <template #candidateType="{ row }">
+            {{ candidateTypeLabel(row as Student) }}
           </template>
-        </ATable>
+          <template #optionalSubjects="{ row }">
+            {{ optionalSubjectsLabel(row as Student) }}
+          </template>
+          <template #consultant="{ row }">
+            {{ consultantLabel(row as Student) }}
+          </template>
+          <template #action="{ row }">
+            <div class="flex flex-wrap items-center gap-2">
+              <AButton
+                type="default"
+                size="small"
+                @click="handleView(row as Student)"
+              >
+                <i class="lucide-eye"></i>
+                查看
+              </AButton>
+              <AButton
+                type="primary"
+                size="small"
+                @click="handleEdit(row as Student)"
+              >
+                <i class="lucide-edit"></i>
+                编辑
+              </AButton>
+              <AButton
+                type="default"
+                size="small"
+                @click="handleProfile(row as Student)"
+              >
+                <i class="lucide-file-text"></i>
+                档案
+              </AButton>
+              <APopconfirm
+                title="确认删除该考生吗？"
+                ok-text="确定"
+                cancel-text="取消"
+                @confirm="handleDelete(row as Student)"
+              >
+                <AButton danger type="primary" size="small">
+                  <i class="lucide-trash-2"></i>
+                  删除
+                </AButton>
+              </APopconfirm>
+            </div>
+          </template>
+        </Grid>
       </div>
     </div>
   </Page>
