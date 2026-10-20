@@ -28,8 +28,8 @@ const studentId = route.params.studentId as string;
 // ===== 状态 =====
 const orders = ref<Order[]>([]);
 const studentName = ref<string>('');
-const loading = ref(false);
-const loaded = ref(false); // 保留：用于区分「加载中」与「真空」，见 §4.4 emptyText
+const loaded = ref(false); // 首次加载完成标记：空态文案判据（未完成时不渲染任何空态文字，禁止闪“暂无订单”）
+const loadFailed = ref(false); // 后端异常标记：空态区给一句可解释的文案
 
 // ===== 统计条：前端按列表聚合 =====
 const stats = computed(() => {
@@ -119,8 +119,6 @@ const gridOptions: VxeTableGridOptions<Order> = {
     },
   ],
   data: [],
-  // 初值必须为空串：加载中不许先闪一句“暂无订单”，完成后由 loadOrders 切成文案（见 §4.4）
-  emptyText: '',
   minHeight: 200,
   // 🔴 必须显式关闭：vxe 全局默认 enabled=true，写 {} 或不写都会冒出「共 0 条记录」的分页器
   pagerConfig: { enabled: false },
@@ -143,22 +141,19 @@ async function loadStudentName() {
 }
 
 async function loadOrders() {
-  loading.value = true;
   gridApi.setLoading(true);
   try {
     const list = (await getStudentOrders(Number(studentId))) ?? [];
     orders.value = list;
+    loadFailed.value = false;
     // 本地 data 模式没有 proxy，query/reload 不会刷新数据，必须走 setGridOptions
-    gridApi.setGridOptions({
-      data: list,
-      emptyText: list.length > 0 ? '' : '该考生暂无订单',
-    });
+    gridApi.setGridOptions({ data: list });
   } catch {
     orders.value = [];
-    gridApi.setGridOptions({ data: [], emptyText: '获取订单列表失败' });
+    loadFailed.value = true;
+    gridApi.setGridOptions({ data: [] });
     message.error('获取订单列表失败');
   } finally {
-    loading.value = false;
     loaded.value = true;
     gridApi.setLoading(false);
   }
@@ -236,7 +231,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- ③ 订单表格（框架 vxe Grid：加载态 setLoading、空态 emptyText、数据态插槽） -->
+    <!-- ③ 订单表格（框架 vxe Grid：加载态 setLoading、空态 #empty 插槽、数据态插槽） -->
     <div class="rounded-lg bg-white p-6 shadow">
       <h2 class="mb-4 flex items-center text-lg font-semibold">
         <i class="lucide-shopping-cart mr-2"></i>
@@ -244,6 +239,12 @@ onMounted(() => {
       </h2>
 
       <Grid>
+        <!-- 🔴 空态：本插槽与 gridOptions 的空态文案项互斥（Vben showDefaultEmpty 只判真值），故上方已彻底移除该配置项 -->
+        <template #empty>
+          <template v-if="loaded">
+            {{ loadFailed ? '获取订单列表失败' : '该考生暂无订单' }}
+          </template>
+        </template>
         <template #totalAmount="{ row }">
           {{ formatAmount((row as Order).total_amount) }}
         </template>
