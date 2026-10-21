@@ -229,7 +229,7 @@ onMounted(() => {
           <i class="lucide-user-circle text-2xl text-blue-600"></i>
           <div>
             <span class="text-lg font-semibold">
-              {{ studentName || '未命名考生' }}
+              {{ studentName || '考生' }}
             </span>
             <span class="ml-2 text-sm text-gray-500">
               （考生 ID：{{ studentId }}）

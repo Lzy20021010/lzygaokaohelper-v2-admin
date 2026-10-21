@@ -148,7 +148,7 @@ onMounted(loadOrder);
           </h2>
           <ADescriptions bordered :column="{ md: 2, xl: 3 }" size="middle">
             <ADescriptionsItem label="考生">
-              {{ order.student_name || '未命名考生' }}（ID：{{
+              {{ order.student_name || '考生' }}（ID：{{
                 order.student_id
               }}）
             </ADescriptionsItem>
