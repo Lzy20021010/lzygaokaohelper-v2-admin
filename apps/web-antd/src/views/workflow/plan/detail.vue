@@ -11,7 +11,7 @@
  *  - 梯度只有 rush / stable / safe 三档（实测无第四档），禁止自造；
  *  - 院校/专业名三级降级：直取 → citation 按「 · 」切分 → 显示破折号；
  *  - 概率缺失显示破折号，不补 0、不补 100%；
- *  - 导出属 M4-6，未交付 ⇒ 按钮 disabled，不调接口、不伪造结果。
+ *  - 导出页已随 FE-7 上线 ⇒ 页头「导出报告」按钮显式跳转导出页。
  *  - 本页为考生查看态，不含暂存类交互（暂存属咨询师设计态，见路线图 §三）。
  */
 import type { EchartsUIType } from '@vben/plugins/echarts';
@@ -38,7 +38,6 @@ import {
   Spin as ASpin,
   Table as ATable,
   Tag as ATag,
-  Tooltip as ATooltip,
 } from 'ant-design-vue';
 
 import { getPlanDetail } from '#/api/workflow/plan';
@@ -214,6 +213,12 @@ async function loadPlan() {
 }
 
 // ===== 跳转 =====
+/** FE-7：导出页已上线 ⇒ 放开入口，显式跳本考生导出页（禁 router.back()） */
+function handleGoExport() {
+  if (studentId) {
+    router.push(`/workflow/students/${studentId}/plans/${PLAN_ID}/export`);
+  }
+}
 function handleBackToList() {
   router.push(
     studentId ? `/workflow/students/${studentId}/plans` : '/workflow/students',
@@ -304,14 +309,10 @@ onMounted(loadPlan);
           <i class="lucide-arrow-left"></i>
           返回方案列表
         </AButton>
-        <ATooltip title="导出功能将于 M4-6 交付">
-          <span>
-            <AButton disabled type="primary">
-              <i class="lucide-download"></i>
-              导出报告
-            </AButton>
-          </span>
-        </ATooltip>
+        <AButton type="primary" @click="handleGoExport">
+          <i class="lucide-download"></i>
+          导出报告
+        </AButton>
       </div>
     </template>
 
