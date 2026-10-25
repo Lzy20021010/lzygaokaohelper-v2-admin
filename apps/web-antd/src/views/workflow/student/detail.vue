@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Student } from '#/api/workflow/student';
 
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
@@ -11,10 +11,11 @@ import {
   Descriptions as ADescriptions,
   DescriptionsItem as ADescriptionsItem,
   Spin as ASpin,
+  Input as AInput,
   message,
 } from 'ant-design-vue';
 
-import { getStudentDetail } from '#/api/workflow/student';
+import { getStudentDetail, patchStudent } from '#/api/workflow/student';
 
 const router = useRouter();
 const route = useRoute();
@@ -106,7 +107,12 @@ async function loadStudentDetail() {
         updated_at: data.updated_at,
         // @ts-ignore - 保存后端返回的咨询师显示字段
         consultant_display: data.consultant_display,
+        // M4-3-OC-4
+        manual_eq_score: data.manual_eq_score ?? null,
+        manual_eq_source: data.manual_eq_source ?? null,
+        candidate_type_code: data.candidate_type,   // 🔴 原始代码（:98 已把 candidate_type 换成中文）
       } as Student;
+      manualEqDraft.value = student.value?.manual_eq_score ?? '';
     } else {
       student.value = null;
     }
@@ -147,6 +153,40 @@ function navigateToProgress() {
 // 导航到志愿方案
 function navigateToPlan() {
   router.push(`/workflow/students/${studentId.value}/plans`);
+}
+
+const isVeGs = computed(
+  () => student.value?.exam_type === 'VE' && student.value?.candidate_type_code === 'GS',
+);
+
+const manualEqDraft = ref<string>('');
+const savingManualEq = ref(false);
+const manualEqDirty = computed(
+  () => (manualEqDraft.value ?? '').trim() !== (student.value?.manual_eq_score ?? ''),
+);
+
+async function saveManualEq() {
+  const raw = (manualEqDraft.value ?? '').trim();
+  // 空串＝清空；非空须为 0–750 的数字（最多两位小数）
+  if (raw !== '' && !/^\d{1,3}(\.\d{1,2})?$/.test(raw)) {
+    message.warning('等位分须为 0–750 之间的数字（最多两位小数）');
+    return;
+  }
+  savingManualEq.value = true;
+  try {
+    // 🔴 只提交这两个键 —— 绝不带 score / rank（Q2 裁决）
+    await patchStudent(studentId.value, {
+      manual_eq_score: raw === '' ? null : raw,
+      manual_eq_source: 'advisor',
+    });
+    message.success('等位分已保存');
+    await loadStudentDetail();
+  } catch (error) {
+    console.error('保存等位分失败:', error);
+    message.error('保存失败');
+  } finally {
+    savingManualEq.value = false;
+  }
 }
 
 onMounted(() => {
@@ -212,6 +252,29 @@ onMounted(() => {
           </ADescriptionsItem>
           <ADescriptionsItem label="位次">
             {{ student.rank ?? '-' }}
+          </ADescriptionsItem>
+          <!-- M4-3-OC-4：VE-GS 专用，GK 与 VE 其余 30 类不显示 -->
+          <ADescriptionsItem v-if="isVeGs" label="VE 人工等位分">
+            <div class="flex items-center gap-2">
+              <AInput
+                v-model:value="manualEqDraft"
+                :disabled="savingManualEq"
+                placeholder="系统外换算的等位分"
+                style="width: 140px"
+              />
+              <AButton
+                type="link"
+                size="small"
+                :loading="savingManualEq"
+                :disabled="!manualEqDirty"
+                @click="saveManualEq"
+              >
+                保存
+              </AButton>
+              <span v-if="student.manual_eq_score" class="text-xs text-gray-400">
+                已录入（{{ student.manual_eq_source === 'import' ? '批量导入' : '顾问录入' }}）
+              </span>
+            </div>
           </ADescriptionsItem>
           <ADescriptionsItem label="生源地">
             {{ student.origin_area || '-' }}

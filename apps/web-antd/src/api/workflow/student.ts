@@ -21,6 +21,14 @@ export interface Student {
   source_platform?: null | string; // 来源平台
   exam_province?: null | string; // 高考省份
   high_school?: null | string; // 毕业学校
+  // M4-3-OC-4：VE 人工等位分（后端 CharField，🔴 前端一律用 string，不要写 number）
+  //   🔴 仅 VE-GS 可录入；与 score/rank 完全独立（VE 的 score 是技能测试口径）
+  manual_eq_score?: null | string;
+  // 来源留痕：advisor=顾问录入 / import=批量导入（后端 choices 只此两值）
+  manual_eq_source?: 'advisor' | 'import' | null;
+  // 🔴 前端本地派生字段（不参与提交）：`candidate_type` 在 detail.vue:98 已被映射成中文，
+  //    判 GS 必须靠这个原始代码。
+  candidate_type_code?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -194,6 +202,15 @@ export async function createStudent(data: Partial<Student>) {
  */
 export async function updateStudent(id: number, data: Partial<Student>) {
   return requestClient.put<Student>(`/workflow/api/students/${id}/`, data);
+}
+
+/**
+ * 部分更新考生（M4-3-OC-4）
+ * 🔴 必须用 PATCH：上方 updateStudent 是 PUT 全量替换，
+ *    只传 manual_eq_score 会把 exam_type/admission_year/candidate_type 等必填字段清空 ⇒ 400
+ */
+export async function patchStudent(id: number, data: Partial<Student>) {
+  return requestClient.patch<Student>(`/workflow/api/students/${id}/`, data);
 }
 
 /**
