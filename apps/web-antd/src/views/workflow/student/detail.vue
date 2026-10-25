@@ -168,7 +168,7 @@ const manualEqDirty = computed(
 async function saveManualEq() {
   const raw = (manualEqDraft.value ?? '').trim();
   // 空串＝清空；非空须为 0–750 的数字（最多两位小数）
-  if (raw !== '' && !/^\d{1,3}(\.\d{1,2})?$/.test(raw)) {
+  if (raw !== '' && (!/^\d{1,3}(\.\d{1,2})?$/.test(raw) || Number(raw) > 750)) {
     message.warning('等位分须为 0–750 之间的数字（最多两位小数）');
     return;
   }
