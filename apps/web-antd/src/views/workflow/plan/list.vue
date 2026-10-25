@@ -62,8 +62,8 @@ const TYPE_LABELS: Record<PlanType, string> = {
   SD: '考生最终方案',
 };
 
-// ===== 梯度分布（AI 方案 content.gradient_distribution：{rush|stable|safe: {count, label, percentage}}）=====
-const GRADIENT_ORDER = ['rush', 'stable', 'safe'] as const;
+// ===== 梯度分布（AI 方案 content.gradient_distribution：{rush|stable|safe|pillow: {count,label,percentage}}）=====
+const GRADIENT_ORDER = ['rush', 'stable', 'safe', 'pillow'] as const;
 
 function gradientEntries(plan: Plan) {
   const distribution = plan.gradient_distribution;

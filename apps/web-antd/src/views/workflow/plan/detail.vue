@@ -52,13 +52,16 @@ const { planId, studentId } = route.params as {
 };
 const PLAN_ID = Number(planId);
 
-// ===== 梯度元信息：仅三档（实测无「垫」，不得自造第四档）=====
+// ===== 梯度元信息：四档＝冲/稳/保/垫（M4-3-OC-6，Lzy 2026-10-24）=====
+//   🔴 「垫」是 2026-10-24 新加的业务层次（兜底段），不是自造档位；
+//      旧注释「实测无垫、不得自造第四档」已作废，勿据旧注释删掉它。
 const GRADIENT_META = {
   rush: { color: '#ff4d4f', label: '冲刺', tag: 'red' },
-  safe: { color: '#52c41a', label: '保底', tag: 'green' },
   stable: { color: '#1677ff', label: '稳妥', tag: 'blue' },
+  safe: { color: '#52c41a', label: '保底', tag: 'green' },
+  pillow: { color: '#8c8c8c', label: '垫', tag: 'default' },
 };
-const GRADIENT_ORDER = ['rush', 'stable', 'safe'] as const;
+const GRADIENT_ORDER = ['rush', 'stable', 'safe', 'pillow'] as const;
 
 // ===== 状态 =====
 const plan = ref<null | Plan>(null);
