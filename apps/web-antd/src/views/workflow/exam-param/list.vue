@@ -60,14 +60,18 @@ const STATUS_META: Record<ParamStatus, { color: string; text: string }> = {
 
 // ===== 角色判定（CS 只读；IA/SA/超管可审） =====
 function getUserRoles(): string[] {
-  return (userStore.userInfo as any)?.groups || userStore.userInfo?.roles || [];
+  const info: any = (userStore.userInfo as any)?.data ?? userStore.userInfo;
+  if (Array.isArray(info?.groups) && info.groups.length > 0) {
+    return info.groups;
+  }
+  return info?.role ? [info.role] : [];
 }
 const canReview = computed(() => {
   const roles = getUserRoles();
   return (
     roles.includes('IA') ||
     roles.includes('SA') ||
-    !!userStore.userInfo?.isSuper
+    !!((userStore.userInfo as any)?.data ?? userStore.userInfo)?.is_superuser
   );
 });
 
