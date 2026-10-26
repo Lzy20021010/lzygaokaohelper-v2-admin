@@ -20,6 +20,16 @@ const routes: RouteRecordRaw[] = [
         component: () => import('#/views/workflow/student/list.vue'),
       },
       {
+        meta: {
+          icon: 'lucide:sliders-horizontal',
+          order: 20,
+          title: '考情参数审定',
+        },
+        name: 'ExamYearParamReview',
+        path: 'exam-params',
+        component: () => import('#/views/workflow/exam-param/list.vue'),
+      },
+      {
         name: 'StudentCreate',
         path: 'students/create',
         component: () => import('#/views/workflow/student/form.vue'),
