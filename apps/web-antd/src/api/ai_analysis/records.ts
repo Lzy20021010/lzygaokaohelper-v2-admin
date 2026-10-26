@@ -1,32 +1,48 @@
 /**
- * AI Analysis 模块 API - 分析记录查询接口
+ * AI Analysis 模块 API - 分析记录查询接口（M4-FE-1 契约对齐）
+ * 后端 AnalysisRecordView.py:113-139 构造单条字段：
+ *   id / student_id / student_name / raw_demand / analysis_time / strategy / model / summary
+ * 真实响应为三层分页壳：{ count, next, previous, results: { success: true, data: [...] } }
+ *   ⇒ getAnalysisRecords 用 unwrapPage 取 { total, rows }。
  */
 import { requestClient } from '#/api/request';
 
-export type RequestType = 'DM' | 'PA' | 'PD' | 'RG' | 'RP'; // DM:需求，RG:预测，PD:批量，PA:方案，RP:报告
-export type RecordStatus = 'CL' | 'FA' | 'PE' | 'PR'; // 待处理/处理中/已完成/失败
+import { unwrapPage } from './unwrap';
+
+export interface AnalysisRecordSummary {
+  major_count: number;
+  region_count: number;
+  sch_type: unknown; // 后端可为 null
+  career_goal: unknown; // 后端可为 null
+  exam_category: unknown; // 后端可为 null
+}
 
 export interface AnalysisRecord {
   id: number;
-  student?: number;
-  request_type: RequestType;
-  status: RecordStatus;
-  created_at: string;
-  duration?: number;
-  strategy?: string;
+  student_id: number;
+  student_name: string;
+  raw_demand: unknown; // 后端可为 null
+  analysis_time: string | null;
+  strategy: string | null;
+  model: string | null;
+  summary: AnalysisRecordSummary;
 }
 
 export interface AnalysisRecordsParams {
   student_id?: number;
-  request_type?: RequestType;
+  request_type?: string;
 }
 
 /**
- * 查询分析记录
+ * 查询分析记录（三层分页壳解包为 { total, rows }）
  */
-export async function getAnalysisRecords(params?: AnalysisRecordsParams) {
-  return requestClient.get<AnalysisRecord[]>(
+export async function getAnalysisRecords(
+  params?: AnalysisRecordsParams,
+): Promise<{ total: number; rows: AnalysisRecord[] }> {
+  const response = await requestClient.get<any>(
     '/ai_analysis/api/analysis-records/',
     { params },
   );
+  // 🔴 total 取自 response.count，rows 取自 response.results.data（三层）
+  return unwrapPage<AnalysisRecord>(response);
 }
