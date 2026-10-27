@@ -25,6 +25,18 @@ export default defineConfig(async () => ({
           target: 'http://www.lzygaokaohelper.com:8000',
           ws: true,
         },
+        // rag 模块代理
+        '/rag/api': {
+          changeOrigin: true,
+          target: 'http://www.lzygaokaohelper.com:8000',
+          ws: true,
+        },
+        // core_data 模块代理
+        '/core_data/api': {
+          changeOrigin: true,
+          target: 'http://www.lzygaokaohelper.com:8000',
+          ws: true,
+        },
       },
     },
   },

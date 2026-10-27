@@ -39,7 +39,7 @@ export interface RagSearchItem {
 /** RAG 检索请求体 */
 export interface RagSearchPayload {
   query: string;
-  criteria?: Record<string, any>;
+  criteria?: Record<string, string | number>;
   top_k?: number;
   strategy?: string;
   structured_mode?: string;

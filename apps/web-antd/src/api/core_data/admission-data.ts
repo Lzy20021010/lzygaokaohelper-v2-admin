@@ -35,6 +35,6 @@ export async function resolveAdmissionMajors(
     { admission_data_ids: admissionDataIds },
     { timeout: 30_000 },
   );
-  const unwrapped = unwrap<AdmissionDataResolveResponse>(response);
-  return unwrapped?.data ?? [];
+  // 🔴 unwrap 已提取 response.data（即 {admission_data_id, admission_major_id} 数组）
+  return unwrap<AdmissionDataResolveItem[]>(response) ?? [];
 }

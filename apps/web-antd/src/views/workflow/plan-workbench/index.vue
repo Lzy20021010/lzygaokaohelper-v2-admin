@@ -124,8 +124,15 @@ async function handleSearch() {
   }
   loading.value = true;
   try {
+    // 按考生口径构造 criteria（只放有值的字段；未选考生已在上面拦截）
+    const st = students.value.find((s) => s.id === studentId.value);
+    const criteria: Record<string, string | number> = {};
+    if (st?.exam_type) criteria.exam_type = st.exam_type;
+    if (st?.candidate_type) criteria.candidate_type = st.candidate_type;
+    if (st?.admission_year) criteria.admission_year = st.admission_year;
     const resp = await ragSearch({
       query: q,
+      criteria,
       top_k: topK.value,
       include_raw: true,
       include_numeric: true,
