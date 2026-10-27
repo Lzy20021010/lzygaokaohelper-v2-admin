@@ -104,6 +104,9 @@ const gridOptions: VxeTableGridOptions<AnalysisRecord> = {
   // 服务端分页：page / page_size（page_size=20 固定）
   pagerConfig: { enabled: true, pageSize: 20 },
   proxyConfig: {
+    // 后端经 unwrapPage 后本页拿到 { total, rows }，query 再映射为 { total, result }；
+    // 全局默认映射是 result/list=items、total=total，不覆盖则 total=5 而列表取不到 ⇒ 0 行
+    response: { result: 'result', list: 'result', total: 'total' },
     ajax: {
       query: async (params: any) => {
         try {

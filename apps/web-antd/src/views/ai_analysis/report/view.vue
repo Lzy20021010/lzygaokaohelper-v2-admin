@@ -113,13 +113,15 @@ onMounted(() => {
 <template>
   <div class="p-6">
     <div class="mb-4 flex items-center justify-between">
-      <h1 class="text-2xl font-bold">{{ title }}</h1>
-      <span
-        v-if="report?.generated_at"
-        class="ml-3 text-sm text-gray-500"
+      <div class="flex items-center">
+        <h1 class="text-2xl font-bold">{{ title }}</h1>
+        <span
+          v-if="report?.generated_at"
+          class="ml-3 text-sm text-gray-500"
         >
-        生成于 {{ formatTime(report.generated_at) }}
-      </span>
+          生成于 {{ formatTime(report.generated_at) }}
+        </span>
+      </div>
       <AButton @click="goBack">返回方案生成</AButton>
     </div>
 
