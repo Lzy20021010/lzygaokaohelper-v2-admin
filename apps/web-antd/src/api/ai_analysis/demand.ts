@@ -100,6 +100,7 @@ export async function demandAnalysis(
   const response = await requestClient.post<any>(
     '/ai_analysis/api/demand-analysis/',
     data,
+    { timeout: 120_000 },
   );
   // 🔴 顶层 strategy / duration 不在 data 里，需手动合并
   const body = unwrap<DemandAnalysisResponse>(response);
