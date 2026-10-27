@@ -64,6 +64,7 @@ export async function generatePlan(
   const response = await requestClient.post<any>(
     '/ai_analysis/api/plan-generation/',
     data,
+    { timeout: 120_000 },
   );
   const payload = unwrap<PlanContent>(response);
   // 🔴 plan_id 在顶层
