@@ -28,7 +28,7 @@ import {
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { requestClient } from '#/api/request';
-import { deletePlan } from '#/api/workflow/plan';
+import { deletePlan, getStudentPlans } from '#/api/workflow/plan';
 import { getStudentDetail } from '#/api/workflow/student';
 import { unwrap } from '#/api/workflow/unwrap';
 
@@ -203,6 +203,22 @@ async function handleSetFinal(record: Plan) {
     await requestClient.patch(`/workflow/api/plans/${record.id}/`, {
       is_final: true,
     });
+    // 🔴 is_final 互斥：设当前为 true 后，把同一考生其他 is_final=true 的方案逐条 PATCH 为 false
+    try {
+      const plans = await getStudentPlans(Number(studentId));
+      const others = (Array.isArray(plans) ? plans : []).filter(
+        (p) => p.id !== record.id && p.is_final === true,
+      );
+      await Promise.all(
+        others.map((p) =>
+          requestClient.patch(`/workflow/api/plans/${p.id}/`, {
+            is_final: false,
+          }),
+        ),
+      );
+    } catch {
+      // 互斥失败不阻断主流程（当前方案已置 final）
+    }
     message.success(`方案「${record.name}」已设为最终版`);
   } catch {
     return;
