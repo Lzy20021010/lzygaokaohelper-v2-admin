@@ -21,6 +21,16 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
+          icon: 'lucide:clipboard-list',
+          order: 15,
+          title: '填报工作台',
+        },
+        name: 'PlanWorkbench',
+        path: 'plan-workbench',
+        component: () => import('#/views/workflow/plan-workbench/index.vue'),
+      },
+      {
+        meta: {
           icon: 'lucide:sliders-horizontal',
           order: 20,
           title: '考情参数审定',
