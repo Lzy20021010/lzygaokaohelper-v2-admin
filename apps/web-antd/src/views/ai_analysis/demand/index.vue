@@ -130,14 +130,14 @@ function dash(v: unknown): string {
 }
 function strategyText(v: unknown): string {
   const s = String(v ?? '');
-  return STRATEGY_META[s]?.text ?? s || '—';
+  return (STRATEGY_META[s]?.text ?? s) || '—';
 }
 function strategyColor(v: unknown): string {
   return STRATEGY_META[String(v ?? '')]?.color ?? 'default';
 }
 function riskText(v: unknown): string {
   const s = String(v ?? '');
-  return RISK_META[s] ?? s || '—';
+  return (RISK_META[s] ?? s) || '—';
 }
 function formatTime(value: string | null | undefined): string {
   if (!value) return '—';
