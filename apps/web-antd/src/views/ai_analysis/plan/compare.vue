@@ -34,8 +34,8 @@
           <div class="flex items-center">
             <i class="lucide-target mr-3 text-green-600"></i>
             <div>
-              <h3 class="font-medium">录取概率预测</h3>
-              <p class="text-sm text-gray-500">单专业录取概率评估</p>
+              <h3 class="font-medium">录取梯度预测</h3>
+              <p class="text-sm text-gray-500">单专业梯度档位评估</p>
             </div>
           </div>
         </a>

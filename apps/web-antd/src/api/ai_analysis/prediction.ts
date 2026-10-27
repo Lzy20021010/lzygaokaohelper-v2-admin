@@ -1,5 +1,5 @@
 /**
- * AI Analysis 模块 API - 录取概率预测接口（M4-FE-1 契约对齐）
+ * AI Analysis 模块 API - 梯度预测接口（不计算概率）
  * POST /admission-prediction/ data = { gradient, confidence, model_version, scenario }（另有顶层 admission_major_id）
  * POST /batch-prediction/ data = { total, rush_count, stable_count, safe_count, predictions[] }
  *   ⇒ batchPrediction 保留前端更易用的 gradient_distribution 形状，在 api 内做显式映射（rush←rush_count…）。
@@ -8,7 +8,8 @@ import { requestClient } from '#/api/request';
 
 import { unwrap } from './unwrap';
 
-export type GradientType = 'rush' | 'safe' | 'stable'; // 冲/稳/保
+// 🔴 四档：rush=冲 stable=稳 safe=保 pillow=垫。GradientCalculator 只出前三档，PlanGenerator 会出 pillow，前端必须认第四档。
+export type GradientType = 'pillow' | 'rush' | 'safe' | 'stable'; // 冲/稳/保/垫
 
 export interface SinglePredictionRequest {
   student_id: number;

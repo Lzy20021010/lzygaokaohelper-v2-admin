@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// TODO: 实现批量预测逻辑
+// TODO: 实现批量梯度预测逻辑
 // - 调用 POST /ai_analysis/api/batch-prediction/ 接口
 // - 展示梯度分布统计
 </script>
 
 <template>
   <div class="p-6">
-    <h1 class="mb-6 text-2xl font-bold">批量预测</h1>
+    <h1 class="mb-6 text-2xl font-bold">批量梯度预测</h1>
 
     <!-- 模块功能导航 -->
     <div class="mb-6 rounded-lg bg-white p-6 shadow">
@@ -34,8 +34,8 @@
           <div class="flex items-center">
             <i class="lucide-target mr-3 text-green-600"></i>
             <div>
-              <h3 class="font-medium">录取概率预测</h3>
-              <p class="text-sm text-gray-500">单专业录取概率评估</p>
+              <h3 class="font-medium">录取梯度预测</h3>
+              <p class="text-sm text-gray-500">单专业梯度档位评估</p>
             </div>
           </div>
         </a>
@@ -46,7 +46,7 @@
           <div class="flex items-center">
             <i class="lucide-layers mr-3 text-purple-600"></i>
             <div>
-              <h3 class="font-medium">批量预测</h3>
+              <h3 class="font-medium">批量梯度预测</h3>
               <p class="text-sm text-gray-500">冲稳保梯度分析</p>
             </div>
           </div>

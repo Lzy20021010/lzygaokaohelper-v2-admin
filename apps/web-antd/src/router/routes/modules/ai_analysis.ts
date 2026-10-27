@@ -25,7 +25,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('#/views/ai_analysis/prediction/single.vue'),
         meta: {
           icon: 'lucide:target',
-          title: '录取概率预测',
+          title: '录取梯度预测',
         },
       },
       {
@@ -34,7 +34,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('#/views/ai_analysis/prediction/batch.vue'),
         meta: {
           icon: 'lucide:layers',
-          title: '批量预测（冲稳保）',
+          title: '批量梯度预测',
         },
       },
       {

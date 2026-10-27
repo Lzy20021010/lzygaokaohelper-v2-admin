@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // TODO: 实现单专业预测逻辑
 // - 调用 POST /ai_analysis/api/admission-prediction/ 接口
-// - 使用图表组件展示概率和梯度
+// - 使用图表组件展示梯度档位
 </script>
 
 <template>
   <div class="p-6">
-    <h1 class="mb-6 text-2xl font-bold">录取概率预测</h1>
+    <h1 class="mb-6 text-2xl font-bold">录取梯度预测</h1>
 
     <!-- 模块功能导航 -->
     <div class="mb-6 rounded-lg bg-white p-6 shadow">
@@ -34,8 +34,8 @@
           <div class="flex items-center">
             <i class="lucide-target mr-3 text-green-600"></i>
             <div>
-              <h3 class="font-medium">录取概率预测</h3>
-              <p class="text-sm text-gray-500">单专业录取概率评估</p>
+              <h3 class="font-medium">录取梯度预测</h3>
+              <p class="text-sm text-gray-500">单专业梯度档位评估</p>
             </div>
           </div>
         </a>
