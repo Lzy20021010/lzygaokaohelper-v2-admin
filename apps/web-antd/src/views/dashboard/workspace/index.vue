@@ -11,6 +11,7 @@ import { Button as AButton, Card as ACard } from 'ant-design-vue';
 import { getAnalysisRecords } from '#/api/ai_analysis/records';
 import { getExamParamList } from '#/api/workflow/exam-param';
 import { getStudentListPage } from '#/api/workflow/student';
+import { formatTime } from '#/utils/datetime';
 import { getDisplayName } from '#/utils/user-profile';
 
 /**
@@ -183,7 +184,7 @@ onMounted(async () => {
             class="cursor-pointer border-b hover:bg-gray-50"
             @click="go('/ai_analysis/records')"
           >
-            <td class="py-2">{{ row.analysis_time || '—' }}</td>
+            <td class="py-2">{{ formatTime(row.analysis_time) }}</td>
             <td class="py-2">
               {{
                 row.student_name || `未命名（ID: ${row.student_id}）`

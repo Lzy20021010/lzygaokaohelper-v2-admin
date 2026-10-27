@@ -17,6 +17,7 @@ import {
 } from 'ant-design-vue';
 
 import { getReport, regenerateReport } from '#/api/ai_analysis/report';
+import { formatTime } from '#/utils/datetime';
 import { renderMarkdown } from '#/utils/markdown';
 
 /**
@@ -113,6 +114,12 @@ onMounted(() => {
   <div class="p-6">
     <div class="mb-4 flex items-center justify-between">
       <h1 class="text-2xl font-bold">{{ title }}</h1>
+      <span
+        v-if="report?.generated_at"
+        class="ml-3 text-sm text-gray-500"
+        >
+        生成于 {{ formatTime(report.generated_at) }}
+      </span>
       <AButton @click="goBack">返回方案生成</AButton>
     </div>
 

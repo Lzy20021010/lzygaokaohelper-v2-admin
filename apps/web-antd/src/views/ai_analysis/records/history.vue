@@ -8,6 +8,7 @@
  */
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { AnalysisRecord } from '#/api/ai_analysis/records';
+import { formatTime } from '#/utils/datetime';
 
 import { ref } from 'vue';
 
@@ -44,17 +45,6 @@ function truncateRaw(v: unknown): string {
   if (v == null || v === '') return '—';
   const s = String(v);
   return s.length > 40 ? `${s.slice(0, 40)}…` : s;
-}
-
-/** analysis_time 格式化 YYYY-MM-DD HH:mm；null/解析失败 → '—' */
-function formatTime(value: string | null): string {
-  if (!value) return '—';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
-    d.getDate(),
-  )} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 const gridOptions: VxeTableGridOptions<AnalysisRecord> = {

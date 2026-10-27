@@ -31,6 +31,7 @@ import {
   demandAnalysis,
   getDemandAnalysisHistory,
 } from '#/api/ai_analysis/demand';
+import { formatTime } from '#/utils/datetime';
 
 defineOptions({ name: 'DemandAnalysisPage' });
 
@@ -138,15 +139,6 @@ function strategyColor(v: unknown): string {
 function riskText(v: unknown): string {
   const s = String(v ?? '');
   return (RISK_META[s] ?? s) || '—';
-}
-function formatTime(value: string | null | undefined): string {
-  if (!value) return '—';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
-    d.getDate(),
-  )} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 function examCategoryLabel(c: DemandAnalysisResult['exam_category']) {
   if (!c) return '—';

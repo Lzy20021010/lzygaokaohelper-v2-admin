@@ -1,7 +1,9 @@
 /**
  * AI Analysis 模块 API - AIGC 报告生成接口（M4-FE-1 契约对齐）
- * GET/POST /report-generation/<pid>/ data = { content, highlights[] }
- *   🔴 后端 generate_report() 只产 content / highlights 两键，generated_at 恒 undefined ⇒ 类型中删除。
+ * GET/POST /report-generation/<pid>/
+ *   后端实测返回 9 键：title / content / plan_id / plan_name / plan_type /
+ *   highlights / report_type / suggestions / generated_at。
+ *   🔴 旧注释称 generated_at 恒为 undefined，已被 PM 实测推翻，勿再引用。
  */
 import { requestClient } from '#/api/request';
 
@@ -14,6 +16,8 @@ export interface ReportGenerationResponse {
   title?: string;
   content: string;
   highlights?: string[];
+  /** 生成时间，Python isoformat（如 `2026-10-27T16:51:48.502884`），无时区标记 */
+  generated_at?: string;
 }
 
 /**
