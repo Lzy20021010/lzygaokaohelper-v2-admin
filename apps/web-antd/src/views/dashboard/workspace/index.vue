@@ -1,266 +1,206 @@
-<script lang="ts" setup>
-import type {
-  WorkbenchProjectItem,
-  WorkbenchQuickNavItem,
-  WorkbenchTodoItem,
-  WorkbenchTrendItem,
-} from '@vben/common-ui';
+<script setup lang="ts">
+import type { AnalysisRecord } from '#/api/ai_analysis/records';
 
-import { ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import {
-  AnalysisChartCard,
-  WorkbenchHeader,
-  WorkbenchProject,
-  WorkbenchQuickNav,
-  WorkbenchTodo,
-  WorkbenchTrends,
-} from '@vben/common-ui';
-import { preferences } from '@vben/preferences';
+import dayjs from 'dayjs';
 import { useUserStore } from '@vben/stores';
-import { openWindow } from '@vben/utils';
+import { Button as AButton, Card as ACard } from 'ant-design-vue';
 
-import AnalyticsVisitsSource from '../analytics/analytics-visits-source.vue';
+import { getAnalysisRecords } from '#/api/ai_analysis/records';
+import { getExamParamList } from '#/api/workflow/exam-param';
+import { getStudentListPage } from '#/api/workflow/student';
 
+/**
+ * M4-FE-WB · 工作台（真实数据）
+ * 问候区 + 三张数字卡（我的考生/待审定参数/待产生参数）+ 快捷入口 + 最近分析记录。
+ * 数据源均复用现有 api：getStudentListPage / getExamParamList / getAnalysisRecords（各只调一次）。
+ */
 const userStore = useUserStore();
-
-// 这是一个示例数据，实际项目中需要根据实际情况进行调整
-// url 也可以是内部路由，在 navTo 方法中识别处理，进行内部跳转
-// 例如：url: /dashboard/workspace
-const projectItems: WorkbenchProjectItem[] = [
-  {
-    color: '',
-    content: '不要等待机会，而要创造机会。',
-    date: '2021-04-01',
-    group: '开源组',
-    icon: 'carbon:logo-github',
-    title: 'Github',
-    url: 'https://github.com',
-  },
-  {
-    color: '#3fb27f',
-    content: '现在的你决定将来的你。',
-    date: '2021-04-01',
-    group: '算法组',
-    icon: 'ion:logo-vue',
-    title: 'Vue',
-    url: 'https://vuejs.org',
-  },
-  {
-    color: '#e18525',
-    content: '没有什么才能比努力更重要。',
-    date: '2021-04-01',
-    group: '上班摸鱼',
-    icon: 'ion:logo-html5',
-    title: 'Html5',
-    url: 'https://developer.mozilla.org/zh-CN/docs/Web/HTML',
-  },
-  {
-    color: '#bf0c2c',
-    content: '热情和欲望可以突破一切难关。',
-    date: '2021-04-01',
-    group: 'UI',
-    icon: 'ion:logo-angular',
-    title: 'Angular',
-    url: 'https://angular.io',
-  },
-  {
-    color: '#00d8ff',
-    content: '健康的身体是实现目标的基石。',
-    date: '2021-04-01',
-    group: '技术牛',
-    icon: 'bx:bxl-react',
-    title: 'React',
-    url: 'https://reactjs.org',
-  },
-  {
-    color: '#EBD94E',
-    content: '路是走出来的，而不是空想出来的。',
-    date: '2021-04-01',
-    group: '架构组',
-    icon: 'ion:logo-javascript',
-    title: 'Js',
-    url: 'https://developer.mozilla.org/zh-CN/docs/Web/JavaScript',
-  },
-];
-
-// 同样，这里的 url 也可以使用以 http 开头的外部链接
-const quickNavItems: WorkbenchQuickNavItem[] = [
-  {
-    color: '#1fdaca',
-    icon: 'ion:home-outline',
-    title: '首页',
-    url: '/',
-  },
-  {
-    color: '#bf0c2c',
-    icon: 'ion:grid-outline',
-    title: '仪表盘',
-    url: '/dashboard',
-  },
-  {
-    color: '#e18525',
-    icon: 'ion:layers-outline',
-    title: '组件',
-    url: '/demos/features/icons',
-  },
-  {
-    color: '#3fb27f',
-    icon: 'ion:settings-outline',
-    title: '系统管理',
-    url: '/demos/features/login-expired', // 这里的 URL 是示例，实际项目中需要根据实际情况进行调整
-  },
-  {
-    color: '#4daf1bc9',
-    icon: 'ion:key-outline',
-    title: '权限管理',
-    url: '/demos/access/page-control',
-  },
-  {
-    color: '#00d8ff',
-    icon: 'ion:bar-chart-outline',
-    title: '图表',
-    url: '/analytics',
-  },
-];
-
-const todoItems = ref<WorkbenchTodoItem[]>([
-  {
-    completed: false,
-    content: `审查最近提交到Git仓库的前端代码，确保代码质量和规范。`,
-    date: '2024-07-30 11:00:00',
-    title: '审查前端代码提交',
-  },
-  {
-    completed: true,
-    content: `检查并优化系统性能，降低CPU使用率。`,
-    date: '2024-07-30 11:00:00',
-    title: '系统性能优化',
-  },
-  {
-    completed: false,
-    content: `进行系统安全检查，确保没有安全漏洞或未授权的访问。 `,
-    date: '2024-07-30 11:00:00',
-    title: '安全检查',
-  },
-  {
-    completed: false,
-    content: `更新项目中的所有npm依赖包，确保使用最新版本。`,
-    date: '2024-07-30 11:00:00',
-    title: '更新项目依赖',
-  },
-  {
-    completed: false,
-    content: `修复用户报告的页面UI显示问题，确保在不同浏览器中显示一致。 `,
-    date: '2024-07-30 11:00:00',
-    title: '修复UI显示问题',
-  },
-]);
-const trendItems: WorkbenchTrendItem[] = [
-  {
-    avatar: 'svg:avatar-1',
-    content: `在 <a>开源组</a> 创建了项目 <a>Vue</a>`,
-    date: '刚刚',
-    title: '威廉',
-  },
-  {
-    avatar: 'svg:avatar-2',
-    content: `关注了 <a>威廉</a> `,
-    date: '1个小时前',
-    title: '艾文',
-  },
-  {
-    avatar: 'svg:avatar-3',
-    content: `发布了 <a>个人动态</a> `,
-    date: '1天前',
-    title: '克里斯',
-  },
-  {
-    avatar: 'svg:avatar-4',
-    content: `发表文章 <a>如何编写一个Vite插件</a> `,
-    date: '2天前',
-    title: 'Vben',
-  },
-  {
-    avatar: 'svg:avatar-1',
-    content: `回复了 <a>杰克</a> 的问题 <a>如何进行项目优化？</a>`,
-    date: '3天前',
-    title: '皮特',
-  },
-  {
-    avatar: 'svg:avatar-2',
-    content: `关闭了问题 <a>如何运行项目</a> `,
-    date: '1周前',
-    title: '杰克',
-  },
-  {
-    avatar: 'svg:avatar-3',
-    content: `发布了 <a>个人动态</a> `,
-    date: '1周前',
-    title: '威廉',
-  },
-  {
-    avatar: 'svg:avatar-4',
-    content: `推送了代码到 <a>Github</a>`,
-    date: '2021-04-01 20:00',
-    title: '威廉',
-  },
-  {
-    avatar: 'svg:avatar-4',
-    content: `发表文章 <a>如何编写使用 Admin Vben</a> `,
-    date: '2021-03-01 20:00',
-    title: 'Vben',
-  },
-];
-
 const router = useRouter();
 
-// 这是一个示例方法，实际项目中需要根据实际情况进行调整
-// This is a sample method, adjust according to the actual project requirements
-function navTo(nav: WorkbenchProjectItem | WorkbenchQuickNavItem) {
-  if (nav.url?.startsWith('http')) {
-    openWindow(nav.url);
-    return;
-  }
-  if (nav.url?.startsWith('/')) {
-    router.push(nav.url).catch((error) => {
-      console.error('Navigation failed:', error);
-    });
-  } else {
-    console.warn(`Unknown URL for navigation item: ${nav.title} -> ${nav.url}`);
-  }
+// ===== 角色判定（AS 无业务管理权限，仅保留最近分析 + 需求量化分析） =====
+const info: any = (userStore.userInfo as any)?.data ?? userStore.userInfo;
+const roles: string[] =
+  Array.isArray(info?.groups) && info.groups.length > 0
+    ? info.groups
+    : info?.role
+      ? [info.role]
+      : [];
+const isSA = !!info?.is_superuser;
+const isAS = !isSA && roles.length === 1 && roles.includes('AS');
+
+// ===== 问候区 =====
+const hour = new Date().getHours();
+function greetingText(): string {
+  if (hour < 6) return '凌晨好';
+  if (hour < 9) return '早上好';
+  if (hour < 12) return '上午好';
+  if (hour < 14) return '中午好';
+  if (hour < 18) return '下午好';
+  return '晚上好';
 }
+const today = dayjs().format('YYYY-MM-DD');
+const username = computed(
+  () =>
+    (userStore.userInfo as any)?.realName ||
+    (userStore.userInfo as any)?.data?.real_name ||
+    '用户',
+);
+
+// ===== 数字卡 =====
+const studentCount = ref<number>(0);
+const needMarkCount = ref<number>(0);
+const autoCount = ref<number>(0);
+
+// ===== 最近分析记录 =====
+const recentRows = ref<AnalysisRecord[]>([]);
+const recordsOverflow = ref(false);
+
+function go(path: string) {
+  router.push(path).catch(() => undefined);
+}
+
+onMounted(async () => {
+  // 🔴 三条硬约束：getExamParamList / getAnalysisRecords 各只调一次
+  if (!isAS) {
+    try {
+      const sp = await getStudentListPage({ page: 1, page_size: 1 });
+      studentCount.value = sp?.count ?? 0;
+    } catch {
+      studentCount.value = 0;
+    }
+    try {
+      const ep = await getExamParamList({});
+      const combos = ep?.combos ?? [];
+      needMarkCount.value = combos.reduce(
+        (sum, combo) => sum + (combo.n_needs_mark ?? 0),
+        0,
+      );
+      autoCount.value = combos.reduce(
+        (sum, combo) => sum + (combo.n_auto ?? 0),
+        0,
+      );
+    } catch {
+      needMarkCount.value = 0;
+      autoCount.value = 0;
+    }
+  }
+  try {
+    const ar = await getAnalysisRecords({});
+    const rows = ar?.rows ?? [];
+    if (rows.length > 200) {
+      recordsOverflow.value = true; // 🔴 只渲染前 5 条，禁止第二个请求
+    }
+    recentRows.value = rows.slice(0, 5);
+  } catch {
+    recentRows.value = [];
+  }
+});
 </script>
 
 <template>
   <div class="p-5">
-    <WorkbenchHeader
-      :avatar="userStore.userInfo?.avatar || preferences.app.defaultAvatar"
-    >
-      <template #title>
-        早安, {{ userStore.userInfo?.realName }}, 开始您一天的工作吧！
-      </template>
-      <template #description> 今日晴，20℃ - 32℃！ </template>
-    </WorkbenchHeader>
+    <!-- 问候区 -->
+    <div class="rounded-lg bg-white p-6 shadow">
+      <h1 class="text-xl font-bold text-gray-800">
+        {{ greetingText() }}，{{ username }} · 今天是 {{ today }}
+      </h1>
+      <p class="mt-1 text-sm text-gray-500">Lzy 高招咨询业务智能平台工作台</p>
+    </div>
 
-    <div class="mt-5 flex flex-col lg:flex-row">
-      <div class="mr-4 w-full lg:w-3/5">
-        <WorkbenchProject :items="projectItems" title="项目" @click="navTo" />
-        <WorkbenchTrends :items="trendItems" class="mt-5" title="最新动态" />
+    <!-- AS 降级提示 -->
+    <div
+      v-if="isAS"
+      class="mt-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-700"
+    >
+      当前角色无业务管理权限
+    </div>
+
+    <!-- 三张数字卡（AS 不展示） -->
+    <div v-else class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+      <ACard hoverable class="cursor-pointer" @click="go('/workflow/students')">
+        <template #title>我的考生</template>
+        <p class="text-2xl font-bold">{{ studentCount }}</p>
+      </ACard>
+      <ACard
+        hoverable
+        class="cursor-pointer"
+        @click="go('/workflow/exam-params')"
+      >
+        <template #title>待审定参数</template>
+        <p class="text-2xl font-bold">{{ needMarkCount }}</p>
+      </ACard>
+      <ACard
+        hoverable
+        class="cursor-pointer"
+        @click="go('/workflow/exam-params')"
+      >
+        <template #title>待产生参数</template>
+        <p class="text-2xl font-bold">{{ autoCount }}</p>
+      </ACard>
+    </div>
+
+    <!-- 快捷入口 -->
+    <div class="mt-5 rounded-lg bg-white p-6 shadow">
+      <h2 class="mb-3 text-lg font-semibold">快捷入口</h2>
+      <div class="flex flex-wrap gap-3">
+        <AButton
+          v-if="!isAS"
+          type="primary"
+          @click="go('/workflow/students/create')"
+        >
+          新建考生
+        </AButton>
+        <AButton v-if="!isAS" @click="go('/workflow/students')">
+          考生管理
+        </AButton>
+        <AButton v-if="!isAS" @click="go('/workflow/exam-params')">
+          考情参数审定
+        </AButton>
+        <AButton type="primary" @click="go('/ai_analysis/demand')">
+          需求量化分析
+        </AButton>
       </div>
-      <div class="w-full lg:w-2/5">
-        <WorkbenchQuickNav
-          :items="quickNavItems"
-          class="mt-5 lg:mt-0"
-          title="快捷导航"
-          @click="navTo"
-        />
-        <WorkbenchTodo :items="todoItems" class="mt-5" title="待办事项" />
-        <AnalysisChartCard class="mt-5" title="访问来源">
-          <AnalyticsVisitsSource />
-        </AnalysisChartCard>
-      </div>
+    </div>
+
+    <!-- 最近分析记录 -->
+    <div class="mt-5 rounded-lg bg-white p-6 shadow">
+      <h2 class="mb-3 text-lg font-semibold">最近分析记录</h2>
+      <p v-if="recordsOverflow" class="mb-2 text-xs text-gray-400">
+        仅展示最近 5 条
+      </p>
+      <table class="w-full text-left text-sm">
+        <thead>
+          <tr class="border-b text-gray-500">
+            <th class="py-2">时间</th>
+            <th class="py-2">考生</th>
+            <th class="py-2">策略</th>
+            <th class="py-2">模型</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="row in recentRows"
+            :key="row.id"
+            class="cursor-pointer border-b hover:bg-gray-50"
+            @click="go('/ai_analysis/records')"
+          >
+            <td class="py-2">{{ row.analysis_time || '—' }}</td>
+            <td class="py-2">
+              {{
+                row.student_name || `未命名（ID: ${row.student_id}）`
+              }}
+            </td>
+            <td class="py-2">{{ row.strategy || '—' }}</td>
+            <td class="py-2">{{ row.model || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-if="recentRows.length === 0" class="mt-3 text-sm text-gray-400">
+        暂无分析记录
+      </p>
     </div>
   </div>
 </template>

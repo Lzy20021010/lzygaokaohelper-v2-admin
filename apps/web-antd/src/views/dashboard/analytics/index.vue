@@ -1,90 +1,209 @@
-<script lang="ts" setup>
-import type { AnalysisOverviewItem } from '@vben/common-ui';
-import type { TabOption } from '@vben/types';
+<script setup lang="ts">
+import type { EchartsUIType } from '@vben/plugins/echarts';
+
+import { onMounted, ref } from 'vue';
+
+import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import {
-  AnalysisChartCard,
-  AnalysisChartsTabs,
-  AnalysisOverview,
-} from '@vben/common-ui';
-import {
-  SvgBellIcon,
-  SvgCakeIcon,
-  SvgCardIcon,
-  SvgDownloadIcon,
-} from '@vben/icons';
+  getAnalysisRecords,
+  type AnalysisRecord,
+} from '#/api/ai_analysis/records';
+import { getStudentListPage, type Student } from '#/api/workflow/student';
 
-import AnalyticsTrends from './analytics-trends.vue';
-import AnalyticsVisitsData from './analytics-visits-data.vue';
-import AnalyticsVisitsSales from './analytics-visits-sales.vue';
-import AnalyticsVisitsSource from './analytics-visits-source.vue';
-import AnalyticsVisits from './analytics-visits.vue';
+/**
+ * M4-FE-WB · 分析页（真实数据，四图 2×2）
+ * 考生考试类型分布(饼) / 考生类别分布(横柱) / 分析活动趋势(折线) / 抽取策略分布(饼)。
+ * 两页独立请求，不共享 store；考生数 >500 时基于前 500 条计算并底部标注。
+ */
+const examTypeRef = ref<EchartsUIType>();
+const candidateRef = ref<EchartsUIType>();
+const trendRef = ref<EchartsUIType>();
+const strategyRef = ref<EchartsUIType>();
+const { renderEcharts: renderExamType } = useEcharts(examTypeRef);
+const { renderEcharts: renderCandidate } = useEcharts(candidateRef);
+const { renderEcharts: renderTrend } = useEcharts(trendRef);
+const { renderEcharts: renderStrategy } = useEcharts(strategyRef);
 
-const overviewItems: AnalysisOverviewItem[] = [
-  {
-    icon: SvgCardIcon,
-    title: '用户量',
-    totalTitle: '总用户量',
-    totalValue: 120_000,
-    value: 2000,
-  },
-  {
-    icon: SvgCakeIcon,
-    title: '访问量',
-    totalTitle: '总访问量',
-    totalValue: 500_000,
-    value: 20_000,
-  },
-  {
-    icon: SvgDownloadIcon,
-    title: '下载量',
-    totalTitle: '总下载量',
-    totalValue: 120_000,
-    value: 8000,
-  },
-  {
-    icon: SvgBellIcon,
-    title: '使用量',
-    totalTitle: '总使用量',
-    totalValue: 50_000,
-    value: 5000,
-  },
-];
+const examTypeEmpty = ref(false);
+const candidateEmpty = ref(false);
+const trendEmpty = ref(false);
+const strategyEmpty = ref(false);
+const over500 = ref(false);
 
-const chartTabs: TabOption[] = [
-  {
-    label: '流量趋势',
-    value: 'trends',
-  },
-  {
-    label: '月访问量',
-    value: 'visits',
-  },
-];
+function countBy<T>(list: T[], pick: (item: T) => string): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const item of list) {
+    const key = pick(item);
+    if (!key) continue;
+    map[key] = (map[key] ?? 0) + 1;
+  }
+  return map;
+}
+
+onMounted(async () => {
+  let students: Student[] = [];
+  try {
+    const sp = await getStudentListPage({ page: 1, page_size: 500 });
+    students = sp?.data ?? [];
+  } catch {
+    students = [];
+  }
+  if (students.length >= 500) {
+    over500.value = true; // 🔴 统计基于前 500 条，页面底部标注
+  }
+
+  let records: AnalysisRecord[] = [];
+  try {
+    const ar = await getAnalysisRecords({});
+    records = ar?.rows ?? [];
+  } catch {
+    records = [];
+  }
+
+  // 1) 考生考试类型分布（饼图）
+  const examMap = countBy(students, (s) => {
+    const anyS = s as any;
+    return anyS.exam_type_display ?? anyS.exam_type ?? '未知';
+  });
+  const examLabels = Object.keys(examMap);
+  if (examLabels.length === 0) {
+    examTypeEmpty.value = true;
+  } else {
+    renderExamType({
+      tooltip: { trigger: 'item' },
+      legend: { bottom: 0 },
+      series: [
+        {
+          center: ['50%', '50%'],
+          data: examLabels.map((k) => ({ name: k, value: examMap[k] })),
+          label: { show: true, formatter: '{b}: {c}' },
+          radius: '65%',
+          type: 'pie',
+        },
+      ],
+    });
+  }
+
+  // 2) 考生类别分布（横向柱图）
+  const candMap = countBy(students, (s) => {
+    const anyS = s as any;
+    return anyS.candidate_type_display ?? anyS.candidate_type ?? '未知';
+  });
+  const candLabels = Object.keys(candMap);
+  if (candLabels.length === 0) {
+    candidateEmpty.value = true;
+  } else {
+    renderCandidate({
+      grid: { bottom: '3%', containLabel: true, left: '3%', right: '4%' },
+      series: [
+        {
+          data: candLabels.map((k) => candMap[k]),
+          itemStyle: { color: '#5ab1ef' },
+          label: { show: true, position: 'right' },
+          type: 'bar',
+        },
+      ],
+      tooltip: { axisPointer: { type: 'shadow' }, trigger: 'axis' },
+      xAxis: { type: 'value' },
+      yAxis: { data: candLabels, type: 'category' },
+    });
+  }
+
+  // 3) 分析活动趋势（折线图，按日期升序）
+  const dateMap = countBy(records, (r) =>
+    (r.analysis_time || '').slice(0, 10),
+  );
+  const dates = Object.keys(dateMap).sort();
+  if (dates.length === 0) {
+    trendEmpty.value = true;
+  } else {
+    renderTrend({
+      areaStyle: {},
+      series: [
+        {
+          areaStyle: {},
+          data: dates.map((d) => dateMap[d]),
+          itemStyle: { color: '#019680' },
+          smooth: true,
+          type: 'line',
+        },
+      ],
+      tooltip: { trigger: 'axis' },
+      xAxis: { data: dates, type: 'category' },
+      yAxis: { minInterval: 1, type: 'value' },
+    });
+  }
+
+  // 4) 抽取策略分布（饼图，无值归「未知」）
+  const stratMap = countBy(records, (r) => r.strategy || '未知');
+  const stratLabels = Object.keys(stratMap);
+  if (stratLabels.length === 0) {
+    strategyEmpty.value = true;
+  } else {
+    renderStrategy({
+      tooltip: { trigger: 'item' },
+      legend: { bottom: 0 },
+      series: [
+        {
+          center: ['50%', '50%'],
+          data: stratLabels.map((k) => ({ name: k, value: stratMap[k] })),
+          label: { show: true, formatter: '{b}: {c}' },
+          radius: '65%',
+          type: 'pie',
+        },
+      ],
+    });
+  }
+});
 </script>
 
 <template>
   <div class="p-5">
-    <AnalysisOverview :items="overviewItems" />
-    <AnalysisChartsTabs :tabs="chartTabs" class="mt-5">
-      <template #trends>
-        <AnalyticsTrends />
-      </template>
-      <template #visits>
-        <AnalyticsVisits />
-      </template>
-    </AnalysisChartsTabs>
-
-    <div class="mt-5 w-full md:flex">
-      <AnalysisChartCard class="mt-5 md:mr-4 md:mt-0 md:w-1/3" title="访问数量">
-        <AnalyticsVisitsData />
-      </AnalysisChartCard>
-      <AnalysisChartCard class="mt-5 md:mr-4 md:mt-0 md:w-1/3" title="访问来源">
-        <AnalyticsVisitsSource />
-      </AnalysisChartCard>
-      <AnalysisChartCard class="mt-5 md:mt-0 md:w-1/3" title="访问来源">
-        <AnalyticsVisitsSales />
-      </AnalysisChartCard>
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div class="rounded-lg bg-white p-5 shadow">
+        <h2 class="mb-3 text-base font-semibold">考生考试类型分布</h2>
+        <EchartsUI v-if="!examTypeEmpty" ref="examTypeRef" />
+        <div
+          v-else
+          class="flex h-[300px] items-center justify-center text-gray-400"
+        >
+          暂无数据
+        </div>
+      </div>
+      <div class="rounded-lg bg-white p-5 shadow">
+        <h2 class="mb-3 text-base font-semibold">考生类别分布</h2>
+        <EchartsUI v-if="!candidateEmpty" ref="candidateRef" />
+        <div
+          v-else
+          class="flex h-[300px] items-center justify-center text-gray-400"
+        >
+          暂无数据
+        </div>
+      </div>
+      <div class="rounded-lg bg-white p-5 shadow">
+        <h2 class="mb-3 text-base font-semibold">分析活动趋势</h2>
+        <EchartsUI v-if="!trendEmpty" ref="trendRef" />
+        <div
+          v-else
+          class="flex h-[300px] items-center justify-center text-gray-400"
+        >
+          暂无数据
+        </div>
+      </div>
+      <div class="rounded-lg bg-white p-5 shadow">
+        <h2 class="mb-3 text-base font-semibold">抽取策略分布</h2>
+        <EchartsUI v-if="!strategyEmpty" ref="strategyRef" />
+        <div
+          v-else
+          class="flex h-[300px] items-center justify-center text-gray-400"
+        >
+          暂无数据
+        </div>
+      </div>
     </div>
+    <p v-if="over500" class="mt-3 text-xs text-gray-400">
+      统计基于最近 500 条考生
+    </p>
   </div>
 </template>
