@@ -11,6 +11,7 @@ import { Button as AButton, Card as ACard } from 'ant-design-vue';
 import { getAnalysisRecords } from '#/api/ai_analysis/records';
 import { getExamParamList } from '#/api/workflow/exam-param';
 import { getStudentListPage } from '#/api/workflow/student';
+import { getDisplayName } from '#/utils/user-profile';
 
 /**
  * M4-FE-WB · 工作台（真实数据）
@@ -42,12 +43,7 @@ function greetingText(): string {
   return '晚上好';
 }
 const today = dayjs().format('YYYY-MM-DD');
-const username = computed(
-  () =>
-    (userStore.userInfo as any)?.realName ||
-    (userStore.userInfo as any)?.data?.real_name ||
-    '用户',
-);
+const username = computed(() => getDisplayName(userStore));
 
 // ===== 数字卡 =====
 const studentCount = ref<number>(0);

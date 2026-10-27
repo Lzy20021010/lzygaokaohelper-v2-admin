@@ -40,6 +40,12 @@ const regenerating = ref(false);
 const loadError = ref('');
 const title = ref(`方案 #${planId} 报告`);
 
+// 正文 Markdown → HTML（html:false 已在 utils/markdown.ts 内设定）
+const contentHtml = computed(() => renderMarkdown(report.value?.content));
+
+const highlightsHtml = computed(() =>
+  (report.value?.highlights ?? []).map((h) => renderMarkdown(h)),
+);
 const TYPE_TABS: { key: ReportType; label: string }[] = [
   { key: 'IN', label: '方案解读' },
   { key: 'OP', label: '优化建议' },
@@ -148,7 +154,7 @@ onMounted(() => {
             v-if="(report.highlights ?? []).length > 0"
             class="mt-4 list-disc space-y-2 pl-5"
           >
-            <li v-for="(h, i) in report.highlights" :key="i">{{ h }}</li>
+            <li v-for="(h, i) in highlightsHtml" :key="i" v-html="h"></li>
           </ul>
         </ACard>
         <AAlert
@@ -161,8 +167,6 @@ onMounted(() => {
       </ASpin>
     </template>
   </div>
-</template>
-
 </template>
 
 <style scoped>
