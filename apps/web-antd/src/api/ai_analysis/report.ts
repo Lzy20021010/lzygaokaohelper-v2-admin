@@ -10,6 +10,8 @@ import { unwrap } from './unwrap';
 export type ReportType = 'CO' | 'IN' | 'OP'; // IN:解读，OP:建议，CO:话术
 
 export interface ReportGenerationResponse {
+  /** 🆕 后端 GET/POST 均返回，PM 实测确认 */
+  title?: string;
   content: string;
   highlights?: string[];
 }
@@ -22,6 +24,7 @@ export async function getReport(planId: number, reportType?: ReportType) {
     `/ai_analysis/api/report-generation/${planId}/`,
     {
       params: { report_type: reportType },
+      timeout: 120_000,
     },
   );
   return unwrap<ReportGenerationResponse>(response);
@@ -37,6 +40,7 @@ export async function regenerateReport(
   const response = await requestClient.post<any>(
     `/ai_analysis/api/report-generation/${planId}/`,
     data,
+    { timeout: 120_000 },
   );
   return unwrap<ReportGenerationResponse>(response);
 }
