@@ -28,6 +28,7 @@ import {
 } from 'ant-design-vue';
 
 import { getOrderDetail } from '#/api/workflow/order';
+import { getUserRoles as readUserRoles, isSuperUser } from '#/utils/user-profile';
 
 import AddPaymentModal from './components/add-payment-modal.vue';
 
@@ -47,16 +48,12 @@ const loading = ref(false);
 const notFound = ref(false);
 
 // ===== 角色：仅 SA/IA 可见「新增支付记录」（CS 调 POST 会 403） =====
-function getUserRoles() {
-  return (userStore.userInfo as any)?.groups || userStore.userInfo?.roles || [];
+function getUserRoles(): string[] {
+  return readUserRoles(userStore);
 }
 const canManage = computed(() => {
   const roles = getUserRoles();
-  return (
-    roles.includes('IA') ||
-    roles.includes('SA') ||
-    !!userStore.userInfo?.isSuper
-  );
+  return roles.includes('IA') || roles.includes('SA') || isSuperUser(userStore);
 });
 
 // ===== 支付记录（R12 规避：取订单详情嵌套 payments） =====

@@ -53,6 +53,7 @@ catalog:
   '@types/json-bigint': ^1.0.4
   '@types/jsonwebtoken': ^9.0.10
   '@types/lodash.clonedeep': ^4.5.9
+  '@types/markdown-it': ^14.2.0
   '@types/node': ^24.10.12
   '@types/nprogress': ^0.2.3
   '@types/postcss-import': ^14.0.3
@@ -131,6 +132,7 @@ catalog:
   lefthook: ^2.1.0
   lodash.clonedeep: ^4.5.0
   lucide-vue-next: ^0.553.0
+  markdown-it: ^14.1.0
   medium-zoom: ^1.1.0
   naive-ui: ^2.43.2
   nitropack: ^2.13.1

@@ -44,8 +44,12 @@
     "ant-design-vue": "catalog:",
     "crypto-js": "catalog:",
     "dayjs": "catalog:",
+    "markdown-it": "catalog:",
     "pinia": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "catalog:"
   }
 }

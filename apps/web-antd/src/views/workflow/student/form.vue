@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { UserInfo } from '#/api/workflow/student';
+import { getProfile, getUserRoles as readUserRoles } from '#/utils/user-profile';
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -19,6 +20,7 @@ import {
   getStudentDetail,
   updateStudent,
 } from '#/api/workflow/student';
+import { getProfile, getUserRoles as readUserRoles } from '#/utils/user-profile';
 
 // 路由
 const router = useRouter();
@@ -32,9 +34,9 @@ const counselorOptions = ref<Array<{ label: string; value: number }>>([]);
 const counselorDataLoaded = ref(false);
 const userInfoLoaded = ref(false);
 
-// 统一的角色判断工具函数
-function getUserRoles() {
-  return (userStore.userInfo as any)?.groups || userStore.userInfo?.roles || [];
+// 统一的角色判断工具函数（🔴 角色来自 profile.data.role，取值 CS/AS/IA/SA）
+function getUserRoles(): string[] {
+  return readUserRoles(userStore);
 }
 
 function isAdmin() {
@@ -723,9 +725,9 @@ async function onSubmit(values: Record<string, any>) {
         '✅ consultant 已转换为 consultant_id:',
         submitData.consultant_id,
       );
-    } else if ((isCounselor() || isAdmin()) && userStore.userInfo) {
+    } else if ((isCounselor() || isAdmin()) && getProfile(userStore).id) {
       // 如果是新建且用户是咨询师或管理员，自动设置为当前用户
-      submitData.consultant_id = userStore.userInfo.id;
+      submitData.consultant_id = getProfile(userStore).id;
       console.warn(
         '✅ 自动设置 consultant_id 为当前用户:',
         submitData.consultant_id,
@@ -987,10 +989,10 @@ watch(
             if (
               !isEdit.value &&
               !hasUserInteracted.value &&
-              userStore.userInfo?.id
+              getProfile(userStore).id
             ) {
               if (currentValue === null || currentValue === undefined) {
-                formApi.setFieldValue('consultant', userStore.userInfo.id);
+                formApi.setFieldValue('consultant', getProfile(userStore).id);
                 defaultSetRef.value = true;
               } else {
                 defaultSetRef.value = true;

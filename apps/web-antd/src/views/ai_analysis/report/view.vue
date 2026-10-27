@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ReportGenerationResponse, ReportType } from '#/api/ai_analysis/report';
 
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import {
@@ -17,11 +17,13 @@ import {
 } from 'ant-design-vue';
 
 import { getReport, regenerateReport } from '#/api/ai_analysis/report';
+import { renderMarkdown } from '#/utils/markdown';
 
 /**
  * M4-FE-12 · AIGC 报告查看页
  * 按 planId 取报告，三类型切换（IN/OP/CO），标题/正文/亮点展示，支持强制重新生成。
- * content 为纯文本（含 ** 与 ## 标记），仓内无渲染库 ⇒ 用 white-space:pre-wrap 纯文本展示。
+ * 正文为 Markdown（含 ## 与 **），经 utils/markdown.ts 渲染为 HTML 后用 v-html 输出；
+ * 渲染器已设 html:false，LLM 输出中的原始 HTML 不会被执行。
  */
 defineOptions({ name: 'AIGCReportViewPage' });
 
@@ -135,17 +137,12 @@ onMounted(() => {
 
       <ASpin :spinning="loading">
         <ACard v-if="report">
-          <!-- 正文（纯文本，white-space:pre-wrap 保留换行） -->
+          <!-- 正文：Markdown 渲染（html:false，禁原始 HTML） -->
           <div
-            style="
-              max-height: 60vh;
-              overflow-y: auto;
-              white-space: pre-wrap;
-              word-break: break-word;
-            "
-          >
-            {{ report.content }}
-          </div>
+            v-html="contentHtml"
+            class="md-body"
+            style="max-height: 60vh; overflow-y: auto; word-break: break-word"
+          ></div>
           <!-- 亮点：长句字符串数组 ⇒ 纵向列表 -->
           <ul
             v-if="(report.highlights ?? []).length > 0"
@@ -165,3 +162,74 @@ onMounted(() => {
     </template>
   </div>
 </template>
+
+</template>
+
+<style scoped>
+/* 🔴 v-html 生成的元素不带 data-v 属性，必须用 :deep() 才能命中 */
+.md-body :deep(h1),
+.md-body :deep(h2),
+.md-body :deep(h3) {
+  margin: 1em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.md-body :deep(h1) {
+  font-size: 1.25rem;
+}
+
+.md-body :deep(h2) {
+  font-size: 1.125rem;
+}
+
+.md-body :deep(h3) {
+  font-size: 1rem;
+}
+
+.md-body :deep(p) {
+  margin: 0.5em 0;
+  line-height: 1.75;
+}
+
+/* 🔴 Tailwind preflight 把 list-style 重置为 none，必须显式恢复 */
+.md-body :deep(ul) {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+  list-style: disc;
+}
+
+.md-body :deep(ol) {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+  list-style: decimal;
+}
+
+.md-body :deep(li) {
+  margin: 0.25em 0;
+  line-height: 1.7;
+}
+
+.md-body :deep(strong) {
+  font-weight: 600;
+}
+
+.md-body :deep(hr) {
+  margin: 1em 0;
+  border-top: 1px solid #e5e7eb;
+}
+
+.md-body :deep(blockquote) {
+  margin: 0.5em 0;
+  padding-left: 0.75em;
+  border-left: 3px solid #d1d5db;
+  color: #6b7280;
+}
+
+.md-body :deep(code) {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: #f3f4f6;
+  font-size: 0.9em;
+}
+</style>

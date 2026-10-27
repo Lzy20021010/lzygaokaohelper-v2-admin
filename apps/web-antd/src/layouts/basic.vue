@@ -12,6 +12,7 @@ import CryptoJS from 'crypto-js';
 
 import { $t } from '#/locales';
 import { useAuthStore } from '#/store';
+import { getDisplayName, getProfile, getUserRole } from '#/utils/user-profile';
 import LoginForm from '#/views/_core/authentication/login.vue';
 
 const router = useRouter();
@@ -52,36 +53,30 @@ const menus = computed(() => [
 
 // 使用实际的用户头像（Gravatar）
 const avatar = computed(() => {
-  const email = userStore.userInfo?.email || '';
+  const email = getProfile(userStore)?.email || '';
   return getGravatarUrl(email);
 });
 
 // 显示用户名（后端返回 username 字段）
 const username = computed(() => {
-  return userStore.userInfo?.username || '用户';
+  return String(getProfile(userStore)?.username ?? '') || '用户';
 });
 
 // 显示用户邮箱（后端返回 email 字段）
 const userEmail = computed(() => {
-  return userStore.userInfo?.email || '';
+  return getProfile(userStore)?.email || '';
 });
 
-// 显示用户所属角色（优先使用 role_display 中文名称，其次 groups[0]）
+const ROLE_LABELS: Record<string, string> = {
+  AS: '数据分析师',
+  CS: '高考咨询师',
+  IA: '机构管理员',
+  SA: '超级管理员',
+};
+
 const userRole = computed(() => {
-  // 优先使用 role_display（角色的中文显示名称）
-  const roleDisplay =
-    userStore.userInfo?.roleDisplay || userStore.userInfo?.role_display;
-  if (roleDisplay) {
-    return roleDisplay;
-  }
-
-  // 降级到 groups[0]（可能是英文标识或缩略名）
-  const groups = userStore.userInfo?.groups;
-  if (groups && groups.length > 0) {
-    return groups[0];
-  }
-
-  return '未知用户';
+  const code = getUserRole(userStore);
+  return ROLE_LABELS[code] ?? '未知用户';
 });
 
 async function handleLogout() {
@@ -98,7 +93,7 @@ watch(
       await updateWatermark({
         content:
           content ||
-          `${userStore.userInfo?.username} - ${userStore.userInfo?.realName}`,
+          `${getDisplayName(userStore)}`,
       });
     } else {
       destroyWatermark();

@@ -2,7 +2,7 @@
 import type { PlanContent, RiskPreference } from '#/api/ai_analysis/plan';
 import type { Student } from '#/api/workflow/student';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -54,6 +54,26 @@ const RISK_OPTIONS: { label: string; value: RiskPreference }[] = [
 
 // ===== 生成结果 =====
 const generating = ref(false);
+// ===== 生成进度（纯前端计时，🔴 不写入数据库、不调任何接口）=====
+const elapsed = ref(0);
+let elapsedTimer: null | ReturnType<typeof setInterval> = null;
+
+function startElapsed() {
+  elapsed.value = 0;
+  stopElapsed();
+  elapsedTimer = setInterval(() => {
+    elapsed.value += 1;
+  }, 1000);
+}
+
+function stopElapsed() {
+  if (elapsedTimer) {
+    clearInterval(elapsedTimer);
+    elapsedTimer = null;
+  }
+}
+
+onBeforeUnmount(stopElapsed);
 const planData = ref<PlanContent | null>(null);
 const planId = ref<number | null>(null);
 const loadSource = ref<'' | 'cache' | 'database'>('');
@@ -128,6 +148,7 @@ async function handleGenerate() {
   const id = selectedStudentId.value;
   if (!id) return;
   generating.value = true;
+  startElapsed();
   try {
     const res = await generatePlan({
       student_id: id,
@@ -143,6 +164,7 @@ async function handleGenerate() {
     message.error(String(e?.message ?? '生成失败'));
   } finally {
     generating.value = false;
+    stopElapsed();
   }
 }
 
@@ -263,7 +285,12 @@ onMounted(async () => {
         class="mt-3"
         type="info"
         show-icon
-        message="正在生成，约需 30–40 秒…"
+        :message="`正在生成，已等待 ${elapsed} 秒…`"
+        :description="
+          elapsed >= 60
+            ? '已超过参考耗时（30–40 秒），后台仍在计算，请勿刷新或关闭页面。'
+            : '参考耗时 30–40 秒，请勿刷新或关闭页面。'
+        "
       />
     </div>
 
