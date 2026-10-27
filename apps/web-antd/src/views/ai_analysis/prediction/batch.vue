@@ -1,151 +1,364 @@
 <script setup lang="ts">
-// TODO: 实现批量梯度预测逻辑
-// - 调用 POST /ai_analysis/api/batch-prediction/ 接口
-// - 展示梯度分布统计
+import type { AdmissionCode, AdmissionMajor } from '#/api/core_data/admission';
+import type { BatchPredictionItem } from '#/api/ai_analysis/prediction';
+import type { Student } from '#/api/workflow/student';
+
+import { computed, onMounted, ref, watch } from 'vue';
+
+import { Button as AButton, Select as ASelect, Tag as ATag } from 'ant-design-vue';
+
+import { batchPrediction } from '#/api/ai_analysis/prediction';
+import {
+  getAdmissionCodes,
+  getAdmissionMajors,
+} from '#/api/core_data/admission';
+import { getStudentListPage } from '#/api/workflow/student';
+
+/**
+ * M4-FE-11 · 批量梯度预测页
+ * 选一个考生 + 多个专业 → 一次返回每条专业的梯度档位（冲刺/稳妥/保底/垫）。
+ * 四步联动：考生 → 年份 → 院校 → 专业。
+ */
+defineOptions({ name: 'BatchPredictionPage' });
+
+// ===== ① 考生 =====
+const students = ref<Student[]>([]);
+const selectedStudentId = ref<number | undefined>(undefined);
+const studentOptions = computed(() =>
+  students.value.map((s) => ({
+    label: s.name ?? `未命名（ID: ${s.id}）`,
+    value: s.id,
+  })),
+);
+const selectedStudent = computed(() =>
+  students.value.find((s) => s.id === selectedStudentId.value),
+);
+
+// ===== ② 年份 =====
+// 🔴 后端无年份枚举接口，2026 年暂无数据（PM 10-27 实测）。改此处前需先确认 admission_codes 出现 2026 数据。
+// 🔴 禁用 new Date().getFullYear() —— 会默认到 2026 从而查出 0 条院校。
+const YEARS = [2025, 2024, 2023];
+const yearOptions = YEARS.map((y) => ({ label: `${y}`, value: y }));
+const selectedYear = ref<number>(2025);
+
+// ===== ③ 院校 =====
+const codes = ref<AdmissionCode[]>([]);
+const selectedCodeId = ref<number | undefined>(undefined);
+const codeOptions = computed(() =>
+  codes.value.map((c) => ({
+    label: c.project_name ?? `院校#${c.id}`,
+    value: c.id,
+  })),
+);
+
+// ===== ④ 专业 =====
+const majors = ref<AdmissionMajor[]>([]);
+const selectedMajorIds = ref<number[]>([]);
+// 🔴 先不过滤科类：全量列出，选项上显示 candidate_type_display，由使用者判断
+const majorOptions = computed(() =>
+  majors.value.map((m) => ({
+    label: `${m.major_name ?? m.major_code ?? `专业#${m.id}`}（${m.candidate_type_display}）`,
+    value: m.id,
+  })),
+);
+const majorNameMap = computed(() => {
+  const map: Record<number, string> = {};
+  for (const m of majors.value) {
+    map[m.id] = m.major_name ?? m.major_code ?? `专业#${m.id}`;
+  }
+  return map;
+});
+
+// ===== 预测结果 =====
+const loading = ref(false);
+const predictions = ref<BatchPredictionItem[]>([]);
+const total = ref(0);
+const submitted = ref(false);
+const errorMsg = ref('');
+
+const counts = computed(() => {
+  const c = { pillow: 0, rush: 0, safe: 0, stable: 0 };
+  for (const p of predictions.value) {
+    if (p.error) continue;
+    const grad = p.gradient;
+    if (grad === 'rush') c.rush++;
+    else if (grad === 'stable') c.stable++;
+    else if (grad === 'safe') c.safe++;
+    else if (grad === 'pillow') c.pillow++;
+  }
+  return c;
+});
+
+function gradientColor(label: string): string {
+  const map: Record<string, string> = {
+    冲刺: 'red',
+    稳妥: 'blue',
+    保底: 'green',
+    垫: 'gray',
+  };
+  return map[label] ?? 'gray';
+}
+
+interface ResultRow {
+  admission_major_id: number;
+  name: string;
+  gradient: string | null;
+  gradient_label: string;
+  score_gap: number | null | undefined;
+  error: string | undefined;
+}
+
+const resultRows = computed<ResultRow[]>(() =>
+  predictions.value.map((p) => ({
+    admission_major_id: p.admission_major_id,
+    name: majorNameMap.value[p.admission_major_id] ?? `专业#${p.admission_major_id}`,
+    gradient: (p.gradient as string | null) ?? null,
+    gradient_label: p.gradient_label ?? '',
+    score_gap: p.score_gap,
+    error: p.error,
+  })),
+);
+
+// ===== 数据加载 =====
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error('请求超时（30 秒），请稍后重试')),
+      ms,
+    );
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+async function loadCodes() {
+  const student = selectedStudent.value;
+  if (!student) {
+    codes.value = [];
+    return;
+  }
+  try {
+    codes.value = await getAdmissionCodes({
+      admission_year: selectedYear.value,
+      exam_type: student.exam_type,
+    });
+  } catch {
+    codes.value = [];
+  }
+}
+
+async function loadMajors() {
+  if (!selectedCodeId.value) {
+    majors.value = [];
+    return;
+  }
+  try {
+    majors.value = await getAdmissionMajors({
+      admission_code_id: selectedCodeId.value,
+      limit: 500,
+    });
+  } catch {
+    majors.value = [];
+  }
+}
+
+async function submit() {
+  if (!selectedStudentId.value || selectedMajorIds.value.length === 0) return;
+  loading.value = true;
+  submitted.value = false;
+  errorMsg.value = '';
+  try {
+    const res = await withTimeout(
+      batchPrediction({
+        student_id: selectedStudentId.value,
+        admission_major_ids: selectedMajorIds.value,
+      }),
+      30_000,
+    );
+    predictions.value = res?.predictions ?? [];
+    total.value = res?.total ?? predictions.value.length;
+    submitted.value = true;
+  } catch (err) {
+    errorMsg.value =
+      err instanceof Error ? err.message : '批量预测失败，请稍后重试';
+    predictions.value = [];
+    submitted.value = false;
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch(selectedStudentId, () => {
+  selectedCodeId.value = undefined;
+  codes.value = [];
+  majors.value = [];
+  selectedMajorIds.value = [];
+  predictions.value = [];
+  submitted.value = false;
+  total.value = 0;
+  errorMsg.value = '';
+  if (selectedStudent.value) {
+    loadCodes();
+  }
+});
+
+watch(selectedYear, () => {
+  if (selectedStudent.value) {
+    loadCodes();
+  }
+});
+
+watch(selectedCodeId, () => {
+  majors.value = [];
+  selectedMajorIds.value = [];
+  predictions.value = [];
+  submitted.value = false;
+  total.value = 0;
+  errorMsg.value = '';
+  if (selectedCodeId.value) {
+    loadMajors();
+  }
+});
+
+onMounted(async () => {
+  try {
+    const sp = await getStudentListPage({ page: 1, page_size: 200 });
+    students.value = sp?.data ?? [];
+  } catch {
+    students.value = [];
+  }
+});
 </script>
 
 <template>
   <div class="p-6">
     <h1 class="mb-6 text-2xl font-bold">批量梯度预测</h1>
 
-    <!-- 模块功能导航 -->
+    <!-- 选择区 -->
     <div class="mb-6 rounded-lg bg-white p-6 shadow">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
-        <i class="lucide-brain mr-2"></i>
-        智能分析功能
-      </h2>
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <a
-          href="/ai_analysis/demand"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
+      <h2 class="mb-4 text-lg font-semibold">选择考生与专业</h2>
+      <p v-if="!selectedStudent" class="mb-3 text-sm text-gray-400">
+        请先选择考生
+      </p>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div>
+          <div class="mb-1 text-sm text-gray-600">① 考生</div>
+          <ASelect
+            v-model:value="selectedStudentId"
+            :options="studentOptions"
+            placeholder="请选择考生"
+            style="width: 100%"
+          />
+        </div>
+        <div>
+          <div class="mb-1 text-sm text-gray-600">② 年份</div>
+          <ASelect
+            v-model:value="selectedYear"
+            :disabled="!selectedStudent"
+            :options="yearOptions"
+            style="width: 100%"
+          />
+        </div>
+        <div>
+          <div class="mb-1 text-sm text-gray-600">③ 院校</div>
+          <ASelect
+            v-model:value="selectedCodeId"
+            :disabled="!selectedStudent"
+            :options="codeOptions"
+            placeholder="请选择院校"
+            style="width: 100%"
+          />
+        </div>
+        <div>
+          <div class="mb-1 text-sm text-gray-600">④ 专业（可多选）</div>
+          <ASelect
+            v-model:value="selectedMajorIds"
+            :disabled="!selectedCodeId"
+            mode="multiple"
+            :options="majorOptions"
+            placeholder="请选择专业"
+            style="width: 100%"
+          />
+        </div>
+      </div>
+      <div class="mt-5 flex items-center gap-3">
+        <AButton
+          type="primary"
+          :disabled="!selectedStudentId || selectedMajorIds.length === 0"
+          :loading="loading"
+          @click="submit"
         >
-          <div class="flex items-center">
-            <i class="lucide-search mr-3 text-blue-600"></i>
-            <div>
-              <h3 class="font-medium">需求量化分析</h3>
-              <p class="text-sm text-gray-500">文本输入，AI 提取志愿偏好</p>
-            </div>
-          </div>
-        </a>
-        <a
-          href="/ai_analysis/prediction"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
+          开始批量预测
+        </AButton>
+        <span
+          v-if="!selectedStudentId || selectedMajorIds.length === 0"
+          class="text-xs text-gray-400"
         >
-          <div class="flex items-center">
-            <i class="lucide-target mr-3 text-green-600"></i>
-            <div>
-              <h3 class="font-medium">录取梯度预测</h3>
-              <p class="text-sm text-gray-500">单专业梯度档位评估</p>
-            </div>
-          </div>
-        </a>
-        <a
-          href="/ai_analysis/batch-prediction"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-        >
-          <div class="flex items-center">
-            <i class="lucide-layers mr-3 text-purple-600"></i>
-            <div>
-              <h3 class="font-medium">批量梯度预测</h3>
-              <p class="text-sm text-gray-500">冲稳保梯度分析</p>
-            </div>
-          </div>
-        </a>
-        <a
-          href="/ai_analysis/plan-generation"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-        >
-          <div class="flex items-center">
-            <i class="lucide-magic-wand mr-3 text-orange-600"></i>
-            <div>
-              <h3 class="font-medium">志愿方案生成</h3>
-              <p class="text-sm text-gray-500">AI 生成最优方案</p>
-            </div>
-          </div>
-        </a>
-        <a
-          href="/ai_analysis/plan-comparison"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-        >
-          <div class="flex items-center">
-            <i class="lucide-git-compare mr-3 text-indigo-600"></i>
-            <div>
-              <h3 class="font-medium">方案对比</h3>
-              <p class="text-sm text-gray-500">多方案横向对比</p>
-            </div>
-          </div>
-        </a>
-        <a
-          href="/ai_analysis/records"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-        >
-          <div class="flex items-center">
-            <i class="lucide-history mr-3 text-pink-600"></i>
-            <div>
-              <h3 class="font-medium">分析记录</h3>
-              <p class="text-sm text-gray-500">查看历史分析记录</p>
-            </div>
-          </div>
-        </a>
+          至少选择 1 个专业
+        </span>
+        <span v-if="errorMsg" class="text-sm text-red-500">{{ errorMsg }}</span>
       </div>
     </div>
 
-    <!-- 相关功能模块 -->
+    <!-- 结果区 -->
     <div class="rounded-lg bg-white p-6 shadow">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
-        <i class="lucide-link mr-2"></i>
-        相关功能模块
-      </h2>
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <a
-          href="/workflow/students"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-        >
-          <div class="flex items-center">
-            <i class="lucide-users mr-3 text-green-600"></i>
-            <div>
-              <h3 class="font-medium">考生管理</h3>
-              <p class="text-sm text-gray-500">管理考生信息</p>
-            </div>
-          </div>
-        </a>
-        <a
-          href="/workflow/orders"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-        >
-          <div class="flex items-center">
-            <i class="lucide-shopping-cart mr-3 text-purple-600"></i>
-            <div>
-              <h3 class="font-medium">订单管理</h3>
-              <p class="text-sm text-gray-500">管理服务订单</p>
-            </div>
-          </div>
-        </a>
-        <a
-          href="/workflow/progress"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-        >
-          <div class="flex items-center">
-            <i class="lucide-trending-up mr-3 text-orange-600"></i>
-            <div>
-              <h3 class="font-medium">服务进度</h3>
-              <p class="text-sm text-gray-500">跟踪咨询进度</p>
-            </div>
-          </div>
-        </a>
-        <a
-          href="/workflow/plans"
-          class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-        >
-          <div class="flex items-center">
-            <i class="lucide-file-check mr-3 text-indigo-600"></i>
-            <div>
-              <h3 class="font-medium">志愿方案</h3>
-              <p class="text-sm text-gray-500">管理志愿方案</p>
-            </div>
-          </div>
-        </a>
+      <h2 class="mb-4 text-lg font-semibold">预测结果</h2>
+      <div
+        v-if="submitted && resultRows.length > 0"
+        class="mb-4 flex flex-wrap gap-4 rounded bg-gray-50 px-4 py-2 text-sm"
+      >
+        <span>共 {{ total }} 条</span>
+        <span>冲 <b class="text-red-500">{{ counts.rush }}</b></span>
+        <span>稳 <b class="text-blue-500">{{ counts.stable }}</b></span>
+        <span>保 <b class="text-green-600">{{ counts.safe }}</b></span>
+        <span>垫 <b class="text-gray-500">{{ counts.pillow }}</b></span>
       </div>
+      <p v-if="!submitted || resultRows.length === 0" class="text-sm text-gray-400">
+        暂无结果，请选择专业后开始预测
+      </p>
+      <table v-else class="w-full text-left text-sm">
+        <thead>
+          <tr class="border-b text-gray-500">
+            <th class="py-2">专业名</th>
+            <th class="py-2">梯度</th>
+            <th class="py-2">分数差</th>
+            <th class="py-2">错误信息</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in resultRows" :key="row.admission_major_id" class="border-b">
+            <td class="py-2">{{ row.name }}</td>
+            <td class="py-2">
+              <span v-if="row.error" class="text-gray-400">—</span>
+              <span
+                v-else-if="!row.gradient"
+                class="text-sm text-amber-600"
+              >
+                科类不匹配
+              </span>
+              <ATag v-else :color="gradientColor(row.gradient_label)">
+                {{ row.gradient_label || row.gradient }}
+              </ATag>
+            </td>
+            <td class="py-2">
+              <span v-if="row.error">—</span>
+              <span v-else>{{ row.score_gap ?? '—' }}</span>
+            </td>
+            <td class="py-2">
+              <span v-if="row.error" class="text-red-500">{{ row.error }}</span>
+              <span v-else class="text-gray-400">—</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </template>
