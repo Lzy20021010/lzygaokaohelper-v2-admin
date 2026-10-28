@@ -32,6 +32,7 @@ import {
   getDemandAnalysisHistory,
 } from '#/api/ai_analysis/demand';
 import { formatTime } from '#/utils/datetime';
+import { describeLoadError } from '#/utils/load-error';
 
 defineOptions({ name: 'DemandAnalysisPage' });
 
@@ -92,6 +93,12 @@ const analyzing = ref(false);
 const result = ref<DemandAnalysisResult | null>(null);
 const resultError = ref<{ status?: number; message: string } | null>(null);
 const prefillStatus = ref<'loading' | 'loaded' | 'none' | ''>('');
+// B 方案：数据源加载失败页面内持久标注（不弹 toast，失败可回看）
+const loadErrors = ref<string[]>([]);
+function pushLoadError(e: any, what: string) {
+  const msg = describeLoadError(e, what);
+  if (!loadErrors.value.includes(msg)) loadErrors.value.push(msg);
+}
 
 // ===== 历史预填（选中后自动；失败静默不阻塞） =====
 async function loadHistory(id: number) {
@@ -101,8 +108,9 @@ async function loadHistory(id: number) {
     const raw = h?.raw_demand ?? '';
     text.value = raw;
     prefillStatus.value = raw ? 'loaded' : 'none';
-  } catch {
+  } catch (e: any) {
     prefillStatus.value = ''; // 失败静默
+    pushLoadError(e, '需求历史');
   }
 }
 function handleStudentChange(value: unknown) {
@@ -224,6 +232,15 @@ function resetForm() {
     description="输入考生需求文本，AI 提取结构化志愿偏好"
     title="需求量化分析"
   >
+    <!-- B 方案：空态保留 + 一行持久说明（不弹 toast，失败可回看） -->
+    <div
+      v-if="loadErrors.length"
+      data-testid="load-error-bar"
+      class="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+    >
+      <div v-for="(m, i) in loadErrors" :key="i">{{ m }}</div>
+    </div>
+
     <!-- AS 页面级拒绝：整块提示，表单不可操作 -->
     <div
       v-if="!isAllowed"

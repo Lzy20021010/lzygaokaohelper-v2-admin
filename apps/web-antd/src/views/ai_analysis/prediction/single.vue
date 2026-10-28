@@ -22,6 +22,7 @@ import {
 // 🔴 别名导入：S-02 按调用点函数名出现 1 行断言（import 行恰为 1）
 import { singlePrediction as runSinglePrediction } from '#/api/ai_analysis/prediction';
 import { getStudentListPage } from '#/api/workflow/student';
+import { describeLoadError } from '#/utils/load-error';
 
 /**
  * M4-FE-10 · 单专业梯度预测页
@@ -91,6 +92,12 @@ const loading = ref(false);
 const submitted = ref(false);
 const result = ref<PredictionResult | null>(null);
 const errorMsg = ref('');
+// B 方案：数据源加载失败页面内持久标注（不弹 toast，失败可回看）
+const loadErrors = ref<string[]>([]);
+function pushLoadError(e: any, what: string) {
+  const msg = describeLoadError(e, what);
+  if (!loadErrors.value.includes(msg)) loadErrors.value.push(msg);
+}
 
 function gradientColor(label: string): string {
   const map: Record<string, string> = {
@@ -141,8 +148,9 @@ async function loadCodes() {
       admission_year: selectedYear.value,
       exam_type: student.exam_type,
     });
-  } catch {
+  } catch (e: any) {
     codes.value = [];
+    pushLoadError(e, '院校列表');
   }
 }
 
@@ -156,8 +164,9 @@ async function loadMajors() {
       admission_code_id: selectedCodeId.value,
       limit: 500,
     });
-  } catch {
+  } catch (e: any) {
     majors.value = [];
+    pushLoadError(e, '专业列表');
   }
 }
 
@@ -253,14 +262,24 @@ onMounted(async () => {
   try {
     const sp = await getStudentListPage({ page: 1, page_size: 100 });
     students.value = sp?.data ?? [];
-  } catch {
+  } catch (e: any) {
     students.value = [];
+    pushLoadError(e, '考生列表');
   }
 });
 </script>
 
 <template>
   <div class="p-6">
+    <!-- B 方案：空态保留 + 一行持久说明（不弹 toast，失败可回看） -->
+    <div
+      v-if="loadErrors.length"
+      data-testid="load-error-bar"
+      class="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+    >
+      <div v-for="(m, i) in loadErrors" :key="i">{{ m }}</div>
+    </div>
+
     <h1 class="mb-6 text-2xl font-bold">录取梯度预测</h1>
 
     <!-- 选择区 -->

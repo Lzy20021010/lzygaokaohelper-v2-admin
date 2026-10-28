@@ -13,6 +13,7 @@ import {
   getAdmissionMajors,
 } from '#/api/core_data/admission';
 import { getStudentListPage } from '#/api/workflow/student';
+import { describeLoadError } from '#/utils/load-error';
 
 /**
  * M4-FE-11 · 批量梯度预测页
@@ -75,6 +76,12 @@ const predictions = ref<BatchPredictionItem[]>([]);
 const total = ref(0);
 const submitted = ref(false);
 const errorMsg = ref('');
+// B 方案：数据源加载失败页面内持久标注（不弹 toast，失败可回看）
+const loadErrors = ref<string[]>([]);
+function pushLoadError(e: any, what: string) {
+  const msg = describeLoadError(e, what);
+  if (!loadErrors.value.includes(msg)) loadErrors.value.push(msg);
+}
 
 const counts = computed(() => {
   const c = { pillow: 0, rush: 0, safe: 0, stable: 0 };
@@ -150,8 +157,9 @@ async function loadCodes() {
       admission_year: selectedYear.value,
       exam_type: student.exam_type,
     });
-  } catch {
+  } catch (e: any) {
     codes.value = [];
+    pushLoadError(e, '院校列表');
   }
 }
 
@@ -165,8 +173,9 @@ async function loadMajors() {
       admission_code_id: selectedCodeId.value,
       limit: 500,
     });
-  } catch {
+  } catch (e: any) {
     majors.value = [];
+    pushLoadError(e, '专业列表');
   }
 }
 
@@ -232,14 +241,24 @@ onMounted(async () => {
   try {
     const sp = await getStudentListPage({ page: 1, page_size: 100 });
     students.value = sp?.data ?? [];
-  } catch {
+  } catch (e: any) {
     students.value = [];
+    pushLoadError(e, '考生列表');
   }
 });
 </script>
 
 <template>
   <div class="p-6">
+    <!-- B 方案：空态保留 + 一行持久说明（不弹 toast，失败可回看） -->
+    <div
+      v-if="loadErrors.length"
+      data-testid="load-error-bar"
+      class="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+    >
+      <div v-for="(m, i) in loadErrors" :key="i">{{ m }}</div>
+    </div>
+
     <h1 class="mb-6 text-2xl font-bold">批量梯度预测</h1>
 
     <!-- 选择区 -->

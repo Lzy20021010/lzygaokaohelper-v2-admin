@@ -22,6 +22,7 @@ import {
 import { generatePlan, getLatestPlan } from '#/api/ai_analysis/plan';
 import { getStudentList } from '#/api/workflow/student';
 import { createPlan } from '#/api/workflow/plan';
+import { describeLoadError } from '#/utils/load-error';
 
 /**
  * M4-FE-13 · 志愿方案生成页
@@ -56,6 +57,12 @@ const RISK_OPTIONS: { label: string; value: RiskPreference }[] = [
 const generating = ref(false);
 // ===== 生成进度（纯前端计时，🔴 不写入数据库、不调任何接口）=====
 const elapsed = ref(0);
+// B 方案：数据源加载失败页面内持久标注（不弹 toast，失败可回看）
+const loadErrors = ref<string[]>([]);
+function pushLoadError(e: any, what: string) {
+  const msg = describeLoadError(e, what);
+  if (!loadErrors.value.includes(msg)) loadErrors.value.push(msg);
+}
 let elapsedTimer: null | ReturnType<typeof setInterval> = null;
 
 function startElapsed() {
@@ -225,8 +232,9 @@ onMounted(async () => {
   studentLoading.value = true;
   try {
     students.value = (await getStudentList()) || [];
-  } catch {
+  } catch (e: any) {
     students.value = [];
+    pushLoadError(e, '考生列表');
   } finally {
     studentLoading.value = false;
   }
@@ -235,6 +243,15 @@ onMounted(async () => {
 
 <template>
   <div class="p-6">
+    <!-- B 方案：空态保留 + 一行持久说明（不弹 toast，失败可回看） -->
+    <div
+      v-if="loadErrors.length"
+      data-testid="load-error-bar"
+      class="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+    >
+      <div v-for="(m, i) in loadErrors" :key="i">{{ m }}</div>
+    </div>
+
     <h1 class="mb-1 text-2xl font-bold">志愿方案生成</h1>
     <p class="mb-6 text-sm text-gray-500">
       系统推荐初稿，仅供参考。是否采用由咨询师决定；如需使用，请复制为咨询师方案后再修改。

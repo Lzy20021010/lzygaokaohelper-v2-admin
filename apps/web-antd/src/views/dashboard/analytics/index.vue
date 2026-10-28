@@ -10,6 +10,7 @@ import {
   type AnalysisRecord,
 } from '#/api/ai_analysis/records';
 import { getStudentListPage, type Student } from '#/api/workflow/student';
+import { describeLoadError } from '#/utils/load-error';
 
 /**
  * M4-FE-WB · 分析页（真实数据，四图 2×2）
@@ -31,6 +32,12 @@ const trendEmpty = ref(false);
 const strategyEmpty = ref(false);
 const truncated = ref(false);
 const recordsTruncated = ref(false);
+// B 方案：数据源加载失败页面内持久标注（不弹 toast，失败可回看）
+const loadErrors = ref<string[]>([]);
+function pushLoadError(e: any, what: string) {
+  const msg = describeLoadError(e, what);
+  if (!loadErrors.value.includes(msg)) loadErrors.value.push(msg);
+}
 
 function countBy<T>(list: T[], pick: (item: T) => string): Record<string, number> {
   const map: Record<string, number> = {};
@@ -47,8 +54,9 @@ onMounted(async () => {
   try {
     const sp = await getStudentListPage({ page: 1, page_size: 100 });
     students = sp?.data ?? [];
-  } catch {
+  } catch (e: any) {
     students = [];
+    pushLoadError(e, '考生列表');
   }
   if (students.length >= 100) {
     truncated.value = true; // 🔴 统计基于前 100 条，页面底部标注
@@ -61,8 +69,9 @@ onMounted(async () => {
     if ((ar?.total ?? 0) > records.length) {
       recordsTruncated.value = true; // 🔴 统计基于前 100 条记录，页面底部标注
     }
-  } catch {
+  } catch (e: any) {
     records = [];
+    pushLoadError(e, '分析记录');
   }
 
   // 1) 考生考试类型分布（饼图）
@@ -164,6 +173,15 @@ onMounted(async () => {
 
 <template>
   <div class="p-5">
+    <!-- B 方案：空态保留 + 一行持久说明（不弹 toast，失败可回看） -->
+    <div
+      v-if="loadErrors.length"
+      data-testid="load-error-bar"
+      class="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+    >
+      <div v-for="(m, i) in loadErrors" :key="i">{{ m }}</div>
+    </div>
+
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div class="rounded-lg bg-white p-5 shadow">
         <h2 class="mb-3 text-base font-semibold">考生考试类型分布</h2>

@@ -13,6 +13,7 @@ import { getExamParamList } from '#/api/workflow/exam-param';
 import { getStudentListPage } from '#/api/workflow/student';
 import { formatTime } from '#/utils/datetime';
 import { getDisplayName } from '#/utils/user-profile';
+import { describeLoadError } from '#/utils/load-error';
 
 /**
  * M4-FE-WB · 工作台（真实数据）
@@ -54,6 +55,12 @@ const autoCount = ref<number>(0);
 // ===== 最近分析记录 =====
 const recentRows = ref<AnalysisRecord[]>([]);
 const recordsOverflow = ref(false);
+// B 方案：数据源加载失败页面内持久标注（不弹 toast，失败可回看）
+const loadErrors = ref<string[]>([]);
+function pushLoadError(e: any, what: string) {
+  const msg = describeLoadError(e, what);
+  if (!loadErrors.value.includes(msg)) loadErrors.value.push(msg);
+}
 
 function go(path: string) {
   router.push(path).catch(() => undefined);
@@ -65,8 +72,9 @@ onMounted(async () => {
     try {
       const sp = await getStudentListPage({ page: 1, page_size: 1 });
       studentCount.value = sp?.count ?? 0;
-    } catch {
+    } catch (e: any) {
       studentCount.value = 0;
+      pushLoadError(e, '考生总数');
     }
     try {
       const ep = await getExamParamList({});
@@ -79,9 +87,10 @@ onMounted(async () => {
         (sum, combo) => sum + (combo.n_auto ?? 0),
         0,
       );
-    } catch {
+    } catch (e: any) {
       needMarkCount.value = 0;
       autoCount.value = 0;
+      pushLoadError(e, '考情参数');
     }
   }
   try {
@@ -91,14 +100,24 @@ onMounted(async () => {
       recordsOverflow.value = true; // 🔴 只渲染前 5 条，禁止第二个请求
     }
     recentRows.value = rows.slice(0, 5);
-  } catch {
+  } catch (e: any) {
     recentRows.value = [];
+    pushLoadError(e, '最近分析记录');
   }
 });
 </script>
 
 <template>
   <div class="p-5">
+    <!-- B 方案：空态保留 + 一行持久说明（不弹 toast，失败可回看） -->
+    <div
+      v-if="loadErrors.length"
+      data-testid="load-error-bar"
+      class="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+    >
+      <div v-for="(m, i) in loadErrors" :key="i">{{ m }}</div>
+    </div>
+
     <!-- 问候区 -->
     <div class="rounded-lg bg-white p-6 shadow">
       <h1 class="text-xl font-bold text-gray-800">
