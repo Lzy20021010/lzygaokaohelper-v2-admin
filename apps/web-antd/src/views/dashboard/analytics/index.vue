@@ -30,6 +30,7 @@ const candidateEmpty = ref(false);
 const trendEmpty = ref(false);
 const strategyEmpty = ref(false);
 const truncated = ref(false);
+const recordsTruncated = ref(false);
 
 function countBy<T>(list: T[], pick: (item: T) => string): Record<string, number> {
   const map: Record<string, number> = {};
@@ -55,8 +56,11 @@ onMounted(async () => {
 
   let records: AnalysisRecord[] = [];
   try {
-    const ar = await getAnalysisRecords({});
+    const ar = await getAnalysisRecords({ page: 1, page_size: 100 });
     records = ar?.rows ?? [];
+    if ((ar?.total ?? 0) > records.length) {
+      recordsTruncated.value = true; // 🔴 统计基于前 100 条记录，页面底部标注
+    }
   } catch {
     records = [];
   }
@@ -204,6 +208,9 @@ onMounted(async () => {
     </div>
     <p v-if="truncated" class="mt-3 text-xs text-gray-400">
       统计基于最近 100 条考生
+    </p>
+    <p v-if="recordsTruncated" class="mt-1 text-xs text-gray-400">
+      统计基于最近 100 条分析记录
     </p>
   </div>
 </template>

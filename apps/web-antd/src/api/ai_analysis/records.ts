@@ -31,6 +31,8 @@ export interface AnalysisRecord {
 export interface AnalysisRecordsParams {
   student_id?: number;
   request_type?: string;
+  page?: number;
+  page_size?: number;
 }
 
 /**
