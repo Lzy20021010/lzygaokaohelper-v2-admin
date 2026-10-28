@@ -21,11 +21,14 @@ export interface SinglePredictionRequest {
 }
 
 export interface PredictionResult {
-  gradient: GradientType;
+  gradient: GradientType | null; // 科类不匹配时后端返 null（实测）
   gradient_label: string; // "冲刺" | "稳妥" | "保底" | "垫"
   confidence: number;
   scenario?: number;
-  model_version?: number;
+  model_version?: string; // 后端实为 "score-gap-rule-v1"（docstring 实证）
+  score_gap?: null | number; // 后端返回，页面要展示
+  hist_years_used?: number[]; // 后端返回，页面可展示「参考年份」
+  rank_anchors?: any[]; // 后端返回，页面不展示，仅类型对齐
 }
 
 export interface BatchPredictionRequest {
