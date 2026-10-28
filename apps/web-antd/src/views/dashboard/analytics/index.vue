@@ -14,7 +14,7 @@ import { getStudentListPage, type Student } from '#/api/workflow/student';
 /**
  * M4-FE-WB · 分析页（真实数据，四图 2×2）
  * 考生考试类型分布(饼) / 考生类别分布(横柱) / 分析活动趋势(折线) / 抽取策略分布(饼)。
- * 两页独立请求，不共享 store；考生数 >500 时基于前 500 条计算并底部标注。
+ * 两页独立请求，不共享 store；考生数 >100 时基于前 100 条计算并底部标注。
  */
 const examTypeRef = ref<EchartsUIType>();
 const candidateRef = ref<EchartsUIType>();
@@ -29,7 +29,7 @@ const examTypeEmpty = ref(false);
 const candidateEmpty = ref(false);
 const trendEmpty = ref(false);
 const strategyEmpty = ref(false);
-const over500 = ref(false);
+const truncated = ref(false);
 
 function countBy<T>(list: T[], pick: (item: T) => string): Record<string, number> {
   const map: Record<string, number> = {};
@@ -44,13 +44,13 @@ function countBy<T>(list: T[], pick: (item: T) => string): Record<string, number
 onMounted(async () => {
   let students: Student[] = [];
   try {
-    const sp = await getStudentListPage({ page: 1, page_size: 500 });
+    const sp = await getStudentListPage({ page: 1, page_size: 100 });
     students = sp?.data ?? [];
   } catch {
     students = [];
   }
-  if (students.length >= 500) {
-    over500.value = true; // 🔴 统计基于前 500 条，页面底部标注
+  if (students.length >= 100) {
+    truncated.value = true; // 🔴 统计基于前 100 条，页面底部标注
   }
 
   let records: AnalysisRecord[] = [];
@@ -202,8 +202,8 @@ onMounted(async () => {
         </div>
       </div>
     </div>
-    <p v-if="over500" class="mt-3 text-xs text-gray-400">
-      统计基于最近 500 条考生
+    <p v-if="truncated" class="mt-3 text-xs text-gray-400">
+      统计基于最近 100 条考生
     </p>
   </div>
 </template>
