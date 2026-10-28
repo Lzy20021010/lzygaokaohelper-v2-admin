@@ -109,8 +109,13 @@ const planColumns = [
   { title: '序', dataIndex: 'volunteer_index', width: 70 },
   { title: '院校', dataIndex: 'university_name' },
   { title: '专业', dataIndex: 'major_name' },
-  { title: '梯度', key: 'gradient_label', slots: { customRender: 'gradientLabel' } },
-  { title: '代表分差', key: 'score_gap', align: 'right' as const, slots: { customRender: 'scoreGap' } },
+  { title: '梯度', dataIndex: 'gradient_label', key: 'gradient_label' },
+  {
+    title: '代表分差',
+    dataIndex: 'score_gap',
+    key: 'score_gap',
+    align: 'right' as const,
+  },
 ];
 
 function gradientColor(label: string): string {
@@ -350,13 +355,15 @@ onMounted(async () => {
             size="small"
             :row-key="(r: any) => r.key"
           >
-            <template #gradientLabel="{ record }">
-              <ATag :color="gradientColor(record.gradient_label)">
-                {{ record.gradient_label }}
-              </ATag>
-            </template>
-            <template #scoreGap="{ record }">
-              {{ record.score_gap ?? '—' }}
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.dataIndex === 'gradient_label'">
+                <ATag :color="gradientColor(record.gradient_label)">
+                  {{ record.gradient_label }}
+                </ATag>
+              </template>
+              <template v-else-if="column.dataIndex === 'score_gap'">
+                {{ record.score_gap ?? '—' }}
+              </template>
             </template>
           </ATable>
         </div>
