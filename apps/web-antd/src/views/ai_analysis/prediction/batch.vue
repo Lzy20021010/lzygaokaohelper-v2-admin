@@ -230,7 +230,7 @@ watch(selectedCodeId, () => {
 
 onMounted(async () => {
   try {
-    const sp = await getStudentListPage({ page: 1, page_size: 200 });
+    const sp = await getStudentListPage({ page: 1, page_size: 100 });
     students.value = sp?.data ?? [];
   } catch {
     students.value = [];
