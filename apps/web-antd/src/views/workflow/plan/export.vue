@@ -3,7 +3,7 @@
  * FE-7 · 志愿方案导出页（考生中心化，QA-1 方案 B；提示词 v2 · 2026-10-21）
  * 路由：/workflow/students/:studentId/plans/:planId/export（FE-A1 建，本页不改路由）
  * 数据：GET /workflow/api/plans/{planId}/（摘要）＋ GET /students/{studentId}/plans/（批量候选）
- * 下载：POST /plans/{id}/export/?export_format=… ｜ POST /plans/batch-export/（api 层零改动）
+ * 下载：POST /plans/{id}/export/?export_format=… ｜ POST /plans/batch-export/（body 亦用 export_format）
  *
  * 口径要点（FE-7 v2）：
  *  - M4-6-OC-7：后端 Content-Disposition 被 Django 整串 RFC2047 编码、当前不可用，
@@ -227,7 +227,7 @@ async function runBatchExport() {
   try {
     const blob = await batchExportPlans({
       plan_ids: selectedIds.value.map((id) => Number(id)),
-      format: batchFormat.value as ExportFormat,
+      export_format: batchFormat.value as ExportFormat,
     });
     saveBlob(blob, resolveFilename(undefined, localName));
     message.success(`已导出 ${count} 个方案`);

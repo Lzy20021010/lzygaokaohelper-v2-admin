@@ -22,6 +22,9 @@ import { describeLoadError } from '#/utils/load-error';
  */
 defineOptions({ name: 'BatchPredictionPage' });
 
+/** 后端硬上限：batch-prediction 单次最多 50 个专业，第 51 个直接 400。此处前置拦截。 */
+const MAX_BATCH_MAJORS = 50;
+
 // ===== ① 考生 =====
 const students = ref<Student[]>([]);
 const selectedStudentId = ref<number | undefined>(undefined);
@@ -179,8 +182,22 @@ async function loadMajors() {
   }
 }
 
+/** 多选超上限时截断并提示（后端第 51 个即 400，不让用户白等一次请求） */
+function handleMajorChange(ids: number[]) {
+  if (ids.length <= MAX_BATCH_MAJORS) {
+    errorMsg.value = '';
+    return;
+  }
+  selectedMajorIds.value = ids.slice(0, MAX_BATCH_MAJORS);
+  errorMsg.value = `单次最多选择 ${MAX_BATCH_MAJORS} 个专业，已保留前 ${MAX_BATCH_MAJORS} 个`;
+}
+
 async function submit() {
   if (!selectedStudentId.value || selectedMajorIds.value.length === 0) return;
+  if (selectedMajorIds.value.length > MAX_BATCH_MAJORS) {
+    errorMsg.value = `单次最多预测 ${MAX_BATCH_MAJORS} 个专业，当前已选 ${selectedMajorIds.value.length} 个，请减少后重试`;
+    return;
+  }
   loading.value = true;
   submitted.value = false;
   errorMsg.value = '';
@@ -297,7 +314,9 @@ onMounted(async () => {
           />
         </div>
         <div>
-          <div class="mb-1 text-sm text-gray-600">④ 专业（可多选）</div>
+          <div class="mb-1 text-sm text-gray-600">
+            ④ 专业（可多选，单次最多 {{ MAX_BATCH_MAJORS }} 个）
+          </div>
           <ASelect
             v-model:value="selectedMajorIds"
             :disabled="!selectedCodeId"
@@ -305,6 +324,7 @@ onMounted(async () => {
             :options="majorOptions"
             placeholder="请选择专业"
             style="width: 100%"
+            @change="handleMajorChange"
           />
         </div>
       </div>

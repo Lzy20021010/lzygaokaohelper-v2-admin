@@ -140,8 +140,8 @@ export interface BatchExportParams {
   plan_ids?: number[];
   /** 学生 ID 列表（与 plan_ids 二选一，导出其名下方案） */
   student_ids?: number[];
-  /** 导出格式，默认 excel */
-  format?: ExportFormat;
+  /** 导出格式，默认 excel（参数名 export_format，与单方案导出一致；后端保留 format 兼容） */
+  export_format?: ExportFormat;
   /** 是否仅导出最终方案（使用 student_ids 时生效），默认 true */
   is_final_only?: boolean;
 }
