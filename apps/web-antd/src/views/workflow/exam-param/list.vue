@@ -1,14 +1,17 @@
 <script setup lang="ts">
 /**
  * M4-3-OC-9c 前端半 · 考情参数审定列表
- * 路由：/workflow/exam-params（由 router/routes/modules/workflow.ts 本地生成，frontend 权限模式）
- * 数据：GET /workflow/api/exam-params/（后端 c092cf4 验收；响应固定三键 {count, combos, results}，无 success 包装）
- * 角色：CS 只读（可看依据，录入区禁用）；IA/SA 可审（POST /exam-params/{id}/review/）
+ * FE-W6 收敛（设计文档 §4.1/§4.2）：
+ *   - CS：结论态——只见组合级就绪卡（总数/自动/已审定/待人工/就绪度），无参数明细、无参数值、无操作按钮；
+ *   - IA/SA：待办看板——默认筛「待人工」（N 项待处理），可切全部；列表收敛 5 列
+ *     （参数中文 / 状态 / 建议值 / 生效值 / 操作）。顶替/审定值/审定人/理由列移除，
+ *     技术细节全部收进弹窗「技术详情」折叠面板（能力不删）。
+ * 数据：GET /workflow/api/exam-params/（响应固定三键 {count, combos, results}，无 success 包装）
  */
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { ComboStat, ExamYearParam, ParamStatus } from '#/api/workflow/exam-param';
 
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { Page, useVbenModal } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
@@ -23,9 +26,14 @@ import ReviewModalChild from './components/review-modal.vue';
 
 defineOptions({ name: 'ExamYearParamReviewPage' });
 
+/** 行 = 接口结构 + 前端派生中文名列（列渲染不再触碰英文键名） */
+interface ExamRow extends ExamYearParam {
+  param_label?: string;
+}
+
 const userStore = useUserStore();
 
-// ===== 常量（必须齐 15 键，缺键回退原文） =====
+// ===== 常量（必须齐 15 键，缺键回退原文；与 review-modal.vue 同步维护） =====
 const PARAM_LABELS: Record<string, string> = {
   benke_line_rank: '本科线位次',
   benke_line_score: '本科线分数',
@@ -58,7 +66,15 @@ const STATUS_META: Record<ParamStatus, { color: string; text: string }> = {
   reviewed: { color: 'green', text: '已审定' },
 };
 
-// ===== 角色判定（CS 只读；IA/SA/超管可审） =====
+function labelOf(r: ExamYearParam) {
+  return PARAM_LABELS[r.param_key] ?? r.param_key;
+}
+
+function comboName(c: { admission_year: number; candidate_type: string; exam_type: string }) {
+  return `${EXAM_LABEL[c.exam_type] ?? c.exam_type} / ${CAND_LABEL[c.candidate_type] ?? c.candidate_type} / ${c.admission_year}`;
+}
+
+// ===== 角色判定（CS 只读结论态；IA/SA/超管可审） =====
 function getUserRoles(): string[] {
   const info: any = (userStore.userInfo as any)?.data ?? userStore.userInfo;
   if (Array.isArray(info?.groups) && info.groups.length > 0) {
@@ -66,19 +82,35 @@ function getUserRoles(): string[] {
   }
   return info?.role ? [info.role] : [];
 }
+const isSuperuser = computed(
+  () => !!((userStore.userInfo as any)?.data ?? userStore.userInfo)?.is_superuser,
+);
 const canReview = computed(() => {
   const roles = getUserRoles();
   return (
-    roles.includes('IA') ||
-    roles.includes('SA') ||
-    !!((userStore.userInfo as any)?.data ?? userStore.userInfo)?.is_superuser
+    roles.includes('IA') || roles.includes('SA') || isSuperuser.value
   );
 });
 
-// ===== 组合选择器：由后端 combos 驱动（恒全表统计，不受筛选影响） =====
-const combosOptions = ref<{ label: string; value: string }[]>([]);
+// ===== 组合统计（CS 结论卡 + IA/SA「待处理 N 项」；恒全表口径） =====
 const combosStats = ref<ComboStat[]>([]);
-const filter = ref<{ combo?: string }>({}); // combo 形如 "GK|WL|2026"
+const totalNeedsMark = computed(() =>
+  combosStats.value.reduce((s, c) => s + (c.n_needs_mark ?? 0), 0),
+);
+
+async function loadCombos() {
+  try {
+    const res = await getExamParamList({});
+    combosStats.value = res.combos ?? [];
+  } catch {
+    // 全局拦截器已提示；结论卡保持空态
+  }
+}
+onMounted(loadCombos);
+
+// ===== IA/SA 看板 =====
+const combosOptions = ref<{ label: string; value: string }[]>([]);
+const filter = ref<{ combo?: string; status: 'all' | 'needs_mark' }>({ status: 'needs_mark' }); // 默认待办看板
 
 function parseCombo(v?: string) {
   if (!v) return {};
@@ -90,15 +122,14 @@ function parseCombo(v?: string) {
   };
 }
 
-// ===== 表格（无服务端分页，后端一次返全量） =====
-const gridOptions: VxeTableGridOptions<ExamYearParam> = {
+// ===== 表格（无服务端分页，后端一次返全量；FE-W6 收敛为 5 列） =====
+const gridOptions: VxeTableGridOptions<ExamRow> = {
   border: true,
   columns: [
     {
-      field: 'param_key',
-      minWidth: 180,
+      field: 'param_label',
+      minWidth: 200,
       title: '参数',
-      slots: { default: 'paramKey' },
     },
     {
       field: 'status',
@@ -113,30 +144,11 @@ const gridOptions: VxeTableGridOptions<ExamYearParam> = {
       slots: { default: 'suggested' },
     },
     {
-      field: 'reviewed_value',
-      width: 130,
-      title: '审定值',
-      slots: { default: 'reviewed' },
-    },
-    {
       field: 'effective_value',
       width: 130,
       title: '生效值',
       slots: { default: 'effective' },
     },
-    {
-      field: 'fallback',
-      width: 90,
-      title: '顶替',
-      slots: { default: 'fallback' },
-    },
-    {
-      field: 'reviewed_by_name',
-      width: 110,
-      title: '审定人',
-      formatter: ({ cellValue }) => cellValue ?? '—',
-    },
-    { field: 'note', minWidth: 160, title: '理由', showOverflow: 'tooltip' },
     {
       field: 'action',
       fixed: 'right',
@@ -145,26 +157,31 @@ const gridOptions: VxeTableGridOptions<ExamYearParam> = {
       slots: { default: 'action' },
     },
   ],
-  emptyText: '暂无考情参数',
+  emptyText: '暂无待处理参数',
   // 🔴 后端一次返全量（15 行），无分页参数
   pagerConfig: { enabled: false },
   proxyConfig: {
     ajax: {
       query: async () => {
         try {
-          const res = await getExamParamList(parseCombo(filter.value.combo));
-          // combos 恒全表 ⇒ 选择器只在这里建一次
+          const res = await getExamParamList({
+            ...parseCombo(filter.value.combo),
+            ...(filter.value.status === 'needs_mark' ? { status: 'needs_mark' as const } : {}),
+          });
           if (res.combos?.length) {
             combosStats.value = res.combos;
             combosOptions.value = [
               { label: '全部组合', value: '' },
               ...res.combos.map((c) => ({
-                label: `${EXAM_LABEL[c.exam_type] ?? c.exam_type} / ${CAND_LABEL[c.candidate_type] ?? c.candidate_type} / ${c.admission_year}（${c.total}）`,
+                label: `${comboName(c)}（${c.total}）`,
                 value: `${c.exam_type}|${c.candidate_type}|${c.admission_year}`,
               })),
             ];
           }
-          return { items: res.results ?? [], total: res.count ?? 0 };
+          return {
+            items: (res.results ?? []).map((r) => ({ ...r, param_label: labelOf(r) })),
+            total: res.count ?? 0,
+          };
         } catch {
           // 错误由全局拦截器弹，grid 不能卡 loading
           return { items: [], total: 0 };
@@ -176,7 +193,7 @@ const gridOptions: VxeTableGridOptions<ExamYearParam> = {
 };
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
-// ===== 组合筛选表单（options 随 combos 响应动态刷新） =====
+// ===== 组合筛选表单（IA/SA） =====
 const [QueryForm] = useVbenForm({
   collapsed: false,
   handleSubmit: onSubmit,
@@ -201,15 +218,24 @@ async function onSubmit(values: Record<string, any>) {
   await gridApi.reload();
 }
 
+async function switchStatus(v: 'all' | 'needs_mark') {
+  filter.value.status = v;
+  await gridApi.reload();
+}
+
 // ===== 审定弹窗（connectedComponent 范式） =====
 const [ReviewModal, reviewModalApi] = useVbenModal({
   connectedComponent: ReviewModalChild,
 });
-function openReview(row: ExamYearParam) {
+function openReview(row: ExamRow) {
   reviewModalApi
     .setData({
       canReview: canReview.value,
-      onReviewed: () => gridApi.reload(),
+      isSuperuser: isSuperuser.value,
+      onReviewed: async () => {
+        await gridApi.reload();
+        await loadCombos();
+      },
       row,
     })
     .open();
@@ -224,88 +250,124 @@ function formatValue(v: null | number | undefined) {
 <template>
   <Page
     content-class="p-6"
-    description="依据算式逐条审定考情参数；CS 只读可看依据，IA / SA 可审定"
+    :description="
+      canReview
+        ? 'IA / SA 待办看板：默认展示待人工参数，逐条审定；技术细节见弹窗底部「技术详情」'
+        : 'CS 结论态：仅展示各组合数据就绪度；参数审定由 IA / SA 完成'
+    "
     title="考情参数审定"
   >
-    <!-- 组合筛选 -->
-    <div class="mb-6 rounded-lg bg-white shadow">
-      <div class="border-b px-6 py-4">
-        <h2 class="flex items-center text-lg font-semibold">
-          <i class="lucide-sliders-horizontal mr-2"></i>
-          组合筛选
+    <!-- ===== CS：组合级结论卡（无明细、无数值、无操作） ===== -->
+    <template v-if="!canReview">
+      <div class="rounded-lg bg-white p-6 shadow">
+        <h2 class="mb-4 flex items-center text-lg font-semibold">
+          <i class="lucide-clipboard-check mr-2"></i>
+          数据就绪总览
         </h2>
+        <table class="w-full border-collapse text-sm">
+          <thead>
+            <tr class="border-b bg-gray-50 text-left">
+              <th class="p-2">组合</th>
+              <th class="p-2">参数总数</th>
+              <th class="p-2">自动</th>
+              <th class="p-2">已审定</th>
+              <th class="p-2">待人工</th>
+              <th class="p-2">就绪度</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="c in combosStats" :key="`${c.exam_type}-${c.candidate_type}-${c.admission_year}`" class="border-b">
+              <td class="p-2">{{ comboName(c) }}</td>
+              <td class="p-2">{{ c.total }}</td>
+              <td class="p-2">{{ c.n_auto }}</td>
+              <td class="p-2">{{ c.n_reviewed }}</td>
+              <td class="p-2">{{ c.n_needs_mark }}</td>
+              <td class="p-2">
+                <ATag v-if="c.n_needs_mark === 0" color="green">数据就绪</ATag>
+                <ATag v-else color="orange">{{ c.n_needs_mark }} 项待审定</ATag>
+              </td>
+            </tr>
+            <tr v-if="combosStats.length === 0">
+              <td class="p-4 text-center text-gray-400" colspan="6">暂无组合数据</td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-if="totalNeedsMark > 0" class="mt-4 rounded border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-700">
+          {{ totalNeedsMark }} 项参数待审定，可能影响梯度测算准确性，已通知 IA。
+        </div>
       </div>
-      <div class="p-6">
-        <QueryForm />
-      </div>
-    </div>
+    </template>
 
-    <!-- 参数列表 -->
-    <div class="rounded-lg bg-white shadow">
-      <div class="p-6">
-        <Grid>
-          <template #paramKey="{ row }">
-            <div class="font-medium">
-              {{ PARAM_LABELS[(row as ExamYearParam).param_key] ?? (row as ExamYearParam).param_key }}
-            </div>
-            <div class="text-xs text-gray-400">
-              {{ (row as ExamYearParam).param_key }}
-            </div>
-          </template>
-          <template #status="{ row }">
-            <ATag :color="STATUS_META[(row as ExamYearParam).status].color">
-              {{ STATUS_META[(row as ExamYearParam).status].text }}
-            </ATag>
-          </template>
-          <template #suggested="{ row }">
-            <span
-              :class="
-                (row as ExamYearParam).suggested_value == null
-                  ? 'text-gray-400'
-                  : ''
-              "
-            >
-              {{ formatValue((row as ExamYearParam).suggested_value) }}
-            </span>
-          </template>
-          <template #reviewed="{ row }">
-            <span
-              :class="
-                (row as ExamYearParam).reviewed_value == null
-                  ? 'text-gray-400'
-                  : ''
-              "
-            >
-              {{ formatValue((row as ExamYearParam).reviewed_value) }}
-            </span>
-          </template>
-          <template #effective="{ row }">
-            <span class="font-medium">
-              {{ formatValue((row as ExamYearParam).effective_value) }}
-            </span>
-          </template>
-          <template #fallback="{ row }">
-            <ATag v-if="(row as ExamYearParam).fallback" color="red">沿用</ATag>
-            <span v-else class="text-gray-400">—</span>
-          </template>
-          <template #action="{ row }">
-            <AButton
-              size="small"
-              type="link"
-              @click="openReview(row as ExamYearParam)"
-            >
-              {{
-                canReview
-                  ? (row as ExamYearParam).status === 'reviewed'
-                    ? '重审'
-                    : '审定'
-                  : '查看依据'
-              }}
-            </AButton>
-          </template>
-        </Grid>
+    <!-- ===== IA/SA：待办看板 ===== -->
+    <template v-else>
+      <div class="mb-6 rounded-lg bg-white shadow">
+        <div class="border-b px-6 py-4">
+          <h2 class="flex items-center text-lg font-semibold">
+            <i class="lucide-sliders-horizontal mr-2"></i>
+            组合筛选
+          </h2>
+        </div>
+        <div class="p-6">
+          <QueryForm />
+        </div>
       </div>
-    </div>
+
+      <div class="mb-4 flex items-center gap-3">
+        <AButton
+          :type="filter.status === 'needs_mark' ? 'primary' : 'default'"
+          size="small"
+          @click="switchStatus('needs_mark')"
+        >
+          待处理 {{ totalNeedsMark }} 项
+        </AButton>
+        <AButton
+          :type="filter.status === 'all' ? 'primary' : 'default'"
+          size="small"
+          @click="switchStatus('all')"
+        >
+          全部
+        </AButton>
+      </div>
+
+      <div class="rounded-lg bg-white shadow">
+        <div class="p-6">
+          <Grid>
+            <template #status="{ row }">
+              <ATag :color="STATUS_META[(row as ExamRow).status].color">
+                {{ STATUS_META[(row as ExamRow).status].text }}
+              </ATag>
+            </template>
+            <template #suggested="{ row }">
+              <span
+                :class="
+                  (row as ExamRow).suggested_value == null
+                    ? 'text-gray-400'
+                    : ''
+                "
+              >
+                {{ formatValue((row as ExamRow).suggested_value) }}
+              </span>
+            </template>
+            <template #effective="{ row }">
+              <span class="font-medium">
+                {{ formatValue((row as ExamRow).effective_value) }}
+              </span>
+            </template>
+            <template #action="{ row }">
+              <AButton
+                size="small"
+                type="link"
+                @click="openReview(row as ExamRow)"
+              >
+                {{
+                  (row as ExamRow).status === 'reviewed' ? '重审' : '审定'
+                }}
+              </AButton>
+            </template>
+          </Grid>
+        </div>
+      </div>
+    </template>
     <ReviewModal />
   </Page>
 </template>
