@@ -26,6 +26,7 @@ import StageBar from './components/stage-bar.vue';
 import DemandTab from './tabs/demand.vue';
 import OverviewTab from './tabs/overview.vue';
 import PlanTab from './tabs/plan.vue';
+import DeliveryTab from './tabs/delivery.vue';
 
 interface StageItem {
   done: boolean;
@@ -162,7 +163,7 @@ onMounted(loadAll);
           <PlanTab :student-id="studentId" :profile="profile" />
         </ATabPane>
         <ATabPane key="delivery" tab="交付">
-          <div class="wb-tab-placeholder">交付 Tab 占位（由 FE-W5 填充）</div>
+          <DeliveryTab :plans="plans" :progress="progress" :student-id="studentId" />
         </ATabPane>
       </ATabs>
     </ASpin>
