@@ -23,6 +23,7 @@ import { unwrap } from '#/api/workflow/unwrap';
 
 import ProfileCard from './components/profile-card.vue';
 import StageBar from './components/stage-bar.vue';
+import DemandTab from './tabs/demand.vue';
 import OverviewTab from './tabs/overview.vue';
 
 interface StageItem {
@@ -154,7 +155,7 @@ onMounted(loadAll);
           <OverviewTab />
         </ATabPane>
         <ATabPane key="demand" tab="需求">
-          <div class="wb-tab-placeholder">需求 Tab 占位（由 FE-W2 填充）</div>
+          <DemandTab :student-id="studentId" :profile="profile" @update:profile="(p) => (profile = p)" />
         </ATabPane>
         <ATabPane key="plan" tab="方案">
           <div class="wb-tab-placeholder">方案 Tab 占位（由 FE-W3 填充）</div>
