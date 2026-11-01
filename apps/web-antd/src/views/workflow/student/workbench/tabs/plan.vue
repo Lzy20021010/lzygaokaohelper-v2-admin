@@ -597,7 +597,7 @@ function favoriteToPlan(item: RankRecommendItem) {
   gap: 12px;
   align-items: center;
   padding: 8px 12px;
-  border: 1px solid var(--border, #f0f0f0);
+  border: 1px solid hsl(var(--border));
   border-radius: 8px;
 }
 
@@ -612,7 +612,7 @@ function favoriteToPlan(item: RankRecommendItem) {
 
 .band-counts {
   font-size: 12px;
-  color: var(--muted-foreground, #666);
+  color: hsl(var(--muted-foreground));
 }
 
 .plan-note {

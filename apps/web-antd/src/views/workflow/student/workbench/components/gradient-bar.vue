@@ -84,7 +84,7 @@ const warns = computed(() => {
   display: flex;
   height: 22px;
   overflow: hidden;
-  background: var(--muted, #f5f5f5);
+  background: hsl(var(--muted));
   border-radius: 6px;
 }
 
@@ -102,7 +102,7 @@ const warns = computed(() => {
   align-items: center;
   padding: 0 12px;
   font-size: 12px;
-  color: var(--muted-foreground, #999);
+  color: hsl(var(--muted-foreground));
 }
 
 .gb-legend {
@@ -111,7 +111,7 @@ const warns = computed(() => {
   align-items: center;
   margin-top: 6px;
   font-size: 12px;
-  color: var(--muted-foreground, #888);
+  color: hsl(var(--muted-foreground));
 }
 
 .gb-warn {

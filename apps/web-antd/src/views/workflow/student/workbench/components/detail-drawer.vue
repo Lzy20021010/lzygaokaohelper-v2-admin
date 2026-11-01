@@ -157,23 +157,23 @@ const extra = computed<any>(() => (props.item as any) ?? {});
 .dd-bar {
   display: inline-block;
   height: 10px;
-  background: var(--primary, #1677ff);
+  background: hsl(var(--primary));
   border-radius: 4px;
 }
 
 .dd-rank {
   width: 170px;
-  color: var(--muted-foreground, #666);
+  color: hsl(var(--muted-foreground));
 }
 
 .dd-miss {
   font-size: 12px;
-  color: var(--muted-foreground, #999);
+  color: hsl(var(--muted-foreground));
 }
 
 .dd-note {
   margin-top: 12px;
   font-size: 12px;
-  color: var(--muted-foreground, #999);
+  color: hsl(var(--muted-foreground));
 }
 </style>

@@ -48,7 +48,7 @@ const BAND_META: Record<string, { color: string; text: string }> = {
 
 <style scoped>
 .favorite-panel {
-  border: 1px solid var(--border, #f0f0f0);
+  border: 1px solid hsl(var(--border));
   border-radius: 8px;
 }
 
@@ -56,8 +56,8 @@ const BAND_META: Record<string, { color: string; text: string }> = {
   padding: 8px 12px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted-foreground, #666);
-  background: var(--muted, #fafafa);
+  color: hsl(var(--muted-foreground));
+  background: hsl(var(--muted));
   border-radius: 8px 8px 0 0;
 }
 
@@ -68,7 +68,7 @@ const BAND_META: Record<string, { color: string; text: string }> = {
   align-items: center;
   padding: 4px 12px;
   font-size: 12px;
-  border-bottom: 1px solid var(--border, #f5f5f5);
+  border-bottom: 1px solid hsl(var(--border));
 }
 
 .fv-row-head {

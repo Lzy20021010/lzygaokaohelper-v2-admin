@@ -247,7 +247,7 @@ function afterOpenChange(v: boolean) {
 
 .cm-picked {
   font-size: 12px;
-  color: var(--primary, #1677ff);
+  color: hsl(var(--primary));
 }
 
 .cm-error {
@@ -263,7 +263,7 @@ function afterOpenChange(v: boolean) {
 .cm-list {
   max-height: 52vh;
   overflow: auto;
-  border: 1px solid var(--border, #f0f0f0);
+  border: 1px solid hsl(var(--border));
   border-radius: 6px;
 }
 
@@ -274,12 +274,12 @@ function afterOpenChange(v: boolean) {
   align-items: center;
   padding: 4px 8px;
   font-size: 12px;
-  border-bottom: 1px solid var(--border, #f5f5f5);
+  border-bottom: 1px solid hsl(var(--border));
 }
 
 .cm-head {
   font-weight: 600;
-  background: var(--muted, #fafafa);
+  background: hsl(var(--muted));
 }
 
 .band-tag {
@@ -289,7 +289,7 @@ function afterOpenChange(v: boolean) {
 
 .cm-empty {
   padding: 24px;
-  color: var(--muted-foreground, #999);
+  color: hsl(var(--muted-foreground));
   text-align: center;
 }
 </style>

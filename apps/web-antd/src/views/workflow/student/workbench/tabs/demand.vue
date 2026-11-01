@@ -17,6 +17,7 @@ import { computed, ref, watch } from 'vue';
 
 import {
   Button as AButton,
+  Empty as AEmpty,
   Input as AInput,
   InputNumber as AInputNumber,
   Textarea as ATextarea,
@@ -290,7 +291,7 @@ function removeRegion(index: number) {
                 </AButton>
               </span>
             </div>
-            <div v-if="majors.length === 0" class="pref-empty">暂无专业偏好</div>
+            <AEmpty v-if="majors.length === 0" :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="暂无专业偏好" />
           </div>
 
           <!-- 地域偏好（可增删，字段可改） -->
@@ -310,7 +311,7 @@ function removeRegion(index: number) {
               <span><AInput v-model:value="r.rsn" size="small" /></span>
               <span><AButton danger size="small" @click="removeRegion(i)">删</AButton></span>
             </div>
-            <div v-if="regions.length === 0" class="pref-empty">暂无地域偏好</div>
+            <AEmpty v-if="regions.length === 0" :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="暂无地域偏好" />
           </div>
           <AButton class="region-add" size="small" @click="addRegion">新增地域</AButton>
 
@@ -346,9 +347,7 @@ function removeRegion(index: number) {
             </div>
           </div>
         </template>
-        <div v-else class="demand-idle">
-          输入需求原文后点击「开始分析」；分析结果将自动回写考生档案。
-        </div>
+        <AEmpty v-else :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="输入需求原文后点击「开始分析」" />
       </div>
     </div>
   </div>
@@ -365,6 +364,10 @@ function removeRegion(index: number) {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  padding: 16px;
 }
 
 .demand-year-row {
@@ -381,6 +384,10 @@ function removeRegion(index: number) {
 
 .demand-right {
   min-width: 0;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  padding: 16px;
 }
 
 .wb-block-title {
@@ -391,11 +398,11 @@ function removeRegion(index: number) {
 .demand-summary {
   margin-bottom: 8px;
   font-size: 12px;
-  color: var(--muted-foreground, #666);
+  color: hsl(var(--muted-foreground));
 }
 
 .pref-table {
-  border: 1px solid var(--border, #f0f0f0);
+  border: 1px solid hsl(var(--border));
   border-radius: 6px;
 }
 
@@ -406,23 +413,17 @@ function removeRegion(index: number) {
   align-items: center;
   padding: 4px 8px;
   font-size: 12px;
-  border-bottom: 1px solid var(--border, #f5f5f5);
+  border-bottom: 1px solid hsl(var(--border));
 }
 
 .pref-head {
   font-weight: 600;
-  background: var(--muted, #fafafa);
+  background: hsl(var(--muted));
 }
 
 .pref-ops {
   display: flex;
   gap: 4px;
-}
-
-.pref-empty {
-  padding: 12px;
-  color: var(--muted-foreground, #999);
-  text-align: center;
 }
 
 .region-add {
@@ -439,7 +440,7 @@ function removeRegion(index: number) {
 .quad-cell {
   padding: 10px;
   font-size: 12px;
-  border: 1px solid var(--border, #f0f0f0);
+  border: 1px solid hsl(var(--border));
   border-radius: 6px;
 }
 
@@ -447,7 +448,7 @@ function removeRegion(index: number) {
   display: block;
   margin-bottom: 4px;
   font-style: normal;
-  color: var(--muted-foreground, #999);
+  color: hsl(var(--muted-foreground));
 }
 
 .wb-note {
@@ -472,9 +473,4 @@ function removeRegion(index: number) {
   border: 1px solid #ffa39e;
 }
 
-.demand-idle {
-  padding: 48px;
-  color: var(--muted-foreground, #999);
-  text-align: center;
-}
 </style>

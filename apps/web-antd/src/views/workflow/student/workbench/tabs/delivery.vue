@@ -12,6 +12,7 @@ import { useRouter } from 'vue-router';
 
 import {
   Button as AButton,
+  Empty as AEmpty,
   Select as ASelect,
   Tag as ATag,
   message,
@@ -117,9 +118,9 @@ const ACTION_TEXT: Record<string, string> = {
             <ATag v-if="h.status_display" size="small">{{ h.status_display }}</ATag>
           </span>
         </div>
-        <div v-if="timeline.length === 0" class="dv-empty">暂无状态变更记录</div>
+        <AEmpty v-if="timeline.length === 0" :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="暂无状态变更记录" />
       </div>
-      <div v-else class="dv-empty">尚未创建服务进度记录（状态推进请在「服务进度」页操作）</div>
+      <AEmpty v-else :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="尚未创建服务进度记录（状态推进请在「服务进度」页操作）" />
     </div>
   </div>
 </template>
@@ -133,7 +134,8 @@ const ACTION_TEXT: Record<string, string> = {
 
 .dv-card {
   padding: 12px 16px;
-  border: 1px solid var(--border, #f0f0f0);
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
   border-radius: 8px;
 }
 
@@ -152,7 +154,7 @@ const ACTION_TEXT: Record<string, string> = {
 .dv-note {
   margin-top: 8px;
   font-size: 12px;
-  color: var(--muted-foreground, #999);
+  color: hsl(var(--muted-foreground));
 }
 
 .dv-current {
@@ -164,7 +166,7 @@ const ACTION_TEXT: Record<string, string> = {
 
 .dv-meta {
   font-size: 12px;
-  color: var(--muted-foreground, #666);
+  color: hsl(var(--muted-foreground));
 }
 
 .dv-hist {
@@ -172,12 +174,12 @@ const ACTION_TEXT: Record<string, string> = {
   gap: 12px;
   padding: 6px 0;
   font-size: 12px;
-  border-bottom: 1px dashed var(--border, #f0f0f0);
+  border-bottom: 1px dashed hsl(var(--border));
 }
 
 .dv-hist-time {
   width: 180px;
-  color: var(--muted-foreground, #888);
+  color: hsl(var(--muted-foreground));
 }
 
 .dv-hist-body {
@@ -186,9 +188,4 @@ const ACTION_TEXT: Record<string, string> = {
   align-items: center;
 }
 
-.dv-empty {
-  padding: 16px;
-  color: var(--muted-foreground, #999);
-  text-align: center;
-}
 </style>

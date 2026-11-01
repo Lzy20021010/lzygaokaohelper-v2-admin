@@ -192,7 +192,8 @@ const natureChips = computed(() => {
 <style scoped>
 .filter-panel {
   padding: 12px 16px;
-  border: 1px solid var(--border, #f0f0f0);
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
   border-radius: 8px;
 }
 
@@ -210,7 +211,7 @@ const natureChips = computed(() => {
 .fp-bands {
   flex: 1;
   font-size: 12px;
-  color: var(--muted-foreground, #666);
+  color: hsl(var(--muted-foreground));
 }
 
 .fp-actions {
@@ -231,7 +232,7 @@ const natureChips = computed(() => {
   width: 84px;
   font-size: 12px;
   line-height: 24px;
-  color: var(--muted-foreground, #888);
+  color: hsl(var(--muted-foreground));
   text-align: right;
 }
 
@@ -248,12 +249,12 @@ const natureChips = computed(() => {
 
 .fp-empty {
   font-size: 12px;
-  color: var(--muted-foreground, #999);
+  color: hsl(var(--muted-foreground));
 }
 
 .fp-footnote {
   margin-top: 8px;
   font-size: 12px;
-  color: var(--muted-foreground, #999);
+  color: hsl(var(--muted-foreground));
 }
 </style>
