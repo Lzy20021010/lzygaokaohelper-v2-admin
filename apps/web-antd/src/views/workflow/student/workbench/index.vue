@@ -9,7 +9,6 @@ import { useRoute } from 'vue-router';
 import { Page } from '@vben/common-ui';
 
 import {
-  Button as AButton,
   Select as ASelect,
   Spin as ASpin,
   TabPane as ATabPane,
@@ -139,6 +138,7 @@ onMounted(loadAll);
         <StageBar :stages="stages" />
       </div>
       <div class="wb-header-right">
+        <!-- FE-W8：多版本切换待后端多版本支持，本笔保留占位；动作按钮已下放到方案/交付 Tab -->
         <ASelect
           v-model:value="planVersion"
           :options="planVersionOptions"
@@ -146,8 +146,6 @@ onMounted(loadAll);
           disabled
           placeholder="方案版本"
         />
-        <AButton disabled>保存草稿</AButton>
-        <AButton disabled type="primary">导出交付</AButton>
       </div>
     </div>
     <ASpin :spinning="loading">
