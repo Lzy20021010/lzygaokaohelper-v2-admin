@@ -131,6 +131,11 @@ function handleBack() {
 }
 
 // 编辑考生
+// FE-W7：一键进入考生工作台（全程流线收口）
+function handleGoWorkbench() {
+  router.push(`/workflow/students/${studentId.value}/workbench`);
+}
+
 function handleEdit() {
   router.push(`/workflow/students/${studentId.value}/edit`);
 }
@@ -198,7 +203,11 @@ onMounted(() => {
   <Page content-class="p-6" title="考生详情">
     <template #extra>
       <div class="flex gap-2">
-        <AButton type="primary" @click="handleEdit">
+        <AButton type="primary" @click="handleGoWorkbench">
+          <i class="lucide-layout-dashboard"></i>
+          进入工作台
+        </AButton>
+        <AButton @click="handleEdit">
           <i class="lucide-edit"></i>
           编辑
         </AButton>

@@ -17,6 +17,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'lucide:search',
           title: '需求量化分析',
+          hideInMenu: true, // FE-W7：已并入工作台需求 Tab，仅隐藏菜单（path/component 不动，URL 直达仍可用）
         },
       },
       {
@@ -26,6 +27,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'lucide:target',
           title: '录取梯度预测',
+          hideInMenu: true, // FE-W7：已并入工作台方案 Tab，仅隐藏菜单
         },
       },
       {
@@ -35,6 +37,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'lucide:layers',
           title: '批量梯度预测',
+          // FE-W7 保留顶层入口：跨考生批量工具，无单一 studentId 上下文，工作台无法承载
         },
       },
       {
@@ -44,6 +47,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'lucide:magic-wand',
           title: '志愿方案生成',
+          hideInMenu: true, // FE-W7：已并入工作台方案 Tab，仅隐藏菜单
         },
       },
       {
@@ -53,6 +57,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'lucide:git-compare',
           title: '方案对比',
+          hideInMenu: true, // FE-W7：对比入口随工作台方案 Tab 演进，仅隐藏菜单
         },
       },
       {
@@ -73,6 +78,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'lucide:history',
           title: '分析记录',
+          // FE-W7 保留顶层入口：跨考生分析记录，无单一 studentId 上下文，必须留独立入口
         },
       },
     ],

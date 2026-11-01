@@ -27,7 +27,9 @@ const routes: RouteRecordRaw[] = [
         },
         name: 'PlanWorkbench',
         path: 'plan-workbench',
-        component: () => import('#/views/workflow/plan-workbench/index.vue'),
+        // FE-W7：旧填报工作台重定向到考生列表（新工作台需 studentId，重定向时拿不到）；
+        // 页面文件 views/workflow/plan-workbench/index.vue 保留未删，去向待 Lzy 最终确认。
+        redirect: '/workflow/students',
       },
       {
         meta: {
