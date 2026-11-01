@@ -83,6 +83,17 @@ const routes: RouteRecordRaw[] = [
           activePath: '/workflow/students', // 高亮"考生管理"菜单路径
         },
       },
+      {
+        name: 'StudentWorkbench',
+        path: 'students/:studentId/workbench',
+        component: () => import('#/views/workflow/student/workbench/index.vue'),
+        meta: {
+          icon: 'lucide:layout-dashboard',
+          title: '考生工作台',
+          hideInMenu: true,
+          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
+        },
+      },
       // ===== FE-A1（QA-1 方案 B）：考生中心化路由 =====
       // 订单/进度/方案 6 条业务路由全部平级挂在 /workflow 的 children 下，
       // 不再使用「父路由带 component + children」形式（消除 P-5：父组件模板
