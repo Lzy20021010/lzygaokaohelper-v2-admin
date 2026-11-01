@@ -25,6 +25,7 @@ import ProfileCard from './components/profile-card.vue';
 import StageBar from './components/stage-bar.vue';
 import DemandTab from './tabs/demand.vue';
 import OverviewTab from './tabs/overview.vue';
+import PlanTab from './tabs/plan.vue';
 
 interface StageItem {
   done: boolean;
@@ -158,7 +159,7 @@ onMounted(loadAll);
           <DemandTab :student-id="studentId" :profile="profile" @update:profile="(p) => (profile = p)" />
         </ATabPane>
         <ATabPane key="plan" tab="方案">
-          <div class="wb-tab-placeholder">方案 Tab 占位（由 FE-W3 填充）</div>
+          <PlanTab :student-id="studentId" :profile="profile" />
         </ATabPane>
         <ATabPane key="delivery" tab="交付">
           <div class="wb-tab-placeholder">交付 Tab 占位（由 FE-W5 填充）</div>
