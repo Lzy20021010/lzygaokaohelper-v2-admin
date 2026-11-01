@@ -17,73 +17,44 @@ const examTypeLabel = computed(() =>
 const isVeGs = computed(
   () => props.student?.exam_type === 'VE' && props.student?.candidate_type === 'GS',
 );
+
+const DASH = '—';
+const fmt = (v: unknown) =>
+  v === null || v === undefined || v === '' ? DASH : String(v);
+
+/** 横排 key-value 项：顺序固定，空值显示「—」不隐藏（避免条宽跳动） */
+const items = computed(() => {
+  const s = props.student;
+  if (!s) return [];
+  const list = [
+    { k: '届次', v: fmt(s.admission_year) },
+    { k: '科类', v: fmt(s.candidate_type) },
+    { k: '分数', v: fmt(s.score) },
+    { k: '位次', v: fmt(s.rank) },
+  ];
+  if (isVeGs.value) list.push({ k: '等位分', v: fmt(s.manual_eq_score) });
+  if (s.optional_subjects) list.push({ k: '选科', v: String(s.optional_subjects) });
+  // consultant 是咨询师**用户 ID**（number），后端未返回姓名 ⇒ 显示 #ID，避免显示成光秃秃的数字
+  list.push({ k: '咨询师', v: s.consultant ? `#${s.consultant}` : DASH });
+  return list;
+});
 </script>
 
 <template>
-  <div class="profile-card">
-    <div class="pc-name">
-      <span class="pc-name-text">{{ props.student?.name ?? '-' }}</span>
+  <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+    <div class="flex items-center gap-2 whitespace-nowrap">
+      <span class="text-base font-semibold">
+        {{ props.student?.name || '未命名考生' }}
+      </span>
       <ATag v-if="props.student" color="blue">{{ examTypeLabel }}</ATag>
     </div>
-    <div class="pc-line">
-      <template v-if="props.student">
-        <span>{{ props.student.admission_year }} 届</span>
-        <span class="pc-sep">·</span>
-        <span>科类 {{ props.student.candidate_type || '-' }}</span>
-        <template v-if="props.student.optional_subjects">
-          <span class="pc-sep">·</span>
-          <span>科目 {{ props.student.optional_subjects }}</span>
-        </template>
-      </template>
-      <span v-else>-</span>
-    </div>
-    <div class="pc-line pc-figures">
-      <template v-if="props.student">
-        <span v-if="props.student.score != null">
-          分 {{ props.student.score }}
-        </span>
-        <span v-if="props.student.rank != null">位 {{ props.student.rank }}</span>
-        <span v-if="isVeGs && props.student.manual_eq_score">
-          等位分 {{ props.student.manual_eq_score }}
-        </span>
-        <span>咨询师 {{ props.student.consultant ?? '-' }}</span>
-      </template>
-      <span v-else>-</span>
+    <div
+      v-for="it in items"
+      :key="it.k"
+      class="flex flex-col whitespace-nowrap leading-tight"
+    >
+      <span class="text-xs text-muted-foreground">{{ it.k }}</span>
+      <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
     </div>
   </div>
 </template>
-
-<style scoped>
-.profile-card {
-  display: flex;
-  flex-direction: column;
-  min-width: 180px;
-  gap: 2px;
-}
-
-.pc-name {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.pc-name-text {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.pc-line {
-  display: flex;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted-foreground, #666);
-}
-
-.pc-figures {
-  font-weight: 500;
-}
-
-.pc-sep {
-  color: var(--border, #d9d9d9);
-}
-</style>

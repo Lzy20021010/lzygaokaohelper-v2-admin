@@ -21,6 +21,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
+          hideInMenu: true,          // FE-W9：菜单撤下，路由保留（旧链接可直达并重定向）
           icon: 'lucide:clipboard-list',
           order: 15,
           title: '填报工作台',

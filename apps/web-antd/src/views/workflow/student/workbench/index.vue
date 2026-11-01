@@ -4,11 +4,12 @@ import type { ProgressStatus, StudentProgress } from '#/api/workflow/progress';
 import type { Student, StudentProfile } from '#/api/workflow/student';
 
 import { computed, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
 
 import {
+  Button as AButton,
   Select as ASelect,
   Spin as ASpin,
   TabPane as ATabPane,
@@ -37,6 +38,7 @@ interface StageItem {
 const DELIVERED_STATUSES: ProgressStatus[] = ['AR', 'CO', 'FI'];
 
 const route = useRoute();
+const router = useRouter();
 const studentId = computed(() => Number(route.params.studentId));
 
 const loading = ref(false);
@@ -46,7 +48,7 @@ const plans = ref<Plan[]>([]);
 const progress = ref<null | StudentProgress>(null);
 
 const activeTab = ref('overview');
-// 方案版本下拉：本笔只占位（W4/W5 接实际动作），不做强交互
+// 方案版本下拉：占位（多版本切换待后端支持），不做强交互
 const planVersion = ref<number | undefined>();
 
 /**
@@ -128,31 +130,43 @@ onMounted(loadAll);
 </script>
 
 <template>
-  <Page>
-    <!-- 顶部固定区：滚动不消失；左画像卡 / 中六阶段条 / 右版本占位+动作占位 -->
-    <div class="wb-header">
-      <div class="wb-header-left">
+  <Page content-class="p-5">
+    <!-- FE-W9：顶部一张卡（考生条横排 + 右侧版本占位与两个入口 + 下方六阶段条） -->
+    <div class="mb-4 rounded-lg border border-border bg-card p-4">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <ProfileCard :student="student" />
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          <!-- FE-W9：多版本切换待后端支持，保留占位；动作入口按设计 §3.1 回到页头 -->
+          <ASelect
+            v-model:value="planVersion"
+            :options="planVersionOptions"
+            class="w-[150px]"
+            disabled
+            placeholder="方案版本"
+          />
+          <AButton size="small" @click="activeTab = 'plan'">去填方案</AButton>
+          <AButton size="small" type="primary" @click="activeTab = 'delivery'">
+            去交付
+          </AButton>
+        </div>
       </div>
-      <div class="wb-header-center">
+      <div class="mt-3 border-t border-border pt-3">
         <StageBar :stages="stages" />
-      </div>
-      <div class="wb-header-right">
-        <!-- FE-W8：多版本切换待后端多版本支持，本笔保留占位；动作按钮已下放到方案/交付 Tab -->
-        <ASelect
-          v-model:value="planVersion"
-          :options="planVersionOptions"
-          class="wb-version-select"
-          disabled
-          placeholder="方案版本"
-        />
       </div>
     </div>
     <ASpin :spinning="loading">
       <!-- 🔴 Tab 切换只切展示，绝不重新拉取顶部四接口（数据已在壳里） -->
-      <ATabs v-model:activeKey="activeTab" class="wb-tabs">
+      <ATabs v-model:activeKey="activeTab">
         <ATabPane key="overview" tab="概览">
-          <OverviewTab />
+          <OverviewTab
+            :plans="plans"
+            :profile="profile"
+            :progress="progress"
+            :stages="stages"
+            :student="student"
+            @go-route="(path) => router.push(path)"
+            @go-tab="(k) => (activeTab = k)"
+          />
         </ATabPane>
         <ATabPane key="demand" tab="需求">
           <DemandTab :student-id="studentId" :profile="profile" @update:profile="(p) => (profile = p)" />
@@ -167,44 +181,3 @@ onMounted(loadAll);
     </ASpin>
   </Page>
 </template>
-
-<style scoped>
-.wb-header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  background: var(--card, #fff);
-  border-bottom: 1px solid var(--border, #f0f0f0);
-}
-
-.wb-header-center {
-  flex: 1;
-  min-width: 0;
-}
-
-.wb-header-right {
-  display: flex;
-  flex-shrink: 0;
-  gap: 8px;
-  align-items: center;
-}
-
-.wb-version-select {
-  width: 150px;
-}
-
-.wb-tabs {
-  padding: 8px 16px;
-}
-
-.wb-tab-placeholder {
-  padding: 48px;
-  color: var(--muted-foreground, #999);
-  text-align: center;
-}
-</style>

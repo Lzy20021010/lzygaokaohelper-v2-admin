@@ -11,89 +11,36 @@ defineProps<{ stages: StageItem[] }>();
 </script>
 
 <template>
-  <div class="stage-bar" aria-label="六阶段进度（只读）" role="list">
+  <div class="flex items-start" aria-label="六阶段进度（只读）" role="list">
     <div
       v-for="(s, i) in stages"
       :key="s.key"
-      class="stage-item"
+      class="flex min-w-[72px] flex-1 flex-col"
       role="listitem"
     >
-      <div class="stage-track">
-        <span class="stage-dot" :class="{ 'is-done': s.done }">
+      <div class="flex items-center">
+        <span
+          class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border text-xs"
+          :class="
+            s.done
+              ? 'border-primary bg-primary text-white'
+              : 'border-border bg-muted text-muted-foreground'
+          "
+        >
           {{ s.done ? '✓' : i + 1 }}
         </span>
         <span
           v-if="i < stages.length - 1"
-          class="stage-link"
-          :class="{ 'is-done': s.done }"
+          class="h-0.5 flex-1"
+          :class="s.done ? 'bg-primary' : 'bg-border'"
         ></span>
       </div>
-      <div class="stage-label" :class="{ 'is-done': s.done }">
+      <div
+        class="mt-1 text-center text-xs"
+        :class="s.done ? 'text-primary' : 'text-muted-foreground'"
+      >
         {{ s.label }}
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.stage-bar {
-  display: flex;
-  gap: 4px;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 4px 8px;
-}
-
-.stage-item {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 72px;
-}
-
-.stage-track {
-  display: flex;
-  align-items: center;
-}
-
-.stage-dot {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  font-size: 12px;
-  color: var(--muted-foreground, #999);
-  background: var(--muted, #f5f5f5);
-  border: 1px solid var(--border, #d9d9d9);
-  border-radius: 50%;
-}
-
-.stage-dot.is-done {
-  color: #fff;
-  background: var(--primary, #1677ff);
-  border-color: var(--primary, #1677ff);
-}
-
-.stage-link {
-  flex: 1;
-  height: 2px;
-  background: var(--border, #d9d9d9);
-}
-
-.stage-link.is-done {
-  background: var(--primary, #1677ff);
-}
-
-.stage-label {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--muted-foreground, #999);
-  text-align: center;
-}
-
-.stage-label.is-done {
-  color: var(--primary, #1677ff);
-}
-</style>
