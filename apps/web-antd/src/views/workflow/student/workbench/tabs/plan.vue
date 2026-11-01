@@ -63,6 +63,18 @@ const saving = ref(false);
 const importing = ref(false);
 let draftTimer: null | ReturnType<typeof setInterval> = null;
 
+// FE-W4 待修（PM 2026-11-01 P1）：草稿只在「有未保存变更」时写——
+// 保存成功后定时器不得把草稿写回（否则每次刷新都弹恢复）；同时消除无变更的 10s 无谓写入。
+const draftDirty = ref(false);
+
+watch(
+  [volunteers, favorites, obeyAdjust],
+  () => {
+    draftDirty.value = true;
+  },
+  { deep: true },
+);
+
 const dataYear = computed(
   () => resp.value?.data_year ?? new Date().getFullYear() - 1,
 );
@@ -272,6 +284,8 @@ function toSavedRow(item: RankRecommendItem, i: number) {
 
 // ===== 草稿自动保存（每 10 s 写 wb_draft_${studentId}） =====
 function writeDraft() {
+  // 🔴 无未保存变更不写（保存后防写回；恢复草稿后的编辑仍会重新置脏）
+  if (!draftDirty.value) return;
   if (volunteers.value.length === 0 && favorites.value.length === 0 && planId.value == null) {
     return;
   }
@@ -372,6 +386,7 @@ async function savePlan() {
       planId.value = created?.id ?? null;
     }
     clearDraft(); // 🔴 保存成功清草稿
+    draftDirty.value = false; // 🔴 待修：保存即落库，定时器不得再写回草稿
     message.success('方案草稿已保存');
     const pid = planId.value;
     Modal.confirm({
