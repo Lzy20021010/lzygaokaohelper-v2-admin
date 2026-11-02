@@ -240,54 +240,54 @@ onMounted(() => {
     title="志愿方案"
   >
     <!-- ① 考生信息条（替代旧版考生选择器，QA-1 方案 B） -->
-    <div class="mb-6 rounded-lg bg-white px-6 py-4 shadow">
+    <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <UserRoundPen class="text-2xl text-blue-600" />
+          <UserRoundPen class="text-primary" :size="16" />
           <div>
-            <span class="text-lg font-semibold">
+            <span class="text-base font-semibold">
               {{ studentName || '考生' }}
             </span>
-            <span class="ml-2 text-sm text-gray-500">
+            <span class="ml-2 text-sm text-muted-foreground">
               （考生 ID：{{ studentId }}）
             </span>
           </div>
         </div>
         <AButton @click="handleBackToStudent">
-          <ArrowLeft />
+          <ArrowLeft :size="14" />
           返回考生详情
         </AButton>
       </div>
     </div>
 
     <!-- ② 统计卡片 4 个（直接用响应自带 statistics，无需前端聚合） -->
-    <div class="mb-6 rounded-lg bg-white p-6 shadow">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
-        <InspectionPanel class="mr-2" />
+    <div class="mb-4 rounded-lg border border-border bg-card p-5">
+      <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
+        <InspectionPanel :size="16" />
         方案统计
       </h2>
       <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div class="rounded-lg border p-4">
-          <div class="text-sm text-gray-500">方案总数</div>
-          <div class="mt-1 text-2xl font-bold">
+        <div class="rounded-lg border border-border bg-muted/40 p-4">
+          <div class="text-sm text-muted-foreground">方案总数</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums">
             {{ statistics?.total_count ?? plans.length }}
           </div>
         </div>
-        <div class="rounded-lg border p-4">
-          <div class="text-sm text-gray-500">AI 生成方案</div>
-          <div class="mt-1 text-2xl font-bold text-purple-600">
+        <div class="rounded-lg border border-border bg-muted/40 p-4">
+          <div class="text-sm text-muted-foreground">AI 生成方案</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums">
             {{ statistics?.ai_plan_count ?? '-' }}
           </div>
         </div>
-        <div class="rounded-lg border p-4">
-          <div class="text-sm text-gray-500">咨询师方案</div>
-          <div class="mt-1 text-2xl font-bold text-blue-600">
+        <div class="rounded-lg border border-border bg-muted/40 p-4">
+          <div class="text-sm text-muted-foreground">咨询师方案</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums text-primary">
             {{ statistics?.consultant_plan_count ?? '-' }}
           </div>
         </div>
-        <div class="rounded-lg border p-4">
-          <div class="text-sm text-gray-500">最终版</div>
-          <div class="mt-1 text-2xl font-bold text-green-600">
+        <div class="rounded-lg border border-border bg-muted/40 p-4">
+          <div class="text-sm text-muted-foreground">最终版</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums">
             {{ statistics?.final_plan_count ?? '-' }}
           </div>
         </div>
@@ -295,9 +295,9 @@ onMounted(() => {
     </div>
 
     <!-- ③ 方案表格（框架 vxe Grid：加载态 setLoading、空态 emptyText、数据态插槽） -->
-    <div class="rounded-lg bg-white p-6 shadow">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
-        <SquareCheckBig class="mr-2" />
+    <div class="rounded-lg border border-border bg-card p-5">
+      <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
+        <SquareCheckBig :size="16" />
         方案列表
       </h2>
 
@@ -309,7 +309,7 @@ onMounted(() => {
         </template>
         <template #isFinal="{ row }">
           <ATag v-if="(row as Plan).is_final" color="green">最终版</ATag>
-          <span v-else class="text-gray-400">—</span>
+          <span v-else class="text-muted-foreground">—</span>
         </template>
         <template #gradient="{ row }">
           <template v-if="gradientEntries(row as Plan).length > 0">
@@ -320,7 +320,7 @@ onMounted(() => {
               {{ entry.label }} {{ entry.count }}
             </ATag>
           </template>
-          <span v-else class="text-gray-400">—</span>
+          <span v-else class="text-muted-foreground">—</span>
         </template>
         <template #totalSlots="{ row }">
           {{ (row as Plan).total_slots ?? '-' }}
@@ -330,17 +330,17 @@ onMounted(() => {
         </template>
         <!-- 行操作：详情 / 导出 / 设为最终版（可选）/ 删除（文案与改造前逐字一致） -->
         <template #action="{ row }">
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-2">
             <AButton
               size="small"
               type="primary"
               @click="handleViewDetail(row as Plan)"
             >
-              <Eye />
+              <Eye :size="14" />
               详情
             </AButton>
             <AButton size="small" @click="handleExport(row as Plan)">
-              <ArrowDown />
+              <ArrowDown :size="14" />
               导出
             </AButton>
             <APopconfirm
@@ -353,12 +353,12 @@ onMounted(() => {
             >
               <template #description>
                 确定将方案「{{ (row as Plan).name }}」设为最终版？
-                <div class="mt-1 text-xs text-orange-500">
+                <div class="mt-1 text-xs text-warning">
                   后端未做唯一最终版互斥，其他最终版不会自动取消（待定项）
                 </div>
               </template>
               <AButton size="small">
-                <Pin />
+                <Pin :size="14" />
                 设为最终版
               </AButton>
             </APopconfirm>
@@ -373,7 +373,7 @@ onMounted(() => {
                 确定删除方案「{{ (row as Plan).name }}」？删除后不可恢复。
               </template>
               <AButton danger size="small">
-                <CircleX />
+                <CircleX :size="14" />
                 删除
               </AButton>
             </APopconfirm>

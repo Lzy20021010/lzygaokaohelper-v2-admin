@@ -449,33 +449,33 @@ onMounted(async () => {
     title="考生管理"
   >
     <!-- 搜索过滤 -->
-    <div class="mb-6 rounded-lg bg-white shadow">
-      <div class="border-b px-6 py-4">
-        <h2 class="flex items-center text-lg font-semibold">
-          <Search class="mr-2" />
+    <div class="mb-4 rounded-lg border border-border bg-card">
+      <div class="border-b border-border px-5 py-4">
+        <h2 class="flex items-center gap-2 text-base font-semibold">
+          <Search :size="16" />
           搜索过滤
         </h2>
       </div>
-      <div class="p-6">
+      <div class="p-5">
         <QueryForm />
       </div>
     </div>
 
     <!-- 考生列表 -->
-    <div class="rounded-lg bg-white shadow">
-      <div class="border-b px-6 py-4">
+    <div class="rounded-lg border border-border bg-card">
+      <div class="border-b border-border px-5 py-4">
         <div class="flex items-center justify-between">
-          <h2 class="flex items-center text-lg font-semibold">
-            <UserRoundPen class="mr-2" />
+          <h2 class="flex items-center gap-2 text-base font-semibold">
+            <UserRoundPen :size="16" />
             考生列表
           </h2>
           <AButton type="primary" @click="handleCreate">
-            <Plus />
+            <Plus :size="14" />
             创建考生
           </AButton>
         </div>
       </div>
-      <div class="p-6">
+      <div class="p-5">
         <Grid>
           <template #candidateType="{ row }">
             {{ candidateTypeLabel(row as Student) }}
@@ -487,13 +487,13 @@ onMounted(async () => {
             {{ consultantLabel(row as Student) }}
           </template>
           <template #action="{ row }">
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-2">
               <AButton
                 type="default"
                 size="small"
                 @click="handleView(row as Student)"
               >
-                <Eye />
+                <Eye :size="14" />
                 查看
               </AButton>
               <AButton
@@ -501,7 +501,7 @@ onMounted(async () => {
                 size="small"
                 @click="handleEdit(row as Student)"
               >
-                <UserRoundPen />
+                <UserRoundPen :size="14" />
                 编辑
               </AButton>
 
@@ -512,7 +512,7 @@ onMounted(async () => {
                 @confirm="handleDelete(row as Student)"
               >
                 <AButton danger type="primary" size="small">
-                  <CircleX />
+                  <CircleX :size="14" />
                   删除
                 </AButton>
               </APopconfirm>

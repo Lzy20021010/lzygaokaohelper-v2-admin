@@ -201,23 +201,23 @@ onMounted(() => {
     <template #extra>
       <div class="flex gap-2">
         <AButton type="primary" @click="handleGoWorkbench">
-          <Grip />
+          <Grip :size="14" />
           进入工作台
         </AButton>
         <AButton @click="handleEdit">
-          <UserRoundPen />
+          <UserRoundPen :size="14" />
           编辑
         </AButton>
         <AButton @click="navigateToOrder">
-          <Inbox />
+          <Inbox :size="14" />
           订单
         </AButton>
         <AButton @click="navigateToProgress">
-          <ArrowUp />
+          <ArrowUp :size="14" />
           进度
         </AButton>
         <AButton @click="navigateToPlan">
-          <SquareCheckBig />
+          <SquareCheckBig :size="14" />
           方案
         </AButton>
       </div>
@@ -229,11 +229,11 @@ onMounted(() => {
     </div>
 
     <!-- 详情内容 -->
-    <div v-else-if="student" class="space-y-6">
+    <div v-else-if="student" class="space-y-4">
       <!-- 基本信息 -->
-      <div class="rounded-lg bg-white p-6 shadow">
-        <h2 class="mb-4 flex items-center text-lg font-semibold">
-          <UserRoundPen class="mr-2" />
+      <div class="rounded-lg border border-border bg-card p-5">
+        <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
+          <UserRoundPen :size="16" />
           基本信息
         </h2>
         <ADescriptions
@@ -285,7 +285,7 @@ onMounted(() => {
               >
                 保存
               </AButton>
-              <span v-if="student.manual_eq_score" class="text-xs text-gray-400">
+              <span v-if="student.manual_eq_score" class="text-xs text-muted-foreground">
                 已录入（{{ student.manual_eq_source === 'import' ? '批量导入' : '顾问录入' }}）
               </span>
             </div>
@@ -315,9 +315,9 @@ onMounted(() => {
     </div>
 
     <!-- 错误提示 -->
-    <div v-else class="rounded-lg bg-white p-12 text-center shadow">
-      <CircleAlert class="mx-auto mb-4 text-4xl text-red-500" />
-      <p class="text-lg text-gray-600">加载失败或考生不存在</p>
+    <div v-else class="rounded-lg border border-border bg-card p-12 text-center">
+      <CircleAlert class="mx-auto mb-4 text-destructive" :size="40" />
+      <p class="text-sm text-muted-foreground">加载失败或考生不存在</p>
       <AButton type="primary" class="mt-4" @click="handleBack">
         返回列表
       </AButton>
