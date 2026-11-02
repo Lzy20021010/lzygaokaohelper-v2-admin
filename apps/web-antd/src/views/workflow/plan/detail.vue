@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowDown, ArrowLeft, Info, InspectionPanel, Menu } from '@vben/icons';
 /**
  * FE-6 · 志愿方案详情页（考生中心化，QA-1 方案 B）
  * 路由：/workflow/students/:studentId/plans/:planId/detail（FE-A1 建，本页不改路由）
@@ -309,11 +310,11 @@ onMounted(loadPlan);
     <template #extra>
       <div class="flex gap-2">
         <AButton @click="handleBackToList">
-          <i class="lucide-arrow-left"></i>
+          <ArrowLeft />
           返回方案列表
         </AButton>
         <AButton type="primary" @click="handleGoExport">
-          <i class="lucide-download"></i>
+          <ArrowDown />
           导出报告
         </AButton>
       </div>
@@ -337,7 +338,7 @@ onMounted(loadPlan);
         <div class="mb-6 rounded-lg bg-white shadow">
           <div class="border-b px-6 py-4">
             <h2 class="flex items-center text-lg font-semibold">
-              <i class="lucide-info mr-2"></i>
+              <Info class="mr-2" />
               基本信息
             </h2>
           </div>
@@ -379,7 +380,7 @@ onMounted(loadPlan);
         <div class="mb-6 rounded-lg bg-white shadow">
           <div class="border-b px-6 py-4">
             <h2 class="flex items-center text-lg font-semibold">
-              <i class="lucide-pie-chart mr-2"></i>
+              <InspectionPanel class="mr-2" />
               梯度分布
             </h2>
           </div>
@@ -408,7 +409,7 @@ onMounted(loadPlan);
         <div class="rounded-lg bg-white shadow">
           <div class="border-b px-6 py-4">
             <h2 class="flex items-center text-lg font-semibold">
-              <i class="lucide-list mr-2"></i>
+              <Menu class="mr-2" />
               志愿列表
               <span class="ml-2 text-sm font-normal text-gray-500">
                 共 {{ volunteers.length }} 条

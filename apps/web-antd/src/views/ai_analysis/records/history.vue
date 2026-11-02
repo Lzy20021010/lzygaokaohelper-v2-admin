@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Search } from '@vben/icons';
 /**
  * M4-FE-8 · 分析记录页（/ai_analysis/records）
  * 数据：GET /ai_analysis/api/analysis-records/，三层分页壳已由 FE-1 的 unwrapPage 吞掉，
@@ -235,7 +236,7 @@ async function onReset() {
       <div class="mb-6 rounded-lg bg-white shadow">
         <div class="border-b px-6 py-4">
           <h2 class="flex items-center text-lg font-semibold">
-            <i class="lucide-search mr-2"></i>
+            <Search class="mr-2" />
             筛选条件
           </h2>
         </div>

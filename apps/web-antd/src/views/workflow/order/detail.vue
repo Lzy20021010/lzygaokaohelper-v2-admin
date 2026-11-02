@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft, BookOpenText, Plus, Square } from '@vben/icons';
 /**
  * FE-3 · 订单详情页（考生中心化，QA-1 方案 B）
  * 路由：/workflow/students/:studentId/orders/:orderId/detail（由 FE-A1 建立，本页不改路由）
@@ -125,7 +126,7 @@ onMounted(loadOrder);
   <Page content-class="p-6" title="订单详情">
     <template #extra>
       <AButton @click="handleBackToList">
-        <i class="lucide-arrow-left"></i>
+        <ArrowLeft />
         返回订单列表
       </AButton>
     </template>
@@ -140,7 +141,7 @@ onMounted(loadOrder);
         <!-- ① 订单信息 -->
         <div class="mb-6 rounded-lg bg-white p-6 shadow">
           <h2 class="mb-4 flex items-center text-lg font-semibold">
-            <i class="lucide-receipt mr-2"></i>
+            <BookOpenText class="mr-2" />
             订单 #{{ order.id }}
           </h2>
           <ADescriptions bordered :column="{ md: 2, xl: 3 }" size="middle">
@@ -183,12 +184,12 @@ onMounted(loadOrder);
         <div class="rounded-lg bg-white p-6 shadow">
           <div class="mb-4 flex items-center justify-between">
             <h2 class="flex items-center text-lg font-semibold">
-              <i class="lucide-credit-card mr-2"></i>
+              <Square class="mr-2" />
               支付记录
             </h2>
             <!-- 仅 SA/IA 可见（CS 隐藏，后端对 CS 返回 403） -->
             <AButton v-if="canManage" type="primary" @click="openAddModal">
-              <i class="lucide-plus"></i>
+              <Plus />
               新增支付记录
             </AButton>
           </div>

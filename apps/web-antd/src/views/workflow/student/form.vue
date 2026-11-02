@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft } from '@vben/icons';
 import type { UserInfo } from '#/api/workflow/student';
 import { getProfile, getUserRoles as readUserRoles } from '#/utils/user-profile';
 
@@ -1019,7 +1020,7 @@ watch(
       <!-- 右上角返回按钮（仅编辑模式显示） -->
       <div v-if="isEdit" class="flex gap-2">
         <AButton @click="handleBackToDetail">
-          <i class="lucide-arrow-left"></i>
+          <ArrowLeft />
           考生详情
         </AButton>
       </div>

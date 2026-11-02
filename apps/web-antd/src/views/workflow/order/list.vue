@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft, Eye, Inbox, InspectionPanel, UserRoundPen } from '@vben/icons';
 /**
  * FE-2 · 订单列表页（考生中心化，QA-1 方案 B）
  * 路由：/workflow/students/:studentId/orders（由 FE-A1 建立，本页不改路由）
@@ -184,7 +185,7 @@ onMounted(() => {
     <div class="mb-6 rounded-lg bg-white px-6 py-4 shadow">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <i class="lucide-user-circle text-2xl text-blue-600"></i>
+          <UserRoundPen class="text-2xl text-blue-600" />
           <div>
             <span class="text-lg font-semibold">
               {{ studentName || '考生' }}
@@ -195,7 +196,7 @@ onMounted(() => {
           </div>
         </div>
         <AButton @click="handleBackToStudent">
-          <i class="lucide-arrow-left"></i>
+          <ArrowLeft />
           返回考生详情
         </AButton>
       </div>
@@ -204,7 +205,7 @@ onMounted(() => {
     <!-- ② 统计条（前端按列表聚合，不调后端 statistics 接口） -->
     <div class="mb-6 rounded-lg bg-white p-6 shadow">
       <h2 class="mb-4 flex items-center text-lg font-semibold">
-        <i class="lucide-bar-chart-2 mr-2"></i>
+        <InspectionPanel class="mr-2" />
         订单统计
       </h2>
       <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -234,7 +235,7 @@ onMounted(() => {
     <!-- ③ 订单表格（框架 vxe Grid：加载态 setLoading、空态 #empty 插槽、数据态插槽） -->
     <div class="rounded-lg bg-white p-6 shadow">
       <h2 class="mb-4 flex items-center text-lg font-semibold">
-        <i class="lucide-shopping-cart mr-2"></i>
+        <Inbox class="mr-2" />
         订单列表
       </h2>
 
@@ -268,7 +269,7 @@ onMounted(() => {
             type="primary"
             @click="handleViewDetail(row as Order)"
           >
-            <i class="lucide-eye"></i>
+            <Eye />
             查看详情
           </AButton>
         </template>

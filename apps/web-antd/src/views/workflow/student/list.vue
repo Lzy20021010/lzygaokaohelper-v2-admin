@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CircleX, Eye, Plus, Search, UserRoundPen } from '@vben/icons';
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { Student, UserInfo } from '#/api/workflow/student';
 
@@ -451,7 +452,7 @@ onMounted(async () => {
     <div class="mb-6 rounded-lg bg-white shadow">
       <div class="border-b px-6 py-4">
         <h2 class="flex items-center text-lg font-semibold">
-          <i class="lucide-search mr-2"></i>
+          <Search class="mr-2" />
           搜索过滤
         </h2>
       </div>
@@ -465,11 +466,11 @@ onMounted(async () => {
       <div class="border-b px-6 py-4">
         <div class="flex items-center justify-between">
           <h2 class="flex items-center text-lg font-semibold">
-            <i class="lucide-users mr-2"></i>
+            <UserRoundPen class="mr-2" />
             考生列表
           </h2>
           <AButton type="primary" @click="handleCreate">
-            <i class="lucide-plus"></i>
+            <Plus />
             创建考生
           </AButton>
         </div>
@@ -492,7 +493,7 @@ onMounted(async () => {
                 size="small"
                 @click="handleView(row as Student)"
               >
-                <i class="lucide-eye"></i>
+                <Eye />
                 查看
               </AButton>
               <AButton
@@ -500,7 +501,7 @@ onMounted(async () => {
                 size="small"
                 @click="handleEdit(row as Student)"
               >
-                <i class="lucide-edit"></i>
+                <UserRoundPen />
                 编辑
               </AButton>
 
@@ -511,7 +512,7 @@ onMounted(async () => {
                 @confirm="handleDelete(row as Student)"
               >
                 <AButton danger type="primary" size="small">
-                  <i class="lucide-trash-2"></i>
+                  <CircleX />
                   删除
                 </AButton>
               </APopconfirm>

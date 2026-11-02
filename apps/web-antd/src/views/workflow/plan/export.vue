@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowDown, ArrowLeft } from '@vben/icons';
 /**
  * FE-7 · 志愿方案导出页（考生中心化，QA-1 方案 B；提示词 v2 · 2026-10-21）
  * 路由：/workflow/students/:studentId/plans/:planId/export（FE-A1 建，本页不改路由）
@@ -280,7 +281,7 @@ onMounted(loadPageData);
               option-type="button"
             />
             <AButton :loading="exporting" type="primary" @click="runExport">
-              <i class="lucide-download"></i>
+              <ArrowDown />
               导出
             </AButton>
           </div>
@@ -316,7 +317,7 @@ onMounted(loadPageData);
               type="primary"
               @click="runBatchExport"
             >
-              <i class="lucide-download"></i>
+              <ArrowDown />
               批量导出（已选 {{ selectedIds.length }}）
             </AButton>
           </div>
@@ -334,7 +335,7 @@ onMounted(loadPageData);
         <!-- ⑤ 返回方案列表 -->
         <div>
           <AButton @click="handleBackToList">
-            <i class="lucide-arrow-left"></i>
+            <ArrowLeft />
             返回方案列表
           </AButton>
         </div>

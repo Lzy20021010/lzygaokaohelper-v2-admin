@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft, ArrowUp, Plus, RotateCw, UserRoundPen } from '@vben/icons';
 /**
  * FE-4 · 服务进度跟踪页（考生中心化，QA-1 方案 B）
  * 路由：/workflow/students/:studentId/progress（由 FE-A1 建立，本页不改路由）
@@ -185,7 +186,7 @@ onMounted(() => {
     <div class="mb-6 rounded-lg bg-white px-6 py-4 shadow">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <i class="lucide-user-circle text-2xl text-blue-600"></i>
+          <UserRoundPen class="text-2xl text-blue-600" />
           <div>
             <span class="text-lg font-semibold">
               {{ studentName || '考生' }}
@@ -196,7 +197,7 @@ onMounted(() => {
           </div>
         </div>
         <AButton @click="handleBackToStudent">
-          <i class="lucide-arrow-left"></i>
+          <ArrowLeft />
           返回考生详情
         </AButton>
       </div>
@@ -238,7 +239,7 @@ onMounted(() => {
       >
         <AEmpty description="该考生尚未创建服务进度记录" />
         <AButton class="mt-4" type="primary" @click="openCreateModal">
-          <i class="lucide-plus"></i>
+          <Plus />
           创建进度
         </AButton>
       </div>
@@ -249,12 +250,12 @@ onMounted(() => {
         <div class="mb-6 rounded-lg bg-white p-6 shadow">
           <div class="mb-4 flex items-center justify-between">
             <h2 class="flex items-center text-lg font-semibold">
-              <i class="lucide-trending-up mr-2"></i>
+              <ArrowUp class="mr-2" />
               当前状态：
               <span class="ml-1">{{ progress.status_display }}</span>
             </h2>
             <AButton type="primary" @click="openUpdateModal">
-              <i class="lucide-refresh-cw"></i>
+              <RotateCw />
               更新进度
             </AButton>
           </div>
@@ -292,7 +293,7 @@ onMounted(() => {
         <!-- ③ 状态变更时间轴（倒序） -->
         <div class="rounded-lg bg-white p-6 shadow">
           <h2 class="mb-4 flex items-center text-lg font-semibold">
-            <i class="lucide-history mr-2"></i>
+            <RotateCw class="mr-2" />
             状态变更历史
           </h2>
           <AEmpty

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowUp, CircleAlert, Grip, Inbox, SquareCheckBig, UserRoundPen } from '@vben/icons';
 import type { Student } from '#/api/workflow/student';
 
 import { computed, onMounted, ref } from 'vue';
@@ -200,23 +201,23 @@ onMounted(() => {
     <template #extra>
       <div class="flex gap-2">
         <AButton type="primary" @click="handleGoWorkbench">
-          <i class="lucide-layout-dashboard"></i>
+          <Grip />
           进入工作台
         </AButton>
         <AButton @click="handleEdit">
-          <i class="lucide-edit"></i>
+          <UserRoundPen />
           编辑
         </AButton>
         <AButton @click="navigateToOrder">
-          <i class="lucide-shopping-cart"></i>
+          <Inbox />
           订单
         </AButton>
         <AButton @click="navigateToProgress">
-          <i class="lucide-trending-up"></i>
+          <ArrowUp />
           进度
         </AButton>
         <AButton @click="navigateToPlan">
-          <i class="lucide-file-check"></i>
+          <SquareCheckBig />
           方案
         </AButton>
       </div>
@@ -232,7 +233,7 @@ onMounted(() => {
       <!-- 基本信息 -->
       <div class="rounded-lg bg-white p-6 shadow">
         <h2 class="mb-4 flex items-center text-lg font-semibold">
-          <i class="lucide-user mr-2"></i>
+          <UserRoundPen class="mr-2" />
           基本信息
         </h2>
         <ADescriptions
@@ -315,7 +316,7 @@ onMounted(() => {
 
     <!-- 错误提示 -->
     <div v-else class="rounded-lg bg-white p-12 text-center shadow">
-      <i class="lucide-alert-circle mx-auto mb-4 text-4xl text-red-500"></i>
+      <CircleAlert class="mx-auto mb-4 text-4xl text-red-500" />
       <p class="text-lg text-gray-600">加载失败或考生不存在</p>
       <AButton type="primary" class="mt-4" @click="handleBack">
         返回列表

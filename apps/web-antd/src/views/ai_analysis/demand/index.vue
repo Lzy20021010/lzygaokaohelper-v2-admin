@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { InspectionPanel, UserRoundPen } from '@vben/icons';
 /**
  * M4-FE-9 · 需求量化分析页（/ai_analysis/demand）
  * 选考生 → 填需求文本 → 分析 → 展示结构化偏好。
@@ -258,7 +259,7 @@ function resetForm() {
       <!-- 卡片 A：输入区 -->
       <div class="mb-6 rounded-lg bg-white p-6 shadow">
         <h2 class="mb-4 flex items-center text-lg font-semibold">
-          <i class="lucide-edit-3 mr-2"></i>
+          <UserRoundPen class="mr-2" />
           需求输入
         </h2>
         <div class="mb-4">
@@ -324,7 +325,7 @@ function resetForm() {
       <!-- 卡片 B：结果区 -->
       <div class="rounded-lg bg-white p-6 shadow">
         <h2 class="mb-4 flex items-center text-lg font-semibold">
-          <i class="lucide-bar-chart-3 mr-2"></i>
+          <InspectionPanel class="mr-2" />
           分析结果
         </h2>
 
