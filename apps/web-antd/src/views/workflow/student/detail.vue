@@ -268,7 +268,7 @@ onMounted(() => {
             {{ student.rank ?? '-' }}
           </ADescriptionsItem>
           <!-- M4-3-OC-4：VE-GS 专用，GK 与 VE 其余 30 类不显示 -->
-          <ADescriptionsItem v-if="isVeGs" label="VE 人工等位分">
+          <ADescriptionsItem v-if="isVeGs" label="人工等位分">
             <div class="flex items-center gap-2">
               <AInput
                 v-model:value="manualEqDraft"

@@ -241,7 +241,7 @@ const gridOptions: VxeTableGridOptions<Student> = {
   emptyText: '暂无考生数据',
   // 🔴 本页有服务端分页：分页器必须显式声明启用（B3-a-OC-4；不写则依赖全局默认，
   // 一旦全局 config 变化就会静默漂移，且审阅时无法 grep 到本意）
-  pagerConfig: { enabled: true, pageSize: 20 },
+  pagerConfig: { enabled: true, pageSize: 20, pageSizes: [10, 20, 30, 50, 100] },
   proxyConfig: {
     // 后端返回 { success, data, count, has_more }，与全局默认映射（items/total）不同，必须覆盖
     response: { result: 'data', list: 'data', total: 'count' },

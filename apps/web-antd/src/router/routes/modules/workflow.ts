@@ -13,6 +13,7 @@ const routes: RouteRecordRaw[] = [
       {
         meta: {
           icon: 'lucide:users',
+          order: 10,
           title: '考生管理',
         },
         name: 'StudentManagement',
