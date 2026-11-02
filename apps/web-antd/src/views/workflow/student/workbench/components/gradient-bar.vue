@@ -44,14 +44,14 @@ const warns = computed(() => {
 </script>
 
 <template>
-  <div class="gradient-bar">
-    <div class="gb-track">
+  <div class="mt-3">
+    <div class="flex h-[22px] overflow-hidden rounded-md bg-muted">
       <template v-if="total > 0">
         <div
           v-for="b in BANDS"
           v-show="props.counts[b.key] > 0"
           :key="b.key"
-          class="gb-seg"
+          class="flex min-w-[28px] items-center justify-center text-xs text-white"
           :style="{
             width: `${(props.counts[b.key] / total) * 100}%`,
             background: b.color,
@@ -60,9 +60,11 @@ const warns = computed(() => {
           {{ b.label }} {{ props.counts[b.key] }}
         </div>
       </template>
-      <div v-else class="gb-empty">尚未填入志愿（0/40）</div>
+      <div v-else class="flex items-center px-3 text-xs text-muted-foreground">
+        尚未填入志愿（0/40）
+      </div>
     </div>
-    <div class="gb-legend">
+    <div class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
       档位＝当年实际，参考位次＝前一年折算 ·
       <ACheckbox
         :checked="props.obeyAdjust"
@@ -71,56 +73,12 @@ const warns = computed(() => {
         服从调剂
       </ACheckbox>
     </div>
-    <div v-for="(w, i) in warns" :key="i" class="gb-warn">{{ w }}</div>
+    <div
+      v-for="(w, i) in warns"
+      :key="i"
+      class="mt-1.5 rounded-md border border-yellow-200 bg-yellow-50 px-2.5 py-1.5 text-xs text-yellow-600"
+    >
+      {{ w }}
+    </div>
   </div>
 </template>
-
-<style scoped>
-.gradient-bar {
-  margin-top: 12px;
-}
-
-.gb-track {
-  display: flex;
-  height: 22px;
-  overflow: hidden;
-  background: hsl(var(--muted));
-  border-radius: 6px;
-}
-
-.gb-seg {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  font-size: 12px;
-  color: #fff;
-}
-
-.gb-empty {
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.gb-legend {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 6px;
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.gb-warn {
-  margin-top: 6px;
-  padding: 6px 10px;
-  font-size: 12px;
-  color: #d48806;
-  background: #fffbe6;
-  border: 1px solid #ffe58f;
-  border-radius: 6px;
-}
-</style>

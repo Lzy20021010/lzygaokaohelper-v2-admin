@@ -2,17 +2,15 @@
 /**
  * FE-W3 · 上区筛选区：六条件「每字段单独占一行」（硬要求，禁止挤同行）。
  * 🔴 筛选只影响「打开候选池」的候选集，绝不过滤已填志愿行（区底小字常驻）。
+ * W13：筛选表单走 useVbenForm（schema 驱动），chips 保持交互，自造 CSS 归零。
  */
 import type { RankRecommendFilters } from '#/api/core_data/rank-recommend';
 
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 
-import {
-  Button as AButton,
-  CheckableTag as ACheckableTag,
-  Input as AInput,
-  InputNumber as AInputNumber,
-} from 'ant-design-vue';
+import { Button as AButton, CheckableTag as ACheckableTag } from 'ant-design-vue';
+
+import { useVbenForm } from '#/adapter/form';
 
 const props = defineProps<{
   bandCounts?: { pillow?: number; rush?: number; safe?: number; stable?: number };
@@ -27,6 +25,69 @@ const emit = defineEmits<{
   (e: 'reset'): void;
   (e: 'update:modelValue', v: RankRecommendFilters): void;
 }>();
+
+const [FilterForm, formApi] = useVbenForm({
+  layout: 'horizontal',
+  commonConfig: {
+    componentProps: {
+      class: 'w-full',
+    },
+  },
+  schema: [
+    {
+      component: 'InputNumber',
+      componentProps: {
+        controlsPosition: 'right',
+        max: 200000,
+        min: 0,
+        placeholder: '不限',
+      },
+      fieldName: 'tuition_max',
+      label: '学费上限',
+    },
+    {
+      component: 'InputNumber',
+      componentProps: {
+        controlsPosition: 'right',
+        min: 0,
+        placeholder: '不限',
+      },
+      fieldName: 'planned_min',
+      label: '计划数下限',
+    },
+    {
+      component: 'Input',
+      componentProps: {
+        allowClear: true,
+        placeholder: '如：护理',
+      },
+      fieldName: 'major_keyword',
+      label: '专业关键词',
+    },
+  ],
+  wrapperClass: 'grid-cols-1',
+  handleValuesChange: (values: any) => {
+    emit('update:modelValue', {
+      ...props.modelValue,
+      major_keyword: values.major_keyword || undefined,
+      planned_min: values.planned_min,
+      tuition_max: values.tuition_max,
+    });
+  },
+});
+
+// 外部 modelValue 变化（如重置）时回填表单三个字段
+watch(
+  () => props.modelValue,
+  (m) => {
+    formApi.setValues({
+      major_keyword: m.major_keyword ?? undefined,
+      planned_min: m.planned_min,
+      tuition_max: m.tuition_max,
+    });
+  },
+  { immediate: true },
+);
 
 function patch<K extends keyof RankRecommendFilters>(
   key: K,
@@ -71,16 +132,16 @@ const natureChips = computed(() => {
 </script>
 
 <template>
-  <div class="filter-panel">
-    <div class="fp-head">
-      <span class="fp-title">筛选区</span>
-      <span class="fp-bands">
+  <div class="rounded-lg border border-border bg-card px-4 py-3">
+    <div class="mb-2 flex items-center gap-3">
+      <span class="font-semibold">筛选区</span>
+      <span class="flex-1 text-xs text-muted-foreground">
         冲 {{ props.bandCounts?.rush ?? '—' }} ·
         稳 {{ props.bandCounts?.stable ?? '—' }} ·
         保 {{ props.bandCounts?.safe ?? '—' }} ·
         垫 {{ props.bandCounts?.pillow ?? '—' }}
       </span>
-      <span class="fp-actions">
+      <span class="flex gap-2">
         <AButton size="small" @click="emit('reset')">重置</AButton>
         <AButton :loading="props.loading" size="small" type="primary" @click="emit('open-pool')">
           打开候选池
@@ -88,9 +149,9 @@ const natureChips = computed(() => {
       </span>
     </div>
 
-    <div class="fp-row">
-      <span class="fp-label">省份</span>
-      <span class="fp-chips">
+    <div class="flex gap-3 py-1">
+      <span class="w-[84px] shrink-0 text-right text-xs leading-6 text-muted-foreground">省份</span>
+      <span class="flex flex-wrap items-center gap-1">
         <ACheckableTag
           v-for="r in regionChips"
           :key="r"
@@ -99,13 +160,13 @@ const natureChips = computed(() => {
         >
           {{ r }}
         </ACheckableTag>
-        <span v-if="regionChips.length === 0" class="fp-empty">（暂无，档案与候选集均无省份）</span>
+        <span v-if="regionChips.length === 0" class="text-xs text-muted-foreground">（暂无，档案与候选集均无省份）</span>
       </span>
     </div>
 
-    <div class="fp-row">
-      <span class="fp-label">院校层次</span>
-      <span class="fp-chips">
+    <div class="flex gap-3 py-1">
+      <span class="w-[84px] shrink-0 text-right text-xs leading-6 text-muted-foreground">院校层次</span>
+      <span class="flex flex-wrap items-center gap-1">
         <ACheckableTag
           v-for="lv in levelChips"
           :key="lv"
@@ -114,13 +175,13 @@ const natureChips = computed(() => {
         >
           {{ lv }}
         </ACheckableTag>
-        <span v-if="levelChips.length === 0" class="fp-empty">（暂无）</span>
+        <span v-if="levelChips.length === 0" class="text-xs text-muted-foreground">（暂无）</span>
       </span>
     </div>
 
-    <div class="fp-row">
-      <span class="fp-label">办学性质</span>
-      <span class="fp-chips">
+    <div class="flex gap-3 py-1">
+      <span class="w-[84px] shrink-0 text-right text-xs leading-6 text-muted-foreground">办学性质</span>
+      <span class="flex flex-wrap items-center gap-1">
         <ACheckableTag
           v-for="n in natureChips"
           :key="n"
@@ -129,49 +190,15 @@ const natureChips = computed(() => {
         >
           {{ n }}
         </ACheckableTag>
-        <span v-if="natureChips.length === 0" class="fp-empty">（暂无）</span>
+        <span v-if="natureChips.length === 0" class="text-xs text-muted-foreground">（暂无）</span>
       </span>
     </div>
 
-    <div class="fp-row">
-      <span class="fp-label">学费上限</span>
-      <span class="fp-chips">
-        <AInputNumber
-          :max="200000"
-          :min="0"
-          :value="props.modelValue.tuition_max"
-          controls-position="right"
-          placeholder="不限"
-          style="width: 160px"
-          @update:value="(v: any) => patch('tuition_max', v == null ? undefined : Number(v))"
-        />
-      </span>
-    </div>
+    <FilterForm />
 
-    <div class="fp-row">
-      <span class="fp-label">计划数下限</span>
-      <span class="fp-chips">
-        <AInputNumber
-          :min="0"
-          :value="props.modelValue.planned_min"
-          controls-position="right"
-          placeholder="不限"
-          style="width: 160px"
-          @update:value="(v: any) => patch('planned_min', v == null ? undefined : Number(v))"
-        />
-      </span>
-    </div>
-
-    <div class="fp-row">
-      <span class="fp-label">专业关键词</span>
-      <span class="fp-chips fp-keyword">
-        <AInput
-          :value="props.modelValue.major_keyword"
-          allow-clear
-          placeholder="如：护理"
-          style="width: 200px"
-          @update:value="(v: string) => patch('major_keyword', v || undefined)"
-        />
+    <div v-if="(props.majorSuggestions ?? []).length > 0" class="flex gap-3 py-1">
+      <span class="w-[84px] shrink-0 text-right text-xs leading-6 text-muted-foreground">推荐关键词</span>
+      <span class="flex flex-wrap items-center gap-1">
         <ACheckableTag
           v-for="m in props.majorSuggestions ?? []"
           :key="m"
@@ -183,78 +210,8 @@ const natureChips = computed(() => {
       </span>
     </div>
 
-    <div class="fp-footnote">
+    <div class="mt-2 text-xs text-muted-foreground">
       筛选条件只影响「打开候选池」时的候选集，不会改动已填入志愿表的行。
     </div>
   </div>
 </template>
-
-<style scoped>
-.filter-panel {
-  padding: 12px 16px;
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-}
-
-.fp-head {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.fp-title {
-  font-weight: 600;
-}
-
-.fp-bands {
-  flex: 1;
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.fp-actions {
-  display: flex;
-  gap: 8px;
-}
-
-/* 🔴 每字段单独一行 */
-.fp-row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 4px 0;
-}
-
-.fp-label {
-  flex-shrink: 0;
-  width: 84px;
-  font-size: 12px;
-  line-height: 24px;
-  color: hsl(var(--muted-foreground));
-  text-align: right;
-}
-
-.fp-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
-}
-
-.fp-keyword {
-  gap: 6px;
-}
-
-.fp-empty {
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.fp-footnote {
-  margin-top: 8px;
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-</style>

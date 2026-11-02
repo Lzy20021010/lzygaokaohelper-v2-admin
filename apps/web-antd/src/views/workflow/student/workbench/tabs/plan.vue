@@ -510,7 +510,7 @@ function favoriteToPlan(item: RankRecommendItem) {
 </script>
 
 <template>
-  <div class="plan-tab">
+  <div class="flex flex-col gap-3">
     <FilterPanel
       v-model:modelValue="filters"
       :band-counts="bandCounts"
@@ -521,13 +521,13 @@ function favoriteToPlan(item: RankRecommendItem) {
       @reset="resetFilters"
     />
 
-    <div class="plan-toolbar">
-      <span class="batch-tabs">
+    <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2">
+      <span class="flex gap-1">
         <AButton size="small" type="primary">专科批</AButton>
         <AButton disabled size="small">本科批（待接入）</AButton>
       </span>
-      <span class="filled-count">已填 {{ volunteers.length }}/40</span>
-      <span class="band-counts">
+      <span class="font-semibold">已填 {{ volunteers.length }}/40</span>
+      <span class="text-xs text-muted-foreground">
         冲 {{ volunteerCounts.rush }} · 稳 {{ volunteerCounts.stable }} ·
         保 {{ volunteerCounts.safe }} · 垫 {{ volunteerCounts.pillow }}
       </span>
@@ -547,8 +547,8 @@ function favoriteToPlan(item: RankRecommendItem) {
       </ATooltip>
     </div>
 
-    <div v-if="fetchError" class="plan-note">{{ fetchError }}</div>
-    <div v-if="addHint" class="plan-note plan-note-ok">{{ addHint }}</div>
+    <div v-if="fetchError" class="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-600">{{ fetchError }}</div>
+    <div v-if="addHint" class="rounded-md border border-green-200 bg-green-50 px-2.5 py-1.5 text-xs text-green-600">{{ addHint }}</div>
 
     <VolunteerTable
       :data-year="dataYear"
@@ -583,50 +583,3 @@ function favoriteToPlan(item: RankRecommendItem) {
     <DetailDrawer v-model:open="drawerOpen" :item="drawerItem" />
   </div>
 </template>
-
-<style scoped>
-.plan-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.plan-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 12px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-}
-
-.batch-tabs {
-  display: flex;
-  gap: 4px;
-}
-
-.filled-count {
-  font-weight: 600;
-}
-
-.band-counts {
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.plan-note {
-  padding: 6px 10px;
-  font-size: 12px;
-  color: #cf1322;
-  background: #fff1f0;
-  border: 1px solid #ffa39e;
-  border-radius: 6px;
-}
-
-.plan-note-ok {
-  color: #389e0d;
-  background: #f6ffed;
-  border-color: #b7eb8f;
-}
-</style>

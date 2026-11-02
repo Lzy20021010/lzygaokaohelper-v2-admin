@@ -5,20 +5,22 @@
  * 🔴 关键词搜索走 ragSearch，criteria 只传 exam_type / candidate_type，
  *    禁传任何年份键（P0-R1 根因：2026 届会被全过滤成空）。
  * 🔴 「加入」后弹窗不关（连续挑），右上角显示已加入条数，关闭时统一提交给志愿表。
+ * W13：AModal → useVbenModal（Vben 构件化），自造 CSS 归零。
  */
 import type { RagSearchItem } from '#/api/rag/search';
 import type { RankRecommendItem } from '#/api/core_data/rank-recommend';
 
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import {
   Button as AButton,
   Input as AInput,
-  Modal as AModal,
   TabPane as ATabPane,
   Tabs as ATabs,
   Tag as ATag,
 } from 'ant-design-vue';
+
+import { useVbenModal } from '@vben/common-ui';
 
 import { ragSearch } from '#/api/rag/search';
 
@@ -34,6 +36,26 @@ const emit = defineEmits<{
   (e: 'commit', picked: RankRecommendItem[]): void;
   (e: 'update:open', v: boolean): void;
 }>();
+
+const [Modal, modalApi] = useVbenModal({
+  footer: false,
+  onOpenChange: (v: boolean) => afterOpenChange(v),
+  title: '候选池',
+  width: 1000,
+});
+
+// 父级用 v-model:open 控制开合；Vben 弹窗 open 状态由 modalApi 管理，故用 watch 同步
+watch(
+  () => props.open,
+  (v) => {
+    if (v) {
+      modalApi.open();
+    } else {
+      modalApi.close();
+    }
+  },
+  { immediate: true },
+);
 
 const BAND_META: Record<string, { color: string; text: string }> = {
   pillow: { color: '#8B8B94', text: '垫' },
@@ -168,15 +190,9 @@ function afterOpenChange(v: boolean) {
 </script>
 
 <template>
-  <AModal
-    :open="props.open"
-    :footer="null"
-    :width="1000"
-    title="候选池"
-    @update:open="afterOpenChange"
-  >
-    <div class="cm-top">
-      <div class="cm-search">
+  <Modal>
+    <div class="mb-2 flex items-center justify-between">
+      <div class="flex items-center gap-2">
         <AInput
           v-model:value="keyword"
           allow-clear
@@ -186,9 +202,11 @@ function afterOpenChange(v: boolean) {
         />
         <AButton :loading="searching" size="small" @click="doSearch">搜索</AButton>
       </div>
-      <span class="cm-picked">已加入 {{ picked.size }} 条</span>
+      <span class="text-xs text-primary">已加入 {{ picked.size }} 条</span>
     </div>
-    <div v-if="searchError" class="cm-error">{{ searchError }}</div>
+    <div v-if="searchError" class="mb-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-600">
+      {{ searchError }}
+    </div>
     <ATabs v-model:activeKey="activeBand" size="small">
       <ATabPane key="all" :tab="bandLabel('all')" />
       <ATabPane key="rush" :tab="bandLabel('rush')" />
@@ -196,12 +214,12 @@ function afterOpenChange(v: boolean) {
       <ATabPane key="safe" :tab="bandLabel('safe')" />
       <ATabPane key="pillow" :tab="bandLabel('pillow')" />
     </ATabs>
-    <div class="cm-list">
-      <div class="cm-row cm-head">
+    <div class="max-h-[52vh] overflow-auto rounded-md border border-border">
+      <div class="grid grid-cols-[1.4fr_1.2fr_0.6fr_0.7fr_0.8fr_0.9fr_0.5fr_0.8fr] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-xs font-semibold">
         <span>院校</span><span>专业</span><span>计划数</span><span>学费</span>
         <span>去年最低分</span><span>去年最低位次</span><span>档位</span><span>操作</span>
       </div>
-      <div v-for="c in filtered" :key="c.key" class="cm-row">
+      <div v-for="c in filtered" :key="c.key" class="grid grid-cols-[1.4fr_1.2fr_0.6fr_0.7fr_0.8fr_0.9fr_0.5fr_0.8fr] items-center gap-1.5 border-b border-border px-2 py-1 text-xs">
         <span :title="c.uni">{{ c.uni }}</span>
         <span :title="c.major">{{ c.major }}</span>
         <span>{{ c.plan ?? '—' }}</span>
@@ -209,7 +227,7 @@ function afterOpenChange(v: boolean) {
         <span>{{ c.prevLow ?? '—' }}</span>
         <span>{{ c.prevRank ?? '—' }}</span>
         <span>
-          <ATag v-if="BAND_META[c.band]" :color="BAND_META[c.band].color" class="band-tag">
+          <ATag v-if="BAND_META[c.band]" :color="BAND_META[c.band].color" class="m-0 text-white">
             {{ BAND_META[c.band].text }}
           </ATag>
           <template v-else>—</template>
@@ -224,72 +242,9 @@ function afterOpenChange(v: boolean) {
           </AButton>
         </span>
       </div>
-      <div v-if="filtered.length === 0" class="cm-empty">
+      <div v-if="filtered.length === 0" class="p-6 text-center text-muted-foreground">
         当前档位暂无候选——调整上方筛选条件后点「打开候选池」重新拉取。
       </div>
     </div>
-  </AModal>
+  </Modal>
 </template>
-
-<style scoped>
-.cm-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.cm-search {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.cm-picked {
-  font-size: 12px;
-  color: hsl(var(--primary));
-}
-
-.cm-error {
-  margin-bottom: 8px;
-  padding: 6px 10px;
-  font-size: 12px;
-  color: #cf1322;
-  background: #fff1f0;
-  border: 1px solid #ffa39e;
-  border-radius: 6px;
-}
-
-.cm-list {
-  max-height: 52vh;
-  overflow: auto;
-  border: 1px solid hsl(var(--border));
-  border-radius: 6px;
-}
-
-.cm-row {
-  display: grid;
-  grid-template-columns: 1.4fr 1.2fr 0.6fr 0.7fr 0.8fr 0.9fr 0.5fr 0.8fr;
-  gap: 6px;
-  align-items: center;
-  padding: 4px 8px;
-  font-size: 12px;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
-.cm-head {
-  font-weight: 600;
-  background: hsl(var(--muted));
-}
-
-.band-tag {
-  margin: 0;
-  color: #fff;
-}
-
-.cm-empty {
-  padding: 24px;
-  color: hsl(var(--muted-foreground));
-  text-align: center;
-}
-</style>

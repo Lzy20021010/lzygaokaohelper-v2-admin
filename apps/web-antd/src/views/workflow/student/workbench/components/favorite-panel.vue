@@ -23,65 +23,37 @@ const BAND_META: Record<string, { color: string; text: string }> = {
 </script>
 
 <template>
-  <div v-if="props.favorites.length > 0" class="favorite-panel">
-    <div class="fv-head">收藏（{{ props.favorites.length }}）· 反复比对用，保存时进 content.favorites</div>
-    <div class="fv-row fv-row-head">
+  <div v-if="props.favorites.length > 0" class="rounded-lg border border-border">
+    <div class="rounded-t-lg bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground">
+      收藏（{{ props.favorites.length }}）· 反复比对用，保存时进 content.favorites
+    </div>
+    <div
+      class="grid grid-cols-[1.4fr_1.2fr_0.5fr_0.8fr_1.2fr] items-center gap-1.5 border-b border-border bg-muted px-3 py-1 text-xs font-semibold"
+    >
       <span>院校</span><span>专业</span><span>档位</span><span>参考位次</span><span>操作</span>
     </div>
-    <div v-for="(f, i) in props.favorites" :key="f.admission_data_id ?? i" class="fv-row">
+    <div
+      v-for="(f, i) in props.favorites"
+      :key="f.admission_data_id ?? i"
+      class="grid grid-cols-[1.4fr_1.2fr_0.5fr_0.8fr_1.2fr] items-center gap-1.5 border-b border-border px-3 py-1 text-xs"
+    >
       <span :title="f.university?.name">{{ f.university?.name ?? '—' }}</span>
       <span :title="f.major?.name">{{ f.major?.name ?? '—' }}</span>
       <span>
-        <ATag v-if="BAND_META[f.suggest_band ?? '']" :color="BAND_META[f.suggest_band ?? ''].color" class="fv-tag">
+        <ATag
+          v-if="BAND_META[f.suggest_band ?? '']"
+          :color="BAND_META[f.suggest_band ?? ''].color"
+          class="m-0 text-white"
+        >
           {{ BAND_META[f.suggest_band ?? ''].text }}
         </ATag>
         <template v-else>—</template>
       </span>
       <span>{{ f.ref_rank ?? '—' }}</span>
-      <span class="fv-ops">
+      <span class="flex gap-1">
         <AButton size="small" @click="emit('add-to-plan', f)">进志愿表</AButton>
         <AButton danger size="small" @click="emit('remove', i)">移除</AButton>
       </span>
     </div>
   </div>
 </template>
-
-<style scoped>
-.favorite-panel {
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-}
-
-.fv-head {
-  padding: 8px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: hsl(var(--muted-foreground));
-  background: hsl(var(--muted));
-  border-radius: 8px 8px 0 0;
-}
-
-.fv-row {
-  display: grid;
-  grid-template-columns: 1.4fr 1.2fr 0.5fr 0.8fr 1.2fr;
-  gap: 6px;
-  align-items: center;
-  padding: 4px 12px;
-  font-size: 12px;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
-.fv-row-head {
-  font-weight: 600;
-}
-
-.fv-ops {
-  display: flex;
-  gap: 4px;
-}
-
-.fv-tag {
-  margin: 0;
-  color: #fff;
-}
-</style>

@@ -149,10 +149,10 @@ watch(
 </script>
 
 <template>
-  <div class="volunteer-table">
+  <div class="min-w-0">
     <Grid :data="rows">
       <template #band="{ row }">
-        <ATag v-if="BAND_META[row.band]" :color="BAND_META[row.band].color" class="band-tag">
+        <ATag v-if="BAND_META[row.band]" :color="BAND_META[row.band].color" class="m-0 text-white">
           {{ BAND_META[row.band].text }}
         </ATag>
         <span v-else>—</span>
@@ -175,24 +175,8 @@ watch(
         <AButton danger size="small" @click.stop="emit('remove', row.seq - 1)">删</AButton>
       </template>
     </Grid>
-    <div v-if="rows.length === 0" class="pool-cta">
+    <div v-if="rows.length === 0" class="p-3 text-center">
       <AButton type="primary" @click="emit('open-pool')">打开候选池</AButton>
     </div>
   </div>
 </template>
-
-<style scoped>
-.volunteer-table {
-  min-width: 0;
-}
-
-.band-tag {
-  margin: 0;
-  color: #fff;
-}
-
-.pool-cta {
-  padding: 12px;
-  text-align: center;
-}
-</style>
