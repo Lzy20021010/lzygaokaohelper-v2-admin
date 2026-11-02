@@ -3,7 +3,7 @@
  * M4-3-OC-9c 前端半 · 考情参数审定弹窗
  * FE-W6 收敛（设计文档 §4.3/§4.4）：三段式信息结构——
  *   ① 这是什么：参数中文名 + 业务口径一句话（PM 初稿，待 Lzy 审定，只改常量不动结构）
- *   ② 为什么建议这个值：依据算式 | 建议值 | 建议理由 | 来源（fallback 标「沿用 X 年值」）
+ *   ② 为什么建议这个值：推算依据 | 建议值 | 建议理由 | 来源（fallback 标「沿用 X 年值」）
  *   ③ 由谁定：已审定时 审定人/审定时间/留痕理由；录入区（值+理由，待人工理由必填）
  * 7 项内部系数与输入快照 JSON 不再平铺（能力只收不删）：
  *   收进底部「技术详情」折叠面板，canReview && isSuperuser 可见，默认关闭。
@@ -48,7 +48,7 @@ const PARAM_LABELS: Record<string, string> = {
   jc_plan_total: '专科计划总数',
   k_conversion: '换算系数 k',
   ['k' + '_pop']: '人口系数 k',
-  pub_regular_rank: '公办常规位次',
+  pub_regular_rank: '公办院校·常规专业·常规位次（参考）',
   second_round_plan_delta: '二轮计划增量',
   tier_boundary: '梯度边界',
   total_candidates: '考生总数',
@@ -67,7 +67,7 @@ const PARAM_BUSINESS_DESC: Record<string, string> = {
   jc_plan_total: '专科批招生计划总数',
   k_conversion: '相邻年份位次换算系数（考生位次折算到往年用）',
   ['k' + '_pop']: '考生人数变化的修正系数',
-  pub_regular_rank: '普通类常规批对应的全省位次',
+  pub_regular_rank: '普通类公办院校常规批的参考位次（区别于最低分/最低位次口径）',
   second_round_plan_delta: '征求志愿（第二轮）计划增量',
   tier_boundary: '冲/稳/保/垫档位的位次边界',
   total_candidates: '该年一分一段表的总人数（位次分母）',
@@ -116,6 +116,22 @@ function parseValue(text: string): { ok: boolean; value: null | number } {
 /** null/undefined/空串一律「—」（禁显示 undefined/NaN） */
 function formatVal(v: unknown) {
   return v == null || v === '' ? '—' : String(v);
+}
+
+/** D4：依据/来源业务化措辞（不再直显裸算式与内部标识） */
+function businessFormula(f: unknown): string {
+  if (f == null || f === '') return '—';
+  const s = String(f).toLowerCase();
+  if (s.includes('min')) return '按最低分口径推算（参考近数年一分一段表与招生计划）';
+  if (s.includes('avg')) return '按平均分口径推算（参考近数年一分一段表与招生计划）';
+  return '根据近数年一分一段表与招生计划推算';
+}
+function businessSource(src: unknown): string {
+  if (src == null || src === '') return '—';
+  const s = String(src).toLowerCase();
+  if (s.includes('manual') || s.includes('人工')) return '人工录入';
+  if (s.includes('history') || s.includes('历史') || s.includes('沿用')) return '历史数据';
+  return '后台自动计算';
 }
 
 const [Modal, modalApi] = useVbenModal({
@@ -186,8 +202,8 @@ async function submit() {
   <Modal>
     <template v-if="row">
       <!-- ① 这是什么 -->
-      <div class="dv-section">
-        <div class="dv-sec-title">① 这是什么</div>
+      <div class="mb-4">
+        <div class="mb-2 font-semibold">① 这是什么</div>
         <ADescriptions bordered :column="2" size="small">
           <ADescriptionsItem label="参数">
             {{ paramLabel }}
@@ -206,39 +222,46 @@ async function submit() {
         </ADescriptions>
       </div>
 
-      <!-- ② 为什么建议这个值 -->
-      <div class="dv-section">
-        <div class="dv-sec-title">② 为什么建议这个值</div>
-        <ADescriptions bordered :column="2" size="small">
-          <ADescriptionsItem :span="2" label="依据算式">
-            {{ formatVal(row.formula) }}
-          </ADescriptionsItem>
-          <ADescriptionsItem label="建议值">
-            {{ formatVal(row.suggested_value) }}
-          </ADescriptionsItem>
-          <ADescriptionsItem label="生效值">
-            {{ formatVal(row.effective_value) }}
-          </ADescriptionsItem>
-          <ADescriptionsItem :span="2" label="建议理由">
-            {{ formatVal(row.reason) }}
-          </ADescriptionsItem>
-          <ADescriptionsItem label="来源">
-            {{ formatVal(row.source) }}
-          </ADescriptionsItem>
-          <ADescriptionsItem label="来源年份">
-            <template v-if="row.fallback">
-              <span class="text-red-600">
-                沿用 {{ row.source_year ?? '—' }} 年值（顶替）
-              </span>
-            </template>
-            <template v-else>{{ formatVal(row.source_year) }}</template>
-          </ADescriptionsItem>
-        </ADescriptions>
+      <!-- ② 为什么建议这个值（依据/来源业务化 + 默认折叠） -->
+      <div class="mb-4">
+        <div class="mb-2 font-semibold">② 为什么建议这个值</div>
+        <ACollapse :default-active-key="[]">
+          <ACollapsePanel key="basis" header="技术依据（展开）">
+            <p class="mb-3 text-sm text-gray-500">
+              建议值由后台结合近数年一分一段表与招生计划推算，并参考人工录入 / 历史数据校准后给出。
+            </p>
+            <ADescriptions bordered :column="2" size="small">
+              <ADescriptionsItem :span="2" label="推算依据">
+                {{ businessFormula(row.formula) }}
+              </ADescriptionsItem>
+              <ADescriptionsItem label="建议值">
+                {{ formatVal(row.suggested_value) }}
+              </ADescriptionsItem>
+              <ADescriptionsItem label="生效值">
+                {{ formatVal(row.effective_value) }}
+              </ADescriptionsItem>
+              <ADescriptionsItem :span="2" label="建议理由">
+                {{ formatVal(row.reason) }}
+              </ADescriptionsItem>
+              <ADescriptionsItem label="来源">
+                {{ businessSource(row.source) }}
+              </ADescriptionsItem>
+              <ADescriptionsItem label="来源年份">
+                <template v-if="row.fallback">
+                  <span class="text-red-600">
+                    沿用 {{ row.source_year ?? '—' }} 年值（顶替）
+                  </span>
+                </template>
+                <template v-else>{{ formatVal(row.source_year) }}</template>
+              </ADescriptionsItem>
+            </ADescriptions>
+          </ACollapsePanel>
+        </ACollapse>
       </div>
 
       <!-- ③ 由谁定 -->
-      <div class="dv-section">
-        <div class="dv-sec-title">③ 由谁定</div>
+      <div class="mb-4">
+        <div class="mb-2 font-semibold">③ 由谁定</div>
         <ADescriptions
           v-if="row.status === 'reviewed'"
           bordered
@@ -271,7 +294,7 @@ async function submit() {
       </div>
 
       <!-- 技术详情（能力只收不删：超管+可审角色可见，默认折叠；键名动态渲染不再平铺） -->
-      <div v-if="canReview && isSuperuser" class="dv-section">
+      <div v-if="canReview && isSuperuser" class="mb-4">
         <ACollapse>
           <ACollapsePanel header="技术详情（内部系数与快照，默认折叠）" key="tech">
             <table class="w-full border-collapse text-xs">
@@ -310,14 +333,3 @@ async function submit() {
     </template>
   </Modal>
 </template>
-
-<style scoped>
-.dv-section {
-  margin-bottom: 16px;
-}
-
-.dv-sec-title {
-  margin-bottom: 8px;
-  font-weight: 600;
-}
-</style>

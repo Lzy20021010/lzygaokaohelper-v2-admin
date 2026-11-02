@@ -14,11 +14,11 @@ import type { ComboStat, ExamYearParam, ParamStatus } from '#/api/workflow/exam-
 import { computed, onMounted, ref } from 'vue';
 
 import { Page, useVbenModal } from '@vben/common-ui';
+import { createIconifyIcon } from '@vben/icons';
 import { useUserStore } from '@vben/stores';
 
-import { Button as AButton, Tag as ATag } from 'ant-design-vue';
+import { Button as AButton, TabPane as ATabPane, Tabs as ATabs, Tag as ATag } from 'ant-design-vue';
 
-import { useVbenForm } from '#/adapter/form';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { getExamParamList } from '#/api/workflow/exam-param';
 
@@ -43,7 +43,7 @@ const PARAM_LABELS: Record<string, string> = {
   jc_plan_total: '专科计划总数',
   k_conversion: '换算系数 k',
   k_pop: '人口系数 k',
-  pub_regular_rank: '公办常规位次',
+  pub_regular_rank: '公办院校·常规专业·常规位次（参考）',
   second_round_plan_delta: '二轮计划增量',
   tier_boundary: '梯度边界',
   total_candidates: '考生总数',
@@ -106,7 +106,23 @@ async function loadCombos() {
     // 全局拦截器已提示；结论卡保持空态
   }
 }
-onMounted(loadCombos);
+
+// ===== CS 只读明细：已审定参数（D1，只读，无任何操作按钮） =====
+const csReviewedRows = ref<ExamRow[]>([]);
+async function loadReviewedRows() {
+  try {
+    const res = await getExamParamList({});
+    csReviewedRows.value = (res.results ?? [])
+      .filter((r) => r.status === 'reviewed')
+      .map((r) => ({ ...r, param_label: labelOf(r) }));
+  } catch {
+    // 全局拦截器已提示；明细保持空态
+  }
+}
+onMounted(() => {
+  void loadCombos();
+  void loadReviewedRows();
+});
 
 // ===== IA/SA 看板 =====
 const combosOptions = ref<{ label: string; value: string }[]>([]);
@@ -179,7 +195,7 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
             ];
           }
           return {
-            items: (res.results ?? []).map((r) => ({ ...r, param_label: labelOf(r) })),
+            items: (res.results ?? []).map((r) => ({ ...r, param_label: filter.value.combo ? labelOf(r) : comboName(r) + ' · ' + labelOf(r) })),
             total: res.count ?? 0,
           };
         } catch {
@@ -193,29 +209,18 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
 };
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
-// ===== 组合筛选表单（IA/SA） =====
-const [QueryForm] = useVbenForm({
-  collapsed: false,
-  handleSubmit: onSubmit,
-  layout: 'horizontal',
-  schema: [
-    {
-      component: 'Select',
-      componentProps: () => ({
-        allowClear: true,
-        options: combosOptions.value,
-        placeholder: '全部组合',
-      }),
-      fieldName: 'combo',
-      label: '组合',
-    },
-  ],
-  wrapperClass: 'grid-cols-1 md:grid-cols-4',
-});
-
-async function onSubmit(values: Record<string, any>) {
-  filter.value.combo = values.combo ?? '';
-  await gridApi.reload();
+// ===== 组合分组（IA/SA：顶部 Tab 分治；选全部时跨组合展示并带分组标识） =====
+const comboTabs = computed(() => [
+  { key: '__all__', label: '全部组合' },
+  ...combosOptions.value
+    .filter((o) => o.value !== '')
+    .map((o) => ({ key: o.value, label: o.label })),
+]);
+const activeCombo = ref<string>('__all__');
+function onComboChange(key: string) {
+  activeCombo.value = key ?? '__all__';
+  filter.value.combo = activeCombo.value === '__all__' ? '' : activeCombo.value;
+  void gridApi.reload();
 }
 
 async function switchStatus(v: 'all' | 'needs_mark') {
@@ -261,7 +266,7 @@ function formatValue(v: null | number | undefined) {
     <template v-if="!canReview">
       <div class="rounded-lg bg-white p-6 shadow">
         <h2 class="mb-4 flex items-center text-lg font-semibold">
-          <i class="lucide-clipboard-check mr-2"></i>
+          <ClipboardCheckIcon class="mr-2" />
           数据就绪总览
         </h2>
         <table class="w-full border-collapse text-sm">
@@ -296,6 +301,39 @@ function formatValue(v: null | number | undefined) {
           {{ totalNeedsMark }} 项参数待审定，可能影响梯度测算准确性，已通知 IA。
         </div>
       </div>
+
+      <!-- D1：CS 已审定参数只读明细（无任何操作按钮） -->
+      <div class="mt-6 rounded-lg bg-white p-6 shadow">
+        <h2 class="mb-4 flex items-center text-lg font-semibold">
+          <ClipboardCheckIcon class="mr-2" />
+          已审定参数明细
+        </h2>
+        <table class="w-full border-collapse text-sm">
+          <thead>
+            <tr class="border-b bg-gray-50 text-left">
+              <th class="p-2">组合</th>
+              <th class="p-2">参数</th>
+              <th class="p-2">建议值</th>
+              <th class="p-2">生效值</th>
+              <th class="p-2">审定人</th>
+              <th class="p-2">审定时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in csReviewedRows" :key="r.id" class="border-b">
+              <td class="p-2">{{ comboName(r) }}</td>
+              <td class="p-2">{{ r.param_label }}</td>
+              <td class="p-2">{{ formatValue(r.suggested_value) }}</td>
+              <td class="p-2">{{ formatValue(r.effective_value) }}</td>
+              <td class="p-2">{{ formatValue(r.reviewed_by_name) }}</td>
+              <td class="p-2">{{ formatValue(r.reviewed_at) }}</td>
+            </tr>
+            <tr v-if="csReviewedRows.length === 0">
+              <td class="p-4 text-center text-gray-400" colspan="6">暂无已审定参数</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </template>
 
     <!-- ===== IA/SA：待办看板 ===== -->
@@ -303,12 +341,18 @@ function formatValue(v: null | number | undefined) {
       <div class="mb-6 rounded-lg bg-white shadow">
         <div class="border-b px-6 py-4">
           <h2 class="flex items-center text-lg font-semibold">
-            <i class="lucide-sliders-horizontal mr-2"></i>
+            <SlidersHorizontalIcon class="mr-2" />
             组合筛选
           </h2>
         </div>
         <div class="p-6">
-          <QueryForm />
+          <ATabs
+            v-model:active-key="activeCombo"
+            type="card"
+            @change="onComboChange"
+          >
+            <ATabPane v-for="t in comboTabs" :key="t.key" :tab="t.label" />
+          </ATabs>
         </div>
       </div>
 
