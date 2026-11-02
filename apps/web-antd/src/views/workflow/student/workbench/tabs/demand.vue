@@ -312,7 +312,7 @@ function removeRegion(index: number) {
 
     <!-- 原始需求（可编辑） -->
     <div class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
+      <h2 class="mb-4 flex items-center text-base font-semibold">
         <Search class="mr-2 size-4" />
         原始需求
       </h2>
@@ -337,9 +337,9 @@ function removeRegion(index: number) {
         <AButton :loading="saving" @click="saveManualEdits">保存修正</AButton>
       </div>
 
-      <div class="mt-4 rounded-lg bg-blue-50 p-4">
+      <div class="mt-4 rounded-lg bg-primary/5 p-4">
         <div class="flex items-start">
-          <Info class="mr-2 mt-0.5 size-4 text-blue-500" />
+          <Info class="mr-2 mt-0.5 size-4 text-primary" />
           <div class="text-sm text-card-foreground">
             <p class="font-medium"><strong>使用说明：</strong></p>
             <ul class="mt-2 list-inside list-disc space-y-1">
@@ -354,7 +354,7 @@ function removeRegion(index: number) {
 
     <!-- AI分析结果（含可编辑专业/地域偏好） -->
     <div v-if="hasResult" class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
+      <h2 class="mb-4 flex items-center text-base font-semibold">
         <Sun class="mr-2 size-4" />
         AI分析结果
       </h2>
@@ -466,7 +466,7 @@ function removeRegion(index: number) {
 
     <!-- AI地理推荐（只读） -->
     <div v-if="geoCities.length > 0" class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
+      <h2 class="mb-4 flex items-center text-base font-semibold">
         <Pin class="mr-2 size-4" />
         AI地理推荐
       </h2>

@@ -6,14 +6,11 @@
  */
 import { computed } from 'vue';
 
-import { Checkbox as ACheckbox } from 'ant-design-vue';
 
 const props = defineProps<{
   counts: { pillow: number; rush: number; safe: number; stable: number };
-  obeyAdjust: boolean;
 }>();
 
-const emit = defineEmits<{ (e: 'update:obeyAdjust', v: boolean): void }>();
 
 const BANDS = [
   { color: '#FF4D4F', hi: 12, key: 'rush' as const, lo: 10, label: '冲' },
@@ -65,18 +62,12 @@ const warns = computed(() => {
       </div>
     </div>
     <div class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-      档位＝当年实际，参考位次＝前一年折算 ·
-      <ACheckbox
-        :checked="props.obeyAdjust"
-        @update:checked="(v: any) => emit('update:obeyAdjust', !!v)"
-      >
-        服从调剂
-      </ACheckbox>
+      档位＝当年实际，参考位次＝前一年折算
     </div>
     <div
       v-for="(w, i) in warns"
       :key="i"
-      class="mt-1.5 rounded-md border border-yellow-200 bg-yellow-50 px-2.5 py-1.5 text-xs text-yellow-600"
+      class="mt-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-warning"
     >
       {{ w }}
     </div>

@@ -47,8 +47,6 @@ const fetchError = ref('');
 const filters = ref<RankRecommendFilters>({});
 const volunteers = ref<RankRecommendItem[]>([]);
 const sortMode = ref('default');
-// 服从调剂开关：FE-W3 定义键，本笔持久化进 content.obey_adjust（缺键按 false）
-const obeyAdjust = ref(false);
 
 const poolOpen = ref(false);
 const drawerOpen = ref(false);
@@ -68,7 +66,7 @@ let draftTimer: null | ReturnType<typeof setInterval> = null;
 const draftDirty = ref(false);
 
 watch(
-  [volunteers, favorites, obeyAdjust],
+  [volunteers, favorites],
   () => {
     draftDirty.value = true;
   },
@@ -294,7 +292,6 @@ function writeDraft() {
       `wb_draft_${props.studentId}`,
       JSON.stringify({
         favorites: favorites.value,
-        obey_adjust: obeyAdjust.value,
         planId: planId.value,
         rows: volunteers.value,
         ts: Date.now(),
@@ -333,7 +330,6 @@ function offerRestore() {
       volunteers.value = rows;
       favorites.value = favs;
       planId.value = draft?.planId ?? null;
-      obeyAdjust.value = !!draft?.obey_adjust;
     },
     onCancel: () => clearDraft(),
     title: '发现未保存的编辑',
@@ -367,7 +363,6 @@ async function savePlan() {
         content: {
           ...(current.content || {}),
           favorites: favRows,
-          obey_adjust: obeyAdjust.value,
           optimal_plan: rows,
           total_slots: rows.length,
         },
@@ -376,7 +371,6 @@ async function savePlan() {
       const created = await createPlan(props.studentId, {
         content: {
           favorites: favRows,
-          obey_adjust: obeyAdjust.value,
           optimal_plan: rows,
           total_slots: rows.length,
         },
@@ -547,8 +541,8 @@ function favoriteToPlan(item: RankRecommendItem) {
       </ATooltip>
     </div>
 
-    <div v-if="fetchError" class="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-600">{{ fetchError }}</div>
-    <div v-if="addHint" class="rounded-md border border-green-200 bg-green-50 px-2.5 py-1.5 text-xs text-green-600">{{ addHint }}</div>
+    <div v-if="fetchError" class="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">{{ fetchError }}</div>
+    <div v-if="addHint" class="rounded-md border border-success/40 bg-success/10 px-2.5 py-1.5 text-xs text-success">{{ addHint }}</div>
 
     <VolunteerTable
       :data-year="dataYear"
@@ -559,11 +553,7 @@ function favoriteToPlan(item: RankRecommendItem) {
       @remove="removeRow"
     />
 
-    <GradientBar
-      :counts="volunteerCounts"
-      :obey-adjust="obeyAdjust"
-      @update:obey-adjust="obeyAdjust = $event"
-    />
+    <GradientBar :counts="volunteerCounts" />
 
     <FavoritePanel
       :favorites="favorites"

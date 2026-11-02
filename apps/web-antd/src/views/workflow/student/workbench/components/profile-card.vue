@@ -35,14 +35,14 @@ const items = computed(() => {
   if (!s) return [];
   const list = [
     { k: '届次', v: fmt(s.admission_year) },
-    { k: '科类', v: getEnumLabel(CANDIDATE_TYPE_OPTIONS, s.candidate_type) },
+    { k: '考生类别', v: getEnumLabel(CANDIDATE_TYPE_OPTIONS, s.candidate_type) },
     { k: '分数', v: fmt(s.score) },
     { k: '位次', v: fmt(s.rank) },
   ];
   if (isVeGs.value) list.push({ k: '等位分', v: fmt(s.manual_eq_score) });
   if (s.optional_subjects) list.push({ k: '选科', v: String(s.optional_subjects) });
-  // consultant 是咨询师**用户 ID**（number），后端未返回姓名 ⇒ 显示 #ID，避免显示成光秃秃的数字
-  list.push({ k: '咨询师', v: s.consultant ? `#${s.consultant}` : DASH });
+  // 咨询师显示用户名；consultant_name 由后端返回（consultant 为 null 时该字段为 null）
+  list.push({ k: '咨询师', v: s.consultant_name || DASH });
   return list;
 });
 </script>

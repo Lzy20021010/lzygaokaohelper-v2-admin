@@ -5,6 +5,8 @@ import { computed } from 'vue';
 
 import { Button as AButton, Empty as AEmpty, Tag as ATag } from 'ant-design-vue';
 
+import { getEnumLabel, RISK_TOLERANCE_OPTIONS } from '#/api/workflow/student';
+
 interface StageItem {
   done: boolean;
   key: string;
@@ -36,14 +38,10 @@ const profileRows = computed(() => {
   if (!s) return [];
   return [
     { k: '性别', v: s.gender === 'M' ? '男' : s.gender === 'F' ? '女' : DASH },
-    { k: '招生年份', v: fmt(s.admission_year) },
-    { k: '考生类别', v: fmt(s.candidate_type) },
     { k: '再选科目', v: fmt(s.optional_subjects) },
-    { k: '分数', v: fmt(s.score) },
-    { k: '位次', v: fmt(s.rank) },
     { k: '生源地', v: fmt(s.origin_area) },
     { k: '毕业高中', v: fmt(s.high_school) },
-    { k: '咨询师', v: s.consultant ? `#${s.consultant}` : DASH },
+
   ];
 });
 const healthText = computed(() => (props.student?.health_restrictions || '').trim());
@@ -70,7 +68,10 @@ const tuitionMax = computed(() => {
   const n = (prefs.value as any)?.constraint_req?.tuition_max;
   return typeof n === 'number' ? `¥${n.toLocaleString()} 以内` : DASH;
 });
-const riskTol = computed(() => fmt((prefs.value as any)?.risk_tol));
+const riskTol = computed(() => {
+  const v = (prefs.value as any)?.risk_tol;
+  return v ? getEnumLabel(RISK_TOLERANCE_OPTIONS, v) : DASH;
+});
 const careerGoal = computed(() => fmt((prefs.value as any)?.career_goal));
 const hasDemand = computed(
   () => majorTop3.value.length > 0 || regionTop3.value.length > 0,

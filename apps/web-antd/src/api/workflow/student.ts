@@ -16,6 +16,8 @@ export interface Student {
   rank?: number;
   health_restrictions?: string; // 体检受限情况（允许为空）
   consultant?: number;
+  /** 咨询师用户名（后端 serializer 已返回；consultant 无值时为 null） */
+  consultant_name?: null | string;
   order_date?: string; // 接单时间，格式：YYYY-MM-DD（允许为空）
   // CR-005（后端 11c2cf3）：三字段均 null=True、非必填，存量数据为 NULL
   source_platform?: null | string; // 来源平台

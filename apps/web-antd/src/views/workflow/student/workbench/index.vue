@@ -7,9 +7,10 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
+import { ArrowLeft } from '@vben/icons';
 
 import {
-  Select as ASelect,
+  Button as AButton,
   Spin as ASpin,
   TabPane as ATabPane,
   Tabs as ATabs,
@@ -47,8 +48,6 @@ const plans = ref<Plan[]>([]);
 const progress = ref<null | StudentProgress>(null);
 
 const activeTab = ref('overview');
-// 方案版本下拉：占位（多版本切换待后端支持），不做强交互
-const planVersion = ref<number | undefined>();
 
 /**
  * 顶部四接口一次并发（Promise.all，禁止串行瀑布）。
@@ -120,30 +119,22 @@ const stages = computed<StageItem[]>(() => {
   ];
 });
 
-/** 版本下拉仅展示已加载方案（占位，不触发任何请求） */
-const planVersionOptions = computed(() =>
-  plans.value.map((x) => ({ label: x.name, value: x.id })),
-);
-
 onMounted(loadAll);
 </script>
 
 <template>
-  <Page content-class="p-5">
+  <Page content-class="p-5" title="考生工作台">
+    <template #extra>
+      <AButton @click="router.push(`/workflow/students/${studentId}/detail`)">
+        <ArrowLeft :size="16" />
+        返回考生详情
+      </AButton>
+    </template>
     <!-- FE-W9：顶部一张卡（考生条横排 + 右侧版本占位与两个入口 + 下方六阶段条） -->
     <div class="mb-4 rounded-lg border border-border bg-card p-4">
       <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <ProfileCard :student="student" />
-        <div class="ml-auto flex shrink-0 items-center gap-2">
-          <!-- FE-W9：多版本切换待后端支持，保留占位；动作入口按设计 §3.1 回到页头 -->
-          <ASelect
-            v-model:value="planVersion"
-            :options="planVersionOptions"
-            class="w-[150px]"
-            disabled
-            placeholder="方案版本"
-          />
-        </div>
+
       </div>
       <div class="mt-3 border-t border-border pt-3">
         <StageBar :stages="stages" />
@@ -151,7 +142,8 @@ onMounted(loadAll);
     </div>
     <ASpin :spinning="loading">
       <!-- 🔴 Tab 切换只切展示，绝不重新拉取顶部四接口（数据已在壳里） -->
-      <ATabs v-model:activeKey="activeTab">
+      <div class="rounded-lg border border-border bg-card px-5 pt-3 pb-5">
+        <ATabs v-model:activeKey="activeTab" type="card">
         <ATabPane key="overview" tab="概览">
           <OverviewTab
             :plans="plans"
@@ -172,7 +164,8 @@ onMounted(loadAll);
         <ATabPane key="delivery" tab="交付">
           <DeliveryTab :plans="plans" :progress="progress" :student-id="studentId" />
         </ATabPane>
-      </ATabs>
+        </ATabs>
+      </div>
     </ASpin>
   </Page>
 </template>

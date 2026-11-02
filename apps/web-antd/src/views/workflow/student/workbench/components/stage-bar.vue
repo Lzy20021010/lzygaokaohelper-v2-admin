@@ -23,7 +23,7 @@ defineProps<{ stages: StageItem[] }>();
           class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border text-xs"
           :class="
             s.done
-              ? 'border-primary bg-primary text-white'
+              ? 'border-primary bg-primary text-primary-foreground'
               : 'border-border bg-muted text-muted-foreground'
           "
         >
