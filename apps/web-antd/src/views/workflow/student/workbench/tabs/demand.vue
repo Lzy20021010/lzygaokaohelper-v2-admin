@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * FE-W2 + FE-W12 · 需求 Tab：按档案（profile.vue）版式重做
+ * FE-W2 + FE-W12 · 需求 Tab：按档案页版式重做
  * - 保留需求分析、自动回写、inline 重试、专业/地域偏好编辑、分数/特殊/约束条件
  * - 补 profile 独有的「咨询备注」与「AI地理推荐」
  * - 版式：useVbenForm 表单 + ADescriptions + ATag 只读区 + @vben/icons 图标 + getEnumLabel 转中文
