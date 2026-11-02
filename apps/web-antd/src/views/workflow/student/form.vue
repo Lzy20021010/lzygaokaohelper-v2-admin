@@ -20,7 +20,6 @@ import {
   getStudentDetail,
   updateStudent,
 } from '#/api/workflow/student';
-import { getProfile, getUserRoles as readUserRoles } from '#/utils/user-profile';
 
 // 路由
 const router = useRouter();
