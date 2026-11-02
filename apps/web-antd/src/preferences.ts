@@ -45,6 +45,7 @@ export const overridesPreferences = defineOverridesPreferences({
     globalSearch: false,
     languageToggle: false,
     notification: false,
+    themeToggle: false,
     timezone: false,
   },
 });
