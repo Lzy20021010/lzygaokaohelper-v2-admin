@@ -140,10 +140,6 @@ function handleEdit() {
   router.push(`/workflow/students/${studentId.value}/edit`);
 }
 
-// 查看档案
-function handleViewProfile() {
-  router.push(`/workflow/students/${studentId.value}/profile`);
-}
 
 // 导航到订单管理
 function navigateToOrder() {
@@ -211,9 +207,17 @@ onMounted(() => {
           <i class="lucide-edit"></i>
           编辑
         </AButton>
-        <AButton @click="handleViewProfile">
-          <i class="lucide-file-text"></i>
-          查看档案
+        <AButton @click="navigateToOrder">
+          <i class="lucide-shopping-cart"></i>
+          订单
+        </AButton>
+        <AButton @click="navigateToProgress">
+          <i class="lucide-trending-up"></i>
+          进度
+        </AButton>
+        <AButton @click="navigateToPlan">
+          <i class="lucide-file-check"></i>
+          方案
         </AButton>
       </div>
     </template>
@@ -306,54 +310,7 @@ onMounted(() => {
         </ADescriptions>
       </div>
 
-      <!-- 快捷操作 -->
-      <div class="rounded-lg bg-white p-6 shadow">
-        <h2 class="mb-4 flex items-center text-lg font-semibold">
-          <i class="lucide-zap mr-2"></i>
-          快捷操作
-        </h2>
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <a
-            href="#"
-            class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-            @click.prevent="navigateToOrder"
-          >
-            <div class="flex items-center">
-              <i class="lucide-shopping-cart mr-3 text-purple-600"></i>
-              <div>
-                <h3 class="font-medium">订单管理</h3>
-                <p class="text-sm text-gray-500">查看该考生的订单</p>
-              </div>
-            </div>
-          </a>
-          <a
-            href="#"
-            class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-            @click.prevent="navigateToProgress"
-          >
-            <div class="flex items-center">
-              <i class="lucide-trending-up mr-3 text-orange-600"></i>
-              <div>
-                <h3 class="font-medium">服务进度</h3>
-                <p class="text-sm text-gray-500">跟踪服务进度</p>
-              </div>
-            </div>
-          </a>
-          <a
-            href="#"
-            class="block rounded-lg border p-4 transition-colors hover:bg-gray-50"
-            @click.prevent="navigateToPlan"
-          >
-            <div class="flex items-center">
-              <i class="lucide-file-check mr-3 text-indigo-600"></i>
-              <div>
-                <h3 class="font-medium">志愿方案</h3>
-                <p class="text-sm text-gray-500">管理志愿方案</p>
-              </div>
-            </div>
-          </a>
-        </div>
-      </div>
+
     </div>
 
     <!-- 错误提示 -->

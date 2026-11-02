@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * FE-W2 · 需求 Tab：内嵌需求分析 + 结果自动回写 profile + 人工修正
- * 分析链路复用 api/ai_analysis/demand.ts 的 demandAnalysis——其内部已显式传
- * { timeout: 120_000 }（LLM 接口必须显式超时，本笔禁止改 api 层与全局默认）。
- * 🔴 回写必须合并 {...existing, raw_demand, preferences}，禁止只传局部丢字段。
- * 🔴 失败提示一律 inline（request.ts:152 已全局弹错，页面禁止叠 message.error）。
+ * FE-W2 + FE-W12 · 需求 Tab：按档案（profile.vue）版式重做
+ * - 保留需求分析、自动回写、inline 重试、专业/地域偏好编辑、分数/特殊/约束条件
+ * - 补 profile 独有的「咨询备注」与「AI地理推荐」
+ * - 版式：useVbenForm 表单 + ADescriptions + ATag 只读区 + @vben/icons 图标 + getEnumLabel 转中文
+ * - 壳已并发加载 profile，走 props.profile，不重复调 getStudentProfile
+ * - demandAnalysis 内部已显式传 { timeout }（LLM 接口必须显式超时），禁止改 api 层与全局默认
  */
 import type {
   DemandAnalysisResult,
@@ -17,21 +18,31 @@ import { computed, ref, watch } from 'vue';
 
 import {
   Button as AButton,
+  Descriptions as ADescriptions,
+  DescriptionsItem as ADescriptionsItem,
   Empty as AEmpty,
   Input as AInput,
   InputNumber as AInputNumber,
-  Textarea as ATextarea,
+  Tag as ATag,
   message,
 } from 'ant-design-vue';
 
+import { CircleHelp, Info, Pin, Search, Sun } from '@vben/icons';
+
+import { useVbenForm } from '#/adapter/form';
 import { demandAnalysis } from '#/api/ai_analysis/demand';
-import { saveStudentProfile } from '#/api/workflow/student';
+import {
+  CAREER_GOAL_OPTIONS,
+  getEnumLabel,
+  RISK_TOLERANCE_OPTIONS,
+  saveStudentProfile,
+  SCHOOL_TYPE_OPTIONS,
+} from '#/api/workflow/student';
 
 const props = defineProps<{ profile: null | StudentProfile; studentId: number }>();
 
 const emit = defineEmits<{ (e: 'update:profile', p: StudentProfile): void }>();
 
-const text = ref('');
 const year = ref<number | undefined>();
 const analyzing = ref(false);
 const saving = ref(false);
@@ -47,13 +58,69 @@ const regions = ref<RegionPreference[]>([]);
 
 let historyInitialized = false;
 
+const [DemandForm, formApi] = useVbenForm({
+  handleSubmit: saveManualEdits,
+  layout: 'horizontal',
+  commonConfig: {
+    componentProps: {
+      class: 'w-full',
+    },
+  },
+  schema: [
+    {
+      component: 'Textarea',
+      formItemClass: 'col-span-full',
+      componentProps: {
+        placeholder:
+          '请输入考生的原始咨询需求（如：我是2025年考生，想报计算机专业，希望在杭州就业，学费低一些）',
+        maxlength: 2000,
+        showCount: true,
+        autoSize: { minRows: 10, maxRows: 20 },
+        allowClear: true,
+        onPaste: (e: ClipboardEvent) => {
+          e.preventDefault();
+          const t = e.clipboardData?.getData('text/plain') || '';
+          document.execCommand('insertText', false, t);
+        },
+      },
+      fieldName: 'raw_demand',
+      label: '原始需求',
+      help: '这是考生提出的原始需求文本，将用于后续的AI智能分析',
+    },
+    {
+      component: 'Textarea',
+      formItemClass: 'col-span-full',
+      componentProps: {
+        placeholder:
+          '请输入咨询备注（如：考生特别关注就业前景、家庭经济情况、需要后续跟进等）',
+        maxlength: 1000,
+        showCount: true,
+        autoSize: { minRows: 4, maxRows: 8 },
+        allowClear: true,
+        onPaste: (e: ClipboardEvent) => {
+          e.preventDefault();
+          const t = e.clipboardData?.getData('text/plain') || '';
+          document.execCommand('insertText', false, t);
+        },
+      },
+      fieldName: 'notes',
+      label: '咨询备注',
+      help: '咨询师记录的额外备注信息，用于补充说明考生的特殊情况或注意事项（选填）',
+    },
+  ],
+  wrapperClass: 'grid-cols-1',
+});
+
 /** 壳里已载入 profile 时自动预填（只填一次，不覆盖正在编辑的内容） */
 watch(
   () => props.profile,
   (p) => {
     if (!p || historyInitialized) return;
     historyInitialized = true;
-    text.value = p.raw_demand ?? '';
+    formApi.setValues({
+      raw_demand: p.raw_demand ?? '',
+      notes: p.notes ?? '',
+    });
     if (p.preferences?.metadata?.admission_year) {
       year.value = p.preferences.metadata.admission_year;
     }
@@ -74,7 +141,6 @@ const STRATEGY_TEXT: Record<string, string> = {
   QW: '需求量化',
   RULE: '规则',
 };
-const RISK_TEXT: Record<string, string> = { AG: '激进', BA: '均衡', CO: '保守' };
 
 function dash(v: unknown): string {
   return v == null || v === '' ? '—' : String(v);
@@ -87,24 +153,32 @@ const strategyLabel = computed(() => {
   return STRATEGY_TEXT[s] ?? s ?? '—';
 });
 
-const overview = computed(() => {
-  const src: any = result.value ?? props.profile?.preferences ?? {};
-  return {
-    careerGoal: dash(src.career_goal),
-    examCategory: src.exam_category
-      ? `${dash(src.exam_category.type)} · ${dash(src.exam_category.category)}`
-      : '—',
-    risk: RISK_TEXT[String(src.risk_tol ?? '')] ?? dash(src.risk_tol),
-    schType: dash(src.sch_type),
-  };
-});
+const prefs = computed<any>(() => result.value ?? props.profile?.preferences ?? {});
 
-const scoreReq = computed<any>(() => result.value?.score_req ?? props.profile?.preferences?.score_req ?? null);
+const schType = computed(() =>
+  getEnumLabel(SCHOOL_TYPE_OPTIONS, String(prefs.value.sch_type ?? '')),
+);
+const careerGoal = computed(() =>
+  getEnumLabel(CAREER_GOAL_OPTIONS, String(prefs.value.career_goal ?? '')),
+);
+const riskTol = computed(() =>
+  getEnumLabel(RISK_TOLERANCE_OPTIONS, String(prefs.value.risk_tol ?? '')),
+);
+
+const scoreReq = computed<any>(
+  () => result.value?.score_req ?? props.profile?.preferences?.score_req ?? null,
+);
 const specialReq = computed<string[]>(
   () => result.value?.special_req ?? props.profile?.preferences?.special_req ?? [],
 );
 const constraintReq = computed<any>(
   () => result.value?.constraint_req ?? props.profile?.preferences?.constraint_req ?? null,
+);
+const geoCities = computed<string[]>(() => props.profile?.geo_recommendations?.cities ?? []);
+const geoReason = computed<string>(() => props.profile?.geo_recommendations?.reason ?? '');
+
+const hasResult = computed(
+  () => result.value !== null || majors.value.length > 0 || regions.value.length > 0,
 );
 
 function extract400Message(e: any): string {
@@ -115,12 +189,14 @@ function extract400Message(e: any): string {
   return String(e?.message ?? '');
 }
 
-/** 合并式回写：existing 全量保留，只覆盖 raw_demand 与 preferences */
+/** 合并式回写：existing 全量保留，覆盖 raw_demand、notes 与 preferences；不得丢 geo_recommendations */
 async function persistProfile(preferences: StudentProfile['preferences']) {
+  const values = formApi.getValues();
   const merged: StudentProfile = {
     ...(props.profile ?? {}),
     preferences,
-    raw_demand: text.value,
+    raw_demand: values.raw_demand ?? '',
+    notes: values.notes ?? '',
   };
   const hasExisting = props.profile !== null; // 复用壳的 getStudentProfile 结果，不重复请求
   const saved = await saveStudentProfile(props.studentId, merged, hasExisting);
@@ -142,7 +218,9 @@ async function startAnalysis() {
   resultError.value = null;
   writeBackFailed.value = false;
   savedHint.value = '';
-  const t = text.value.trim();
+  await formApi.validate();
+  const values = formApi.getValues();
+  const t = String(values.raw_demand ?? '').trim();
   if (t.length < 5) {
     message.warning('需求文本至少 5 个字符');
     return;
@@ -185,6 +263,7 @@ async function saveManualEdits() {
   writeBackFailed.value = false;
   savedHint.value = '';
   try {
+    await formApi.validate();
     await persistProfile(buildPreferences());
     savedHint.value = '偏好修正已保存并回写档案';
     message.success('偏好修正已保存');
@@ -214,263 +293,211 @@ function removeRegion(index: number) {
 </script>
 
 <template>
-  <div class="demand-tab">
-    <div v-if="savedHint" class="wb-note wb-note-ok">{{ savedHint }}</div>
-    <div v-if="writeBackFailed" class="wb-note wb-note-err">
-      分析已完成，但档案回写失败，请重试保存。
+  <div class="space-y-6">
+    <div
+      v-if="savedHint"
+      class="rounded border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
+    >
+      {{ savedHint }}
+    </div>
+    <div
+      v-if="writeBackFailed"
+      class="flex items-center gap-3 rounded border border-border bg-card px-3 py-2 text-sm text-card-foreground"
+    >
+      <span>分析已完成，但档案回写失败，请重试保存。</span>
       <AButton :loading="saving" danger size="small" @click="saveManualEdits">
         重试保存
       </AButton>
     </div>
 
-    <div class="demand-grid">
-      <!-- 左：需求原文 + 招生年份 + 操作 -->
-      <div class="demand-left">
-        <div class="wb-block-title">需求原文</div>
-        <ATextarea
-          v-model:value="text"
-          :maxlength="2000"
-          :rows="10"
-          placeholder="粘贴或输入考生/家长的原话需求（≥5 字）"
-          show-count
+    <!-- 原始需求（可编辑） -->
+    <div class="rounded-lg border border-border bg-card p-6">
+      <h2 class="mb-4 flex items-center text-lg font-semibold">
+        <Search class="mr-2 size-4" />
+        原始需求
+      </h2>
+      <DemandForm />
+
+      <div class="mt-4 flex items-center gap-3">
+        <span class="text-sm text-muted-foreground">招生年份</span>
+        <AInputNumber
+          v-model:value="year"
+          :max="2100"
+          :min="2000"
+          controls-position="right"
+          placeholder="默认取考生年份"
+          style="width: 160px"
         />
-        <div class="demand-year-row">
-          <span>招生年份</span>
-          <AInputNumber
-            v-model:value="year"
-            :min="2000"
-            :max="2100"
-            controls-position="right"
-            placeholder="默认取考生年份"
-            style="width: 160px"
+      </div>
+
+      <div class="mt-4 flex items-center gap-3">
+        <AButton :loading="analyzing" type="primary" @click="startAnalysis">
+          开始分析
+        </AButton>
+        <AButton :loading="saving" @click="saveManualEdits">保存修正</AButton>
+      </div>
+
+      <div class="mt-4 rounded-lg bg-blue-50 p-4">
+        <div class="flex items-start">
+          <Info class="mr-2 mt-0.5 size-4 text-blue-500" />
+          <div class="text-sm text-card-foreground">
+            <p class="font-medium"><strong>使用说明：</strong></p>
+            <ul class="mt-2 list-inside list-disc space-y-1">
+              <li>这里记录的是考生提出的原始需求文本</li>
+              <li>点击「开始分析」会调用 AI 需求量化分析，并把结果回写档案</li>
+              <li>咨询备注为选填，保存后不会丢失</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI分析结果（含可编辑专业/地域偏好） -->
+    <div v-if="hasResult" class="rounded-lg border border-border bg-card p-6">
+      <h2 class="mb-4 flex items-center text-lg font-semibold">
+        <Sun class="mr-2 size-4" />
+        AI分析结果
+      </h2>
+      <div class="mb-2 text-sm text-muted-foreground">
+        策略：{{ strategyLabel }}
+        <template v-if="result">
+          · 模型：{{ dash(result.metadata?.model) }}
+          · 耗时：{{ typeof result.duration === 'number' ? `${result.duration.toFixed(2)} 秒` : '—' }}
+        </template>
+      </div>
+
+      <ADescriptions :column="1" bordered size="middle">
+        <ADescriptionsItem label="学校类型">
+          <ATag v-if="prefs.sch_type" color="purple">{{ schType }}</ATag>
+          <span v-else>—</span>
+        </ADescriptionsItem>
+        <ADescriptionsItem label="职业目标">
+          <ATag v-if="prefs.career_goal" color="orange">{{ careerGoal }}</ATag>
+          <span v-else>—</span>
+        </ADescriptionsItem>
+        <ADescriptionsItem label="风险承受">
+          <ATag v-if="prefs.risk_tol" color="red">{{ riskTol }}</ATag>
+          <span v-else>—</span>
+        </ADescriptionsItem>
+        <ADescriptionsItem label="分数要求">
+          <template v-if="scoreReq">
+            期望 {{ dash(scoreReq.exp_score) }} / 位次 {{ dash(scoreReq.exp_rank) }}
+          </template>
+          <template v-else>—</template>
+        </ADescriptionsItem>
+        <ADescriptionsItem label="特殊要求">
+          <template v-if="specialReq.length > 0">{{ specialReq.join('、') }}</template>
+          <template v-else>无</template>
+        </ADescriptionsItem>
+        <ADescriptionsItem label="约束条件">
+          <template v-if="constraintReq">
+            {{ constraintReq.target_region_only ? '仅限目标地区 ' : '' }}
+            学费上限 {{ dash(constraintReq.tuition_max) }} {{ dash(constraintReq.tuition_pref) }}
+          </template>
+          <template v-else>—</template>
+        </ADescriptionsItem>
+      </ADescriptions>
+
+      <!-- 专业偏好（可上下移） -->
+      <div class="mt-4">
+        <h3 class="mb-2 text-sm font-semibold">专业偏好</h3>
+        <div class="divide-y divide-border rounded-lg border border-border">
+          <div
+            v-for="(m, i) in majors"
+            :key="`${m.name}-${i}`"
+            class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
+          >
+            <span class="font-medium">{{ m.name }}</span>
+            <span class="text-muted-foreground">{{ dash(m.cat) }} · {{ dash(m.lvl) }}</span>
+            <span class="text-muted-foreground">
+              优先级 {{ m.pri }} · 置信度 {{ m.conf == null ? '—' : Number(m.conf).toFixed(2) }}
+            </span>
+            <span class="ml-auto flex gap-1">
+              <AButton :disabled="i === 0" size="small" @click="moveMajor(i, -1)">↑</AButton>
+              <AButton :disabled="i === majors.length - 1" size="small" @click="moveMajor(i, 1)">
+                ↓
+              </AButton>
+            </span>
+          </div>
+          <AEmpty
+            v-if="majors.length === 0"
+            :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
+            description="暂无专业偏好"
           />
         </div>
-        <div class="demand-actions">
-          <AButton :loading="analyzing" type="primary" @click="startAnalysis">
-            开始分析
-          </AButton>
-          <AButton :loading="saving" @click="saveManualEdits">保存修正</AButton>
-        </div>
       </div>
 
-      <!-- 右：结构化结果 -->
-      <div class="demand-right">
-        <div v-if="resultError" class="wb-note wb-note-err">
-          分析失败（{{ dash(resultError.status) }}）：{{ resultError.message }}
+      <!-- 地域偏好（可增删，字段可改） -->
+      <div class="mt-4">
+        <h3 class="mb-2 text-sm font-semibold">地域偏好</h3>
+        <div class="divide-y divide-border rounded-lg border border-border">
+          <div
+            v-for="(r, i) in regions"
+            :key="i"
+            class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
+          >
+            <AInput v-model:value="r.prv" placeholder="省份" size="small" style="width: 120px" />
+            <AInput v-model:value="r.cty" placeholder="城市" size="small" style="width: 120px" />
+            <AInput v-model:value="r.lvl" placeholder="级别" size="small" style="width: 90px" />
+            <AInputNumber
+              v-model:value="r.pri"
+              :min="1"
+              controls-position="right"
+              size="small"
+              style="width: 72px"
+            />
+            <AInput
+              v-model:value="r.rsn"
+              placeholder="原因"
+              size="small"
+              style="flex: 1; min-width: 140px"
+            />
+            <AButton danger size="small" @click="removeRegion(i)">删</AButton>
+          </div>
+          <AEmpty
+            v-if="regions.length === 0"
+            :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
+            description="暂无地域偏好"
+          />
         </div>
-        <template v-if="result || majors.length > 0 || regions.length > 0">
-          <div class="demand-summary">
-            策略：{{ strategyLabel }}
-            <template v-if="result">
-              · 模型：{{ dash(result.metadata?.model) }}
-              · 耗时：{{ typeof result.duration === 'number' ? `${result.duration.toFixed(2)} 秒` : '—' }}
-            </template>
-          </div>
-
-          <!-- 专业偏好（优先级可上下移） -->
-          <div class="wb-block-title">专业偏好</div>
-          <div class="pref-table">
-            <div class="pref-row pref-head">
-              <span>专业</span><span>大类</span><span>级别</span>
-              <span>优先级</span><span>置信度</span><span>操作</span>
-            </div>
-            <div v-for="(m, i) in majors" :key="`${m.name}-${i}`" class="pref-row">
-              <span>{{ m.name }}</span>
-              <span>{{ dash(m.cat) }}</span>
-              <span>{{ dash(m.lvl) }}</span>
-              <span>{{ m.pri }}</span>
-              <span>{{ m.conf == null ? '—' : Number(m.conf).toFixed(2) }}</span>
-              <span class="pref-ops">
-                <AButton :disabled="i === 0" size="small" @click="moveMajor(i, -1)">↑</AButton>
-                <AButton
-                  :disabled="i === majors.length - 1"
-                  size="small"
-                  @click="moveMajor(i, 1)"
-                >
-                  ↓
-                </AButton>
-              </span>
-            </div>
-            <AEmpty v-if="majors.length === 0" :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="暂无专业偏好" />
-          </div>
-
-          <!-- 地域偏好（可增删，字段可改） -->
-          <div class="wb-block-title">地域偏好</div>
-          <div class="pref-table">
-            <div class="pref-row pref-head">
-              <span>省份</span><span>城市</span><span>级别</span>
-              <span>优先级</span><span>原因</span><span>操作</span>
-            </div>
-            <div v-for="(r, i) in regions" :key="i" class="pref-row">
-              <span><AInput v-model:value="r.prv" size="small" /></span>
-              <span><AInput v-model:value="r.cty" size="small" /></span>
-              <span><AInput v-model:value="r.lvl" size="small" /></span>
-              <span>
-                <AInputNumber v-model:value="r.pri" :min="1" controls-position="right" size="small" style="width: 72px" />
-              </span>
-              <span><AInput v-model:value="r.rsn" size="small" /></span>
-              <span><AButton danger size="small" @click="removeRegion(i)">删</AButton></span>
-            </div>
-            <AEmpty v-if="regions.length === 0" :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="暂无地域偏好" />
-          </div>
-          <AButton class="region-add" size="small" @click="addRegion">新增地域</AButton>
-
-          <!-- 四宫格 -->
-          <div class="quad-grid">
-            <div class="quad-cell"><em>院校类型</em>{{ overview.schType }}</div>
-            <div class="quad-cell"><em>职业目标</em>{{ overview.careerGoal }}</div>
-            <div class="quad-cell"><em>风险偏好</em>{{ overview.risk }}</div>
-            <div class="quad-cell"><em>科类</em>{{ overview.examCategory }}</div>
-          </div>
-
-          <!-- 分数要求 / 特殊要求 / 约束条件 -->
-          <div class="quad-grid">
-            <div class="quad-cell">
-              <em>分数要求</em>
-              <template v-if="scoreReq">
-                期望 {{ dash(scoreReq.exp_score) }} / 位次 {{ dash(scoreReq.exp_rank) }}
-              </template>
-              <template v-else>—</template>
-            </div>
-            <div class="quad-cell">
-              <em>特殊要求</em>
-              <template v-if="specialReq.length > 0">{{ specialReq.join('、') }}</template>
-              <template v-else>无</template>
-            </div>
-            <div class="quad-cell">
-              <em>约束条件</em>
-              <template v-if="constraintReq">
-                {{ constraintReq.target_region_only ? '仅限目标地区 ' : '' }}
-                学费上限 {{ dash(constraintReq.tuition_max) }} {{ dash(constraintReq.tuition_pref) }}
-              </template>
-              <template v-else>—</template>
-            </div>
-          </div>
-        </template>
-        <AEmpty v-else :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="输入需求原文后点击「开始分析」" />
+        <AButton class="mt-2" size="small" @click="addRegion">新增地域</AButton>
       </div>
+    </div>
+
+    <!-- AI地理推荐（只读） -->
+    <div v-if="geoCities.length > 0" class="rounded-lg border border-border bg-card p-6">
+      <h2 class="mb-4 flex items-center text-lg font-semibold">
+        <Pin class="mr-2 size-4" />
+        AI地理推荐
+      </h2>
+      <ADescriptions :column="1" bordered size="middle">
+        <ADescriptionsItem label="推荐城市">
+          <div class="flex flex-wrap gap-2">
+            <ATag v-for="(city, index) in geoCities" :key="index" color="cyan">
+              {{ city }}
+            </ATag>
+          </div>
+        </ADescriptionsItem>
+        <ADescriptionsItem v-if="geoReason" label="推荐理由">
+          <p class="text-sm text-card-foreground">{{ geoReason }}</p>
+        </ADescriptionsItem>
+      </ADescriptions>
+    </div>
+
+    <!-- 未进行分析的提示 -->
+    <div
+      v-if="!hasResult && !resultError"
+      class="rounded-lg border-2 border-dashed border-border bg-card p-8 text-center"
+    >
+      <CircleHelp class="mx-auto mb-3 size-10 text-muted-foreground" />
+      <p class="mb-2 text-card-foreground">尚未进行AI智能分析</p>
+      <p class="text-sm text-muted-foreground">输入原始需求后点击「开始分析」</p>
+    </div>
+    <div
+      v-if="resultError"
+      class="rounded border border-border bg-card px-3 py-2 text-sm text-card-foreground"
+    >
+      分析失败（{{ dash(resultError.status) }}）：{{ resultError.message }}
     </div>
   </div>
 </template>
-
-<style scoped>
-.demand-grid {
-  display: grid;
-  grid-template-columns: minmax(280px, 1fr) 1.6fr;
-  gap: 16px;
-}
-
-.demand-left {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-  padding: 16px;
-}
-
-.demand-year-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 12px;
-}
-
-.demand-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.demand-right {
-  min-width: 0;
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-  padding: 16px;
-}
-
-.wb-block-title {
-  margin: 12px 0 6px;
-  font-weight: 600;
-}
-
-.demand-summary {
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.pref-table {
-  border: 1px solid hsl(var(--border));
-  border-radius: 6px;
-}
-
-.pref-row {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr 0.8fr 0.8fr 0.8fr 1fr;
-  gap: 6px;
-  align-items: center;
-  padding: 4px 8px;
-  font-size: 12px;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
-.pref-head {
-  font-weight: 600;
-  background: hsl(var(--muted));
-}
-
-.pref-ops {
-  display: flex;
-  gap: 4px;
-}
-
-.region-add {
-  margin-top: 6px;
-}
-
-.quad-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.quad-cell {
-  padding: 10px;
-  font-size: 12px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 6px;
-}
-
-.quad-cell em {
-  display: block;
-  margin-bottom: 4px;
-  font-style: normal;
-  color: hsl(var(--muted-foreground));
-}
-
-.wb-note {
-  margin-bottom: 8px;
-  padding: 8px 12px;
-  font-size: 12px;
-  border-radius: 6px;
-}
-
-.wb-note-ok {
-  color: #389e0d;
-  background: #f6ffed;
-  border: 1px solid #b7eb8f;
-}
-
-.wb-note-err {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  color: #cf1322;
-  background: #fff1f0;
-  border: 1px solid #ffa39e;
-}
-
-</style>

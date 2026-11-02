@@ -9,7 +9,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { Page } from '@vben/common-ui';
 
 import {
-  Button as AButton,
   Select as ASelect,
   Spin as ASpin,
   TabPane as ATabPane,
@@ -144,10 +143,6 @@ onMounted(loadAll);
             disabled
             placeholder="方案版本"
           />
-          <AButton size="small" @click="activeTab = 'plan'">去填方案</AButton>
-          <AButton size="small" type="primary" @click="activeTab = 'delivery'">
-            去交付
-          </AButton>
         </div>
       </div>
       <div class="mt-3 border-t border-border pt-3">

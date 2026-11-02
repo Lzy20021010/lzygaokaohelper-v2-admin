@@ -7,6 +7,13 @@ import { Tag as ATag } from 'ant-design-vue';
 
 import { EXAM_TYPE_OPTIONS, getEnumLabel } from '#/api/workflow/student';
 
+// 候选类别枚举映射（本文件内补充，不新建文件）
+const CANDIDATE_TYPE_OPTIONS = [
+  { label: '物理组', value: 'WL' },
+  { label: '历史组', value: 'LS' },
+  { label: '面向高中生类', value: 'GS' },
+];
+
 const props = defineProps<{ student: null | Student }>();
 
 const examTypeLabel = computed(() =>
@@ -28,7 +35,7 @@ const items = computed(() => {
   if (!s) return [];
   const list = [
     { k: '届次', v: fmt(s.admission_year) },
-    { k: '科类', v: fmt(s.candidate_type) },
+    { k: '科类', v: getEnumLabel(CANDIDATE_TYPE_OPTIONS, s.candidate_type) },
     { k: '分数', v: fmt(s.score) },
     { k: '位次', v: fmt(s.rank) },
   ];

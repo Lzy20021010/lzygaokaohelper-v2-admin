@@ -75,17 +75,7 @@ const routes: RouteRecordRaw[] = [
           activePath: '/workflow/students', // 高亮"考生管理"菜单路径
         },
       },
-      {
-        name: 'StudentProfile',
-        path: 'students/:id/profile',
-        component: () => import('#/views/workflow/student/profile.vue'),
-        meta: {
-          icon: 'lucide:file-text',
-          title: '档案管理',
-          hideInMenu: true,
-          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
-        },
-      },
+
       {
         name: 'StudentWorkbench',
         path: 'students/:studentId/workbench',

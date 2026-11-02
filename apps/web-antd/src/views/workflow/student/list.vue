@@ -415,10 +415,6 @@ function handleEdit(record: Student) {
   router.push(`/workflow/students/${record.id}/edit`);
 }
 
-// 查看档案
-function handleProfile(record: Student) {
-  router.push(`/workflow/students/${record.id}/profile`);
-}
 
 // 删除
 async function handleDelete(record: Student) {
@@ -448,7 +444,7 @@ onMounted(async () => {
 <template>
   <Page
     content-class="p-6"
-    description="管理名下考生档案，支持条件筛选与详情跳转"
+    description="管理名下考生，支持条件筛选与详情跳转"
     title="考生管理"
   >
     <!-- 搜索过滤 -->
@@ -507,14 +503,7 @@ onMounted(async () => {
                 <i class="lucide-edit"></i>
                 编辑
               </AButton>
-              <AButton
-                type="default"
-                size="small"
-                @click="handleProfile(row as Student)"
-              >
-                <i class="lucide-file-text"></i>
-                档案
-              </AButton>
+
               <APopconfirm
                 title="确认删除该考生吗？"
                 ok-text="确定"
