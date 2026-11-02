@@ -14,10 +14,10 @@ import type { ComboStat, ExamYearParam, ParamStatus } from '#/api/workflow/exam-
 import { computed, onMounted, ref } from 'vue';
 
 import { Page, useVbenModal } from '@vben/common-ui';
-import { createIconifyIcon } from '@vben/icons';
+import { ClipboardCheck, SlidersHorizontal } from '@vben/icons';
 import { useUserStore } from '@vben/stores';
 
-import { Button as AButton, TabPane as ATabPane, Tabs as ATabs, Tag as ATag } from 'ant-design-vue';
+import { Button as AButton, Segmented as ASegmented, TabPane as ATabPane, Tabs as ATabs, Tag as ATag } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { getExamParamList } from '#/api/workflow/exam-param';
@@ -128,6 +128,12 @@ onMounted(() => {
 const combosOptions = ref<{ label: string; value: string }[]>([]);
 const filter = ref<{ combo?: string; status: 'all' | 'needs_mark' }>({ status: 'needs_mark' }); // 默认待办看板
 
+// 状态筛选（Segmented）：待处理项数取全表口径 totalNeedsMark
+const statusOptions = computed(() => [
+  { label: `待处理 ${totalNeedsMark.value} 项`, value: 'needs_mark' as const },
+  { label: '全部', value: 'all' as const },
+]);
+
 function parseCombo(v?: string) {
   if (!v) return {};
   const [exam_type, candidate_type, admission_year] = v.split('|');
@@ -223,7 +229,7 @@ function onComboChange(key: string) {
   void gridApi.reload();
 }
 
-async function switchStatus(v: 'all' | 'needs_mark') {
+async function onStatusChange(v: 'all' | 'needs_mark') {
   filter.value.status = v;
   await gridApi.reload();
 }
@@ -264,14 +270,14 @@ function formatValue(v: null | number | undefined) {
   >
     <!-- ===== CS：组合级结论卡（无明细、无数值、无操作） ===== -->
     <template v-if="!canReview">
-      <div class="rounded-lg bg-white p-6 shadow">
-        <h2 class="mb-4 flex items-center text-lg font-semibold">
-          <ClipboardCheckIcon class="mr-2" />
+      <div class="rounded-lg border border-border bg-card p-5">
+        <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
+          <ClipboardCheck :size="16" />
           数据就绪总览
         </h2>
         <table class="w-full border-collapse text-sm">
           <thead>
-            <tr class="border-b bg-gray-50 text-left">
+            <tr class="border-b border-border bg-muted text-left">
               <th class="p-2">组合</th>
               <th class="p-2">参数总数</th>
               <th class="p-2">自动</th>
@@ -281,7 +287,11 @@ function formatValue(v: null | number | undefined) {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="c in combosStats" :key="`${c.exam_type}-${c.candidate_type}-${c.admission_year}`" class="border-b">
+            <tr
+              v-for="c in combosStats"
+              :key="`${c.exam_type}-${c.candidate_type}-${c.admission_year}`"
+              class="border-b border-border"
+            >
               <td class="p-2">{{ comboName(c) }}</td>
               <td class="p-2">{{ c.total }}</td>
               <td class="p-2">{{ c.n_auto }}</td>
@@ -293,24 +303,27 @@ function formatValue(v: null | number | undefined) {
               </td>
             </tr>
             <tr v-if="combosStats.length === 0">
-              <td class="p-4 text-center text-gray-400" colspan="6">暂无组合数据</td>
+              <td class="p-4 text-center text-muted-foreground" colspan="6">暂无组合数据</td>
             </tr>
           </tbody>
         </table>
-        <div v-if="totalNeedsMark > 0" class="mt-4 rounded border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-700">
+        <div
+          v-if="totalNeedsMark > 0"
+          class="mt-4 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
+        >
           {{ totalNeedsMark }} 项参数待审定，可能影响梯度测算准确性，已通知 IA。
         </div>
       </div>
 
       <!-- D1：CS 已审定参数只读明细（无任何操作按钮） -->
-      <div class="mt-6 rounded-lg bg-white p-6 shadow">
-        <h2 class="mb-4 flex items-center text-lg font-semibold">
-          <ClipboardCheckIcon class="mr-2" />
+      <div class="mt-4 rounded-lg border border-border bg-card p-5">
+        <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
+          <ClipboardCheck :size="16" />
           已审定参数明细
         </h2>
         <table class="w-full border-collapse text-sm">
           <thead>
-            <tr class="border-b bg-gray-50 text-left">
+            <tr class="border-b border-border bg-muted text-left">
               <th class="p-2">组合</th>
               <th class="p-2">参数</th>
               <th class="p-2">建议值</th>
@@ -320,7 +333,7 @@ function formatValue(v: null | number | undefined) {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in csReviewedRows" :key="r.id" class="border-b">
+            <tr v-for="r in csReviewedRows" :key="r.id" class="border-b border-border">
               <td class="p-2">{{ comboName(r) }}</td>
               <td class="p-2">{{ r.param_label }}</td>
               <td class="p-2">{{ formatValue(r.suggested_value) }}</td>
@@ -329,23 +342,34 @@ function formatValue(v: null | number | undefined) {
               <td class="p-2">{{ formatValue(r.reviewed_at) }}</td>
             </tr>
             <tr v-if="csReviewedRows.length === 0">
-              <td class="p-4 text-center text-gray-400" colspan="6">暂无已审定参数</td>
+              <td class="p-4 text-center text-muted-foreground" colspan="6">暂无已审定参数</td>
             </tr>
           </tbody>
         </table>
       </div>
     </template>
 
-    <!-- ===== IA/SA：待办看板 ===== -->
+    <!-- ===== IA/SA：待办看板（组合筛选 / 状态 / 表格 同一卡片） ===== -->
     <template v-else>
-      <div class="mb-6 rounded-lg bg-white shadow">
-        <div class="border-b px-6 py-4">
-          <h2 class="flex items-center text-lg font-semibold">
-            <SlidersHorizontalIcon class="mr-2" />
+      <div class="rounded-lg border border-border bg-card">
+        <!-- 卡头：左标题 + 右状态 Segmented -->
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3"
+        >
+          <h2 class="flex items-center gap-2 text-base font-semibold">
+            <SlidersHorizontal :size="16" />
             组合筛选
           </h2>
+          <ASegmented
+            v-model:value="filter.status"
+            :options="statusOptions"
+            size="small"
+            @change="(v) => onStatusChange(v as 'all' | 'needs_mark')"
+          />
         </div>
-        <div class="p-6">
+
+        <!-- 组合 Tab（卡片式） -->
+        <div class="px-5 pt-3">
           <ATabs
             v-model:active-key="activeCombo"
             type="card"
@@ -354,27 +378,9 @@ function formatValue(v: null | number | undefined) {
             <ATabPane v-for="t in comboTabs" :key="t.key" :tab="t.label" />
           </ATabs>
         </div>
-      </div>
 
-      <div class="mb-4 flex items-center gap-3">
-        <AButton
-          :type="filter.status === 'needs_mark' ? 'primary' : 'default'"
-          size="small"
-          @click="switchStatus('needs_mark')"
-        >
-          待处理 {{ totalNeedsMark }} 项
-        </AButton>
-        <AButton
-          :type="filter.status === 'all' ? 'primary' : 'default'"
-          size="small"
-          @click="switchStatus('all')"
-        >
-          全部
-        </AButton>
-      </div>
-
-      <div class="rounded-lg bg-white shadow">
-        <div class="p-6">
+        <!-- 表格（与筛选同卡，融为一体） -->
+        <div class="p-5">
           <Grid>
             <template #status="{ row }">
               <ATag :color="STATUS_META[(row as ExamRow).status].color">
@@ -385,7 +391,7 @@ function formatValue(v: null | number | undefined) {
               <span
                 :class="
                   (row as ExamRow).suggested_value == null
-                    ? 'text-gray-400'
+                    ? 'text-muted-foreground'
                     : ''
                 "
               >
