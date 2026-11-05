@@ -131,7 +131,7 @@ const gridOptions: VxeTableGridOptions<Order> = {
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
 // ===== 新建订单弹窗（UI-G：补全全站唯一缺失的写入入口）=====
-const [CreateOrderModal, createOrderModalApi] = useVbenModal({
+const [OrderCreateModal, createOrderModalApi] = useVbenModal({
   connectedComponent: CreateOrderModal,
 });
 
@@ -301,6 +301,6 @@ onMounted(() => {
       </Grid>
     </div>
 
-    <CreateOrderModal />
+    <OrderCreateModal />
   </Page>
 </template>
