@@ -289,7 +289,7 @@ onMounted(loadPageData);
 
         <!-- ③ 批量导出 -->
         <ACard size="small" title="批量导出">
-          <p class="mb-3 text-sm text-gray-500">
+          <p class="mb-3 text-sm text-muted-foreground">
             导出该考生名下方案；PDF/Word 将打包为 ZIP
           </p>
           <ACheckbox.Group
@@ -301,7 +301,7 @@ onMounted(loadPageData);
               {{ p.type_display ?? p.type }} · {{ volunteerCount(p) }} 志愿）
             </ACheckbox>
           </ACheckbox.Group>
-          <div v-if="peerPlans.length === 0" class="mb-4 text-gray-400">
+          <div v-if="peerPlans.length === 0" class="mb-4 text-muted-foreground">
             该考生名下暂无方案
           </div>
           <div class="flex items-center gap-4">

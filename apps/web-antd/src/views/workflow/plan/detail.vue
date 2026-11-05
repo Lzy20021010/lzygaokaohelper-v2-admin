@@ -335,9 +335,9 @@ onMounted(loadPlan);
 
       <template v-else-if="plan">
         <!-- ① 基本信息 -->
-        <div class="mb-6 rounded-lg bg-white shadow">
+        <div class="mb-4 rounded-lg border border-border bg-card">
           <div class="border-b px-6 py-4">
-            <h2 class="flex items-center text-lg font-semibold">
+            <h2 class="flex items-center text-base font-semibold">
               <Info class="mr-2" />
               基本信息
             </h2>
@@ -377,9 +377,9 @@ onMounted(loadPlan);
         </div>
 
         <!-- ② 梯度分布 -->
-        <div class="mb-6 rounded-lg bg-white shadow">
+        <div class="mb-4 rounded-lg border border-border bg-card">
           <div class="border-b px-6 py-4">
-            <h2 class="flex items-center text-lg font-semibold">
+            <h2 class="flex items-center text-base font-semibold">
               <InspectionPanel class="mr-2" />
               梯度分布
             </h2>
@@ -388,7 +388,7 @@ onMounted(loadPlan);
             <!-- 三档全 0 或缺字段 ⇒ 不画空图，降级为文案（不伪造统计） -->
             <template v-if="hasGradientData">
               <EchartsUI ref="chartRef" style="height: 320px" />
-              <div class="mt-2 flex flex-wrap gap-4 text-sm text-gray-600">
+              <div class="mt-2 flex flex-wrap gap-4 text-sm text-muted-foreground">
                 <span v-for="r in gradientRows" :key="r.key">
                   <i
                     class="mr-1 inline-block h-2 w-2 rounded-full"
@@ -398,20 +398,20 @@ onMounted(loadPlan);
                 </span>
               </div>
             </template>
-            <p v-else class="text-sm text-gray-500">该方案未产出梯度统计</p>
-            <p v-if="ungradedCount > 0" class="mt-2 text-sm text-gray-500">
+            <p v-else class="text-sm text-muted-foreground">该方案未产出梯度统计</p>
+            <p v-if="ungradedCount > 0" class="mt-2 text-sm text-muted-foreground">
               未定档 {{ ungradedCount }} 条
             </p>
           </div>
         </div>
 
         <!-- ③ 完整志愿列表 -->
-        <div class="rounded-lg bg-white shadow">
+        <div class="rounded-lg border border-border bg-card">
           <div class="border-b px-6 py-4">
-            <h2 class="flex items-center text-lg font-semibold">
+            <h2 class="flex items-center text-base font-semibold">
               <Menu class="mr-2" />
               志愿列表
-              <span class="ml-2 text-sm font-normal text-gray-500">
+              <span class="ml-2 text-sm font-normal text-muted-foreground">
                 共 {{ volunteers.length }} 条
               </span>
             </h2>
@@ -498,7 +498,7 @@ onMounted(loadPlan);
 
                     <!-- ① 志愿信息（来自 item 自身） -->
                     <div>
-                      <div class="mb-2 text-sm font-semibold text-gray-700">
+                      <div class="mb-2 text-sm font-semibold text-foreground">
                         志愿信息
                       </div>
                       <ADescriptions :column="3" bordered size="small">
@@ -511,7 +511,7 @@ onMounted(loadPlan);
                           {{
                             show((record as PlanVolunteerItem).gradient_label)
                           }}
-                          <span class="ml-1 text-xs text-gray-400">
+                          <span class="ml-1 text-xs text-muted-foreground">
                             ({{ show((record as PlanVolunteerItem).gradient) }})
                           </span>
                         </ADescriptionsItem>
@@ -525,7 +525,7 @@ onMounted(loadPlan);
                                 .candidate_type_display,
                             )
                           }}
-                          <span class="ml-1 text-xs text-gray-400">
+                          <span class="ml-1 text-xs text-muted-foreground">
                             ({{
                               show(
                                 (record as PlanVolunteerItem).candidate_type,
@@ -539,7 +539,7 @@ onMounted(loadPlan);
                     <template v-if="rowDetail(record as PlanVolunteerItem)">
                       <!-- ② 院校信息（detail.university + detail） -->
                       <div>
-                        <div class="mb-2 text-sm font-semibold text-gray-700">
+                        <div class="mb-2 text-sm font-semibold text-foreground">
                           院校信息
                         </div>
                         <ADescriptions :column="3" bordered size="small">
@@ -644,7 +644,7 @@ onMounted(loadPlan);
 
                       <!-- ③ 招生专业（detail + item） -->
                       <div>
-                        <div class="mb-2 text-sm font-semibold text-gray-700">
+                        <div class="mb-2 text-sm font-semibold text-foreground">
                           招生专业
                         </div>
                         <ADescriptions :column="3" bordered size="small">
@@ -686,7 +686,7 @@ onMounted(loadPlan);
 
                       <!-- ④ 当年招生数据（detail.current） -->
                       <div>
-                        <div class="mb-2 text-sm font-semibold text-gray-700">
+                        <div class="mb-2 text-sm font-semibold text-foreground">
                           当年招生数据（{{
                             show(
                               rowDetail(record as PlanVolunteerItem)
@@ -756,7 +756,7 @@ onMounted(loadPlan);
 
                       <!-- ⑤ 上年录取数据（detail.previous；null ⇒ 整组提示） -->
                       <div>
-                        <div class="mb-2 text-sm font-semibold text-gray-700">
+                        <div class="mb-2 text-sm font-semibold text-foreground">
                           上年录取数据（{{
                             show(
                               rowDetail(record as PlanVolunteerItem)?.prev_year,

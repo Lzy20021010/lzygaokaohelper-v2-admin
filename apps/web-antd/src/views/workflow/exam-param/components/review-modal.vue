@@ -227,7 +227,7 @@ async function submit() {
         <div class="mb-2 font-semibold">② 为什么建议这个值</div>
         <ACollapse :default-active-key="[]">
           <ACollapsePanel key="basis" header="技术依据（展开）">
-            <p class="mb-3 text-sm text-gray-500">
+            <p class="mb-3 text-sm text-muted-foreground">
               建议值由后台结合近数年一分一段表与招生计划推算，并参考人工录入 / 历史数据校准后给出。
             </p>
             <ADescriptions bordered :column="2" size="small">
@@ -248,7 +248,7 @@ async function submit() {
               </ADescriptionsItem>
               <ADescriptionsItem label="来源年份">
                 <template v-if="row.fallback">
-                  <span class="text-red-600">
+                  <span class="text-destructive">
                     沿用 {{ row.source_year ?? '—' }} 年值（顶替）
                   </span>
                 </template>
@@ -287,7 +287,7 @@ async function submit() {
             class="mt-3"
             :placeholder="needNote ? '待人工参数必填：说明确认依据' : '可选'"
           />
-          <div v-if="!canReview" class="mt-2 text-xs text-orange-600">
+          <div v-if="!canReview" class="mt-2 text-xs text-warning">
             当前角色（CS）为只读态，仅可查看依据；审定需 IA / SA。
           </div>
         </div>
@@ -300,16 +300,16 @@ async function submit() {
             <table class="w-full border-collapse text-xs">
               <tbody>
                 <tr v-for="(v, k) in diag" :key="k" class="border-b">
-                  <td class="p-1 pr-3 font-mono text-gray-500">{{ k }}</td>
+                  <td class="p-1 pr-3 font-mono text-muted-foreground">{{ k }}</td>
                   <td class="p-1">{{ formatVal(v) }}</td>
                 </tr>
                 <tr v-if="Object.keys(diag).length === 0">
-                  <td class="p-2 text-gray-400">无 diag 数据</td>
+                  <td class="p-2 text-muted-foreground">无 diag 数据</td>
                 </tr>
               </tbody>
             </table>
             <div v-if="entryAlt" class="mt-3">
-              <div class="mb-1 text-xs text-gray-500">输入快照（entry.alt）</div>
+              <div class="mb-1 text-xs text-muted-foreground">输入快照（entry.alt）</div>
               <pre
                 class="max-h-40 overflow-auto rounded bg-gray-50 p-3 text-xs"
               >{{ JSON.stringify(entryAlt, null, 2) }}</pre>

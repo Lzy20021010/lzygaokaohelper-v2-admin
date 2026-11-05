@@ -1027,7 +1027,7 @@ watch(
     </template>
 
     <!-- 表单区域 -->
-    <div class="rounded-lg bg-white p-6 shadow">
+    <div class="rounded-lg border border-border bg-card p-6">
       <BaseForm :disabled="submitting" :key="formRefreshKey" />
     </div>
   </Page>

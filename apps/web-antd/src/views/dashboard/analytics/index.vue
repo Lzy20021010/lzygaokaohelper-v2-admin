@@ -177,57 +177,57 @@ onMounted(async () => {
     <div
       v-if="loadErrors.length"
       data-testid="load-error-bar"
-      class="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600"
+      class="mb-4 rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
     >
       <div v-for="(m, i) in loadErrors" :key="i">{{ m }}</div>
     </div>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <div class="rounded-lg bg-white p-5 shadow">
+      <div class="rounded-lg border border-border bg-card p-5">
         <h2 class="mb-3 text-base font-semibold">考生考试类型分布</h2>
         <EchartsUI v-if="!examTypeEmpty" ref="examTypeRef" />
         <div
           v-else
-          class="flex h-[300px] items-center justify-center text-gray-400"
+          class="flex h-[300px] items-center justify-center text-muted-foreground"
         >
           暂无数据
         </div>
       </div>
-      <div class="rounded-lg bg-white p-5 shadow">
+      <div class="rounded-lg border border-border bg-card p-5">
         <h2 class="mb-3 text-base font-semibold">考生类别分布</h2>
         <EchartsUI v-if="!candidateEmpty" ref="candidateRef" />
         <div
           v-else
-          class="flex h-[300px] items-center justify-center text-gray-400"
+          class="flex h-[300px] items-center justify-center text-muted-foreground"
         >
           暂无数据
         </div>
       </div>
-      <div class="rounded-lg bg-white p-5 shadow">
+      <div class="rounded-lg border border-border bg-card p-5">
         <h2 class="mb-3 text-base font-semibold">分析活动趋势</h2>
         <EchartsUI v-if="!trendEmpty" ref="trendRef" />
         <div
           v-else
-          class="flex h-[300px] items-center justify-center text-gray-400"
+          class="flex h-[300px] items-center justify-center text-muted-foreground"
         >
           暂无数据
         </div>
       </div>
-      <div class="rounded-lg bg-white p-5 shadow">
+      <div class="rounded-lg border border-border bg-card p-5">
         <h2 class="mb-3 text-base font-semibold">抽取策略分布</h2>
         <EchartsUI v-if="!strategyEmpty" ref="strategyRef" />
         <div
           v-else
-          class="flex h-[300px] items-center justify-center text-gray-400"
+          class="flex h-[300px] items-center justify-center text-muted-foreground"
         >
           暂无数据
         </div>
       </div>
     </div>
-    <p v-if="truncated" class="mt-3 text-xs text-gray-400">
+    <p v-if="truncated" class="mt-3 text-xs text-muted-foreground">
       统计基于最近 100 条考生
     </p>
-    <p v-if="recordsTruncated" class="mt-1 text-xs text-gray-400">
+    <p v-if="recordsTruncated" class="mt-1 text-xs text-muted-foreground">
       统计基于最近 100 条分析记录
     </p>
   </div>
