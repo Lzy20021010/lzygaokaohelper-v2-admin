@@ -126,22 +126,22 @@ onMounted(loadOrder);
   <Page content-class="p-6" title="订单详情">
     <template #extra>
       <AButton @click="handleBackToList">
-        <ArrowLeft />
+        <ArrowLeft :size="14" />
         返回订单列表
       </AButton>
     </template>
 
     <ASpin :spinning="loading">
       <!-- 友好失败/空态：订单不存在或无权访问 -->
-      <div v-if="notFound && !loading" class="rounded-lg bg-white p-6 shadow">
+      <div v-if="notFound && !loading" class="rounded-lg border border-border bg-card p-5">
         <AEmpty description="订单不存在或无权访问" />
       </div>
 
       <template v-else-if="order">
         <!-- ① 订单信息 -->
-        <div class="mb-6 rounded-lg bg-white p-6 shadow">
-          <h2 class="mb-4 flex items-center text-lg font-semibold">
-            <BookOpenText class="mr-2" />
+        <div class="mb-4 rounded-lg border border-border bg-card p-5">
+          <h2 class="mb-4 flex items-center text-base font-semibold">
+            <BookOpenText :size="16" class="mr-2" />
             订单 #{{ order.id }}
           </h2>
           <ADescriptions bordered :column="{ md: 2, xl: 3 }" size="middle">
@@ -181,15 +181,15 @@ onMounted(loadOrder);
         </div>
 
         <!-- ② 支付记录（R12 规避：读订单详情嵌套 payments） -->
-        <div class="rounded-lg bg-white p-6 shadow">
+        <div class="rounded-lg border border-border bg-card p-5">
           <div class="mb-4 flex items-center justify-between">
-            <h2 class="flex items-center text-lg font-semibold">
-              <Square class="mr-2" />
+            <h2 class="flex items-center text-base font-semibold">
+              <Square :size="16" class="mr-2" />
               支付记录
             </h2>
             <!-- 仅 SA/IA 可见（CS 隐藏，后端对 CS 返回 403） -->
             <AButton v-if="canManage" type="primary" @click="openAddModal">
-              <Plus />
+              <Plus :size="14" />
               新增支付记录
             </AButton>
           </div>

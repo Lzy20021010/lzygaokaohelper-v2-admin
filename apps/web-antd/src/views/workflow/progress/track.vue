@@ -183,21 +183,21 @@ onMounted(() => {
     title="服务进度"
   >
     <!-- ① 考生信息条 -->
-    <div class="mb-6 rounded-lg bg-white px-6 py-4 shadow">
+    <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <UserRoundPen class="text-2xl text-blue-600" />
+          <UserRoundPen :size="16" class="text-primary" />
           <div>
-            <span class="text-lg font-semibold">
+            <span class="text-base font-semibold">
               {{ studentName || '考生' }}
             </span>
-            <span class="ml-2 text-sm text-gray-500">
+            <span class="ml-2 text-sm text-muted-foreground">
               （考生 ID：{{ studentId }}）
             </span>
           </div>
         </div>
         <AButton @click="handleBackToStudent">
-          <ArrowLeft />
+          <ArrowLeft :size="14" />
           返回考生详情
         </AButton>
       </div>
@@ -217,14 +217,14 @@ onMounted(() => {
       </AResult>
 
       <!-- 403 友好态 -->
-      <div v-else-if="noPermission" class="rounded-lg bg-white p-6 shadow">
+      <div v-else-if="noPermission" class="rounded-lg border border-border bg-card p-5">
         <AEmpty description="权限不足：只能查看自己负责的学生进度" />
       </div>
 
       <!-- W-10 考生不存在态（studentMissing：404 且文案含「考生」）：不得给创建入口 -->
       <div
         v-else-if="studentMissing"
-        class="rounded-lg bg-white p-6 text-center shadow"
+        class="rounded-lg border border-border bg-card p-5 text-center"
       >
         <AEmpty description="该考生不存在或已被删除" />
         <AButton class="mt-4" @click="router.push('/workflow/students')">
@@ -235,11 +235,11 @@ onMounted(() => {
       <!-- 「尚未创建」态（设计内正常态，非错误） -->
       <div
         v-else-if="notCreated"
-        class="rounded-lg bg-white p-6 text-center shadow"
+        class="rounded-lg border border-border bg-card p-5 text-center"
       >
         <AEmpty description="该考生尚未创建服务进度记录" />
         <AButton class="mt-4" type="primary" @click="openCreateModal">
-          <Plus />
+          <Plus :size="14" />
           创建进度
         </AButton>
       </div>
@@ -247,15 +247,15 @@ onMounted(() => {
       <!-- 已有记录 -->
       <template v-else-if="progress">
         <!-- ② 当前状态 -->
-        <div class="mb-6 rounded-lg bg-white p-6 shadow">
+        <div class="mb-4 rounded-lg border border-border bg-card p-5">
           <div class="mb-4 flex items-center justify-between">
-            <h2 class="flex items-center text-lg font-semibold">
-              <ArrowUp class="mr-2" />
+            <h2 class="flex items-center text-base font-semibold">
+              <ArrowUp :size="16" class="mr-2" />
               当前状态：
               <span class="ml-1">{{ progress.status_display }}</span>
             </h2>
             <AButton type="primary" @click="openUpdateModal">
-              <RotateCw />
+              <RotateCw :size="14" />
               更新进度
             </AButton>
           </div>
@@ -271,29 +271,29 @@ onMounted(() => {
           <!-- ④ 下一步计划 -->
           <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <div class="text-sm text-gray-500">下一步计划</div>
+              <div class="text-sm text-muted-foreground">下一步计划</div>
               <div class="mt-1">{{ progress.next_step || '-' }}</div>
             </div>
             <div>
-              <div class="text-sm text-gray-500">最后联系时间</div>
+              <div class="text-sm text-muted-foreground">最后联系时间</div>
               <div class="mt-1">{{ formatTime(progress.last_contact) }}</div>
             </div>
             <div>
-              <div class="text-sm text-gray-500">最终录取专业</div>
+              <div class="text-sm text-muted-foreground">最终录取专业</div>
               <div class="mt-1">
                 {{ progress.final_admission_major_name || '-' }}
               </div>
             </div>
           </div>
-          <div class="mt-4 text-sm text-gray-400">
+          <div class="mt-4 text-sm text-muted-foreground">
             咨询师：{{ progress.consultant_name || '-' }}
           </div>
         </div>
 
         <!-- ③ 状态变更时间轴（倒序） -->
-        <div class="rounded-lg bg-white p-6 shadow">
-          <h2 class="mb-4 flex items-center text-lg font-semibold">
-            <RotateCw class="mr-2" />
+        <div class="rounded-lg border border-border bg-card p-5">
+          <h2 class="mb-4 flex items-center text-base font-semibold">
+            <RotateCw :size="16" class="mr-2" />
             状态变更历史
           </h2>
           <AEmpty
@@ -307,10 +307,10 @@ onMounted(() => {
               :color="item.color"
             >
               <div class="font-medium">{{ item.label }}</div>
-              <div v-if="item.range" class="text-sm text-gray-500">
+              <div v-if="item.range" class="text-sm text-muted-foreground">
                 {{ item.range }}
               </div>
-              <div class="text-sm text-gray-400">{{ item.time }}</div>
+              <div class="text-sm text-muted-foreground">{{ item.time }}</div>
             </ATimelineItem>
           </ATimeline>
         </div>

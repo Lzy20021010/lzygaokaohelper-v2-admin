@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, Eye, Inbox, InspectionPanel, UserRoundPen } from '@vben/icons';
+import { ArrowLeft, Eye, Inbox, InspectionPanel, Plus, UserRoundPen } from '@vben/icons';
 /**
  * FE-2 · 订单列表页（考生中心化，QA-1 方案 B）
  * 路由：/workflow/students/:studentId/orders（由 FE-A1 建立，本页不改路由）
@@ -12,13 +12,14 @@ import type { Order, PaymentStatus } from '#/api/workflow/order';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
+import { Page, useVbenModal } from '@vben/common-ui';
 
 import { Button as AButton, Tag as ATag, message } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { getStudentOrders } from '#/api/workflow/order';
 import { getStudentDetail } from '#/api/workflow/student';
+import CreateOrderModal from './components/create-order-modal.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -29,6 +30,7 @@ const studentId = route.params.studentId as string;
 // ===== 状态 =====
 const orders = ref<Order[]>([]);
 const studentName = ref<string>('');
+const examType = ref<string>('GK'); // 用于新建订单弹窗预选 service_type（GK→VP、VE→GP）
 const loaded = ref(false); // 首次加载完成标记：空态文案判据（未完成时不渲染任何空态文字，禁止闪“暂无订单”）
 const loadFailed = ref(false); // 后端异常标记：空态区给一句可解释的文案
 
@@ -128,6 +130,21 @@ const gridOptions: VxeTableGridOptions<Order> = {
 
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
+// ===== 新建订单弹窗（UI-G：补全全站唯一缺失的写入入口）=====
+const [CreateOrderModal, createOrderModalApi] = useVbenModal({
+  connectedComponent: CreateOrderModal,
+});
+
+function openCreateOrder() {
+  createOrderModalApi
+    .setData({
+      examType: examType.value,
+      onCreated: loadOrders,
+      studentId: Number(studentId),
+    })
+    .open();
+}
+
 // ===== 数据加载 =====
 async function loadStudentName() {
   try {
@@ -135,9 +152,11 @@ async function loadStudentName() {
     const response: any = await getStudentDetail(Number(studentId));
     const data = response?.data ?? response;
     studentName.value = data?.name || '';
+    examType.value = data?.exam_type || 'GK';
   } catch {
     // 标题降级为仅显示 ID，不阻塞订单列表加载
     studentName.value = '';
+    examType.value = 'GK';
   }
 }
 
@@ -182,50 +201,50 @@ onMounted(() => {
     title="订单管理"
   >
     <!-- ① 考生信息条（替代旧版考生选择器，QA-1 方案 B） -->
-    <div class="mb-6 rounded-lg bg-white px-6 py-4 shadow">
+    <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-          <UserRoundPen class="text-2xl text-blue-600" />
+          <UserRoundPen :size="16" class="text-primary" />
           <div>
-            <span class="text-lg font-semibold">
+            <span class="text-base font-semibold">
               {{ studentName || '考生' }}
             </span>
-            <span class="ml-2 text-sm text-gray-500">
+            <span class="ml-2 text-sm text-muted-foreground">
               （考生 ID：{{ studentId }}）
             </span>
           </div>
         </div>
         <AButton @click="handleBackToStudent">
-          <ArrowLeft />
+          <ArrowLeft :size="14" />
           返回考生详情
         </AButton>
       </div>
     </div>
 
     <!-- ② 统计条（前端按列表聚合，不调后端 statistics 接口） -->
-    <div class="mb-6 rounded-lg bg-white p-6 shadow">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
-        <InspectionPanel class="mr-2" />
+    <div class="mb-4 rounded-lg border border-border bg-card p-5">
+      <h2 class="mb-4 flex items-center text-base font-semibold">
+        <InspectionPanel :size="16" class="mr-2" />
         订单统计
       </h2>
       <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div class="rounded-lg border p-4">
-          <div class="text-sm text-gray-500">订单数</div>
-          <div class="mt-1 text-2xl font-bold">{{ stats.count }}</div>
+          <div class="text-sm text-muted-foreground">订单数</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums">{{ stats.count }}</div>
         </div>
         <div class="rounded-lg border p-4">
-          <div class="text-sm text-gray-500">总额</div>
-          <div class="mt-1 text-2xl font-bold">¥{{ stats.total }}</div>
+          <div class="text-sm text-muted-foreground">总额</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums">¥{{ stats.total }}</div>
         </div>
         <div class="rounded-lg border p-4">
-          <div class="text-sm text-gray-500">已付</div>
-          <div class="mt-1 text-2xl font-bold text-green-600">
+          <div class="text-sm text-muted-foreground">已付</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums text-primary">
             ¥{{ stats.paid }}
           </div>
         </div>
         <div class="rounded-lg border p-4">
-          <div class="text-sm text-gray-500">未付</div>
-          <div class="mt-1 text-2xl font-bold text-red-500">
+          <div class="text-sm text-muted-foreground">未付</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums text-destructive">
             ¥{{ stats.unpaid }}
           </div>
         </div>
@@ -233,11 +252,17 @@ onMounted(() => {
     </div>
 
     <!-- ③ 订单表格（框架 vxe Grid：加载态 setLoading、空态 #empty 插槽、数据态插槽） -->
-    <div class="rounded-lg bg-white p-6 shadow">
-      <h2 class="mb-4 flex items-center text-lg font-semibold">
-        <Inbox class="mr-2" />
-        订单列表
-      </h2>
+    <div class="rounded-lg border border-border bg-card p-5">
+      <div class="mb-4 flex items-center justify-between">
+        <h2 class="flex items-center text-base font-semibold">
+          <Inbox :size="16" class="mr-2" />
+          订单列表
+        </h2>
+        <AButton type="primary" @click="openCreateOrder">
+          <Plus :size="14" />
+          新建订单
+        </AButton>
+      </div>
 
       <Grid>
         <!-- 🔴 空态：本插槽与 gridOptions 的空态文案项互斥（Vben showDefaultEmpty 只判真值），故上方已彻底移除该配置项 -->
@@ -269,11 +294,13 @@ onMounted(() => {
             type="primary"
             @click="handleViewDetail(row as Order)"
           >
-            <Eye />
+            <Eye :size="14" />
             查看详情
           </AButton>
         </template>
       </Grid>
     </div>
+
+    <CreateOrderModal />
   </Page>
 </template>
