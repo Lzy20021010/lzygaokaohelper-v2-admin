@@ -5,8 +5,7 @@
  *   ① 这是什么：参数中文名 + 业务口径一句话（PM 初稿，待 Lzy 审定，只改常量不动结构）
  *   ② 为什么建议这个值：推算依据 | 建议值 | 建议理由 | 来源（fallback 标「沿用 X 年值」）
  *   ③ 由谁定：已审定时 审定人/审定时间/留痕理由；录入区（值+理由，待人工理由必填）
- * 7 项内部系数与输入快照 JSON 不再平铺（能力只收不删）：
- *   收进底部「技术详情」折叠面板，canReview && isSuperuser 可见，默认关闭。
+ * 技术细节（diag 系数与输入快照）按需求裁定不再展示（原「技术详情」折叠面板删除）。
  * 提交逻辑与校验规则沿用原实现（body 仅 {value, note}）。
  */
 import { computed, reactive, ref } from 'vue';
@@ -15,8 +14,6 @@ import { useVbenModal } from '@vben/common-ui';
 
 import {
   Button as AButton,
-  Collapse as ACollapse,
-  CollapsePanel as ACollapsePanel,
   Descriptions as ADescriptions,
   DescriptionsItem as ADescriptionsItem,
   Input as AInput,
@@ -89,12 +86,6 @@ const STATUS_META: Record<ParamStatus, { color: string; text: string }> = {
 };
 
 // ===== 派生 =====
-const diag = computed<Record<string, any>>(
-  () => row.value?.calc_snapshot?.diag ?? {},
-);
-const entryAlt = computed<Record<string, any> | null>(
-  () => row.value?.calc_snapshot?.entry?.alt ?? null,
-);
 const needNote = computed(() => row.value?.status === 'needs_mark');
 
 const paramLabel = computed(() =>
@@ -225,38 +216,34 @@ async function submit() {
       <!-- ② 为什么建议这个值（依据/来源业务化 + 默认折叠） -->
       <div class="mb-4">
         <div class="mb-2 font-semibold">② 为什么建议这个值</div>
-        <ACollapse :default-active-key="[]">
-          <ACollapsePanel key="basis" header="技术依据（展开）">
-            <p class="mb-3 text-sm text-muted-foreground">
-              建议值由后台结合近数年一分一段表与招生计划推算，并参考人工录入 / 历史数据校准后给出。
-            </p>
-            <ADescriptions bordered :column="2" size="small">
-              <ADescriptionsItem :span="2" label="推算依据">
-                {{ businessFormula(row.formula) }}
-              </ADescriptionsItem>
-              <ADescriptionsItem label="建议值">
-                {{ formatVal(row.suggested_value) }}
-              </ADescriptionsItem>
-              <ADescriptionsItem label="生效值">
-                {{ formatVal(row.effective_value) }}
-              </ADescriptionsItem>
-              <ADescriptionsItem :span="2" label="建议理由">
-                {{ formatVal(row.reason) }}
-              </ADescriptionsItem>
-              <ADescriptionsItem label="来源">
-                {{ businessSource(row.source) }}
-              </ADescriptionsItem>
-              <ADescriptionsItem label="来源年份">
-                <template v-if="row.fallback">
-                  <span class="text-destructive">
-                    沿用 {{ row.source_year ?? '—' }} 年值（顶替）
-                  </span>
-                </template>
-                <template v-else>{{ formatVal(row.source_year) }}</template>
-              </ADescriptionsItem>
-            </ADescriptions>
-          </ACollapsePanel>
-        </ACollapse>
+        <p class="mb-4 text-sm text-muted-foreground">
+          建议值由后台结合近数年一分一段表与招生计划推算，并参考人工录入 / 历史数据校准后给出。
+        </p>
+        <ADescriptions bordered :column="2" size="small">
+          <ADescriptionsItem :span="2" label="推算依据">
+            {{ businessFormula(row.formula) }}
+          </ADescriptionsItem>
+          <ADescriptionsItem label="建议值">
+            {{ formatVal(row.suggested_value) }}
+          </ADescriptionsItem>
+          <ADescriptionsItem label="生效值">
+            {{ formatVal(row.effective_value) }}
+          </ADescriptionsItem>
+          <ADescriptionsItem :span="2" label="建议理由">
+            {{ formatVal(row.reason) }}
+          </ADescriptionsItem>
+          <ADescriptionsItem label="来源">
+            {{ businessSource(row.source) }}
+          </ADescriptionsItem>
+          <ADescriptionsItem label="来源年份">
+            <template v-if="row.fallback">
+              <span class="text-destructive">
+                沿用 {{ row.source_year ?? '—' }} 年值（顶替）
+              </span>
+            </template>
+            <template v-else>{{ formatVal(row.source_year) }}</template>
+          </ADescriptionsItem>
+        </ADescriptions>
       </div>
 
       <!-- ③ 由谁定 -->
@@ -293,30 +280,6 @@ async function submit() {
         </div>
       </div>
 
-      <!-- 技术详情（能力只收不删：超管+可审角色可见，默认折叠；键名动态渲染不再平铺） -->
-      <div v-if="canReview && isSuperuser" class="mb-4">
-        <ACollapse>
-          <ACollapsePanel header="技术详情（内部系数与快照，默认折叠）" key="tech">
-            <table class="w-full border-collapse text-xs">
-              <tbody>
-                <tr v-for="(v, k) in diag" :key="k" class="border-b">
-                  <td class="p-1 pr-3 font-mono text-muted-foreground">{{ k }}</td>
-                  <td class="p-1">{{ formatVal(v) }}</td>
-                </tr>
-                <tr v-if="Object.keys(diag).length === 0">
-                  <td class="p-2 text-muted-foreground">无 diag 数据</td>
-                </tr>
-              </tbody>
-            </table>
-            <div v-if="entryAlt" class="mt-3">
-              <div class="mb-1 text-xs text-muted-foreground">输入快照（entry.alt）</div>
-              <pre
-                class="max-h-40 overflow-auto rounded bg-gray-50 p-3 text-xs"
-              >{{ JSON.stringify(entryAlt, null, 2) }}</pre>
-            </div>
-          </ACollapsePanel>
-        </ACollapse>
-      </div>
     </template>
 
     <!-- 底部：CS 只读时隐藏提交按钮，仅留取消 -->
