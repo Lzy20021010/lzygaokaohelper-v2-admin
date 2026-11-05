@@ -186,6 +186,22 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
     ajax: {
       query: async () => {
         try {
+          // 🔴 自举：vxe 首查早于 combos 返回（实测竞态），必须在 query 内先定组合
+          if (!filter.value.combo) {
+            const boot = await getExamParamList({});
+            if (boot.combos?.length) {
+              combosStats.value = boot.combos;
+              combosOptions.value = boot.combos.map((c) => ({
+                label: `${comboName(c)}（${c.total}）`,
+                value: `${c.exam_type}|${c.candidate_type}|${c.admission_year}`,
+              }));
+              const firstKey = combosOptions.value[0]?.value ?? '';
+              if (firstKey) {
+                filter.value.combo = firstKey;
+                activeCombo.value = firstKey;
+              }
+            }
+          }
           const res = await getExamParamList({
             ...parseCombo(filter.value.combo),
             ...(filter.value.status === 'needs_mark' ? { status: 'needs_mark' as const } : {}),
