@@ -38,7 +38,6 @@ const props = defineProps<{ dataYear: number; items: RankRecommendItem[] }>();
 const emit = defineEmits<{
   (e: 'detail', index: number): void;
   (e: 'move', index: number, delta: number): void;
-  (e: 'open-pool'): void;
   (e: 'remove', index: number): void;
 }>();
 
@@ -114,7 +113,7 @@ function buildColumns(y: number): any[] {
 const gridOptions: any = {
   border: true,
   columns: buildColumns(props.dataYear || 0),
-  emptyText: '志愿表为空——点「打开候选池」挑选院校专业',
+  emptyText: '志愿表为空——点上方「打开候选池」挑选院校专业',
   // 🔴 项目约定：关分页（志愿表不分页）
   pagerConfig: { enabled: false },
   rowConfig: { keyField: 'admission_data_id' },
@@ -175,8 +174,5 @@ watch(
         <AButton danger size="small" @click.stop="emit('remove', row.seq - 1)">删</AButton>
       </template>
     </Grid>
-    <div v-if="rows.length === 0" class="p-3 text-center">
-      <AButton type="primary" @click="emit('open-pool')">打开候选池</AButton>
-    </div>
   </div>
 </template>

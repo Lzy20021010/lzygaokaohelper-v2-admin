@@ -549,7 +549,6 @@ function favoriteToPlan(item: RankRecommendItem) {
       :items="volunteers"
       @detail="openDetail"
       @move="moveRow"
-      @open-pool="openPool"
       @remove="removeRow"
     />
 

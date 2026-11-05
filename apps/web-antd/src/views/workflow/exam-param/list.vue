@@ -11,7 +11,7 @@
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { ComboStat, ExamYearParam, ParamStatus } from '#/api/workflow/exam-param';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import { Page, useVbenModal } from '@vben/common-ui';
 import { ClipboardCheck, SlidersHorizontal } from '@vben/icons';
@@ -192,16 +192,13 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
           });
           if (res.combos?.length) {
             combosStats.value = res.combos;
-            combosOptions.value = [
-              { label: '全部组合', value: '' },
-              ...res.combos.map((c) => ({
-                label: `${comboName(c)}（${c.total}）`,
-                value: `${c.exam_type}|${c.candidate_type}|${c.admission_year}`,
-              })),
-            ];
+            combosOptions.value = res.combos.map((c) => ({
+              label: `${comboName(c)}（${c.total}）`,
+              value: `${c.exam_type}|${c.candidate_type}|${c.admission_year}`,
+            }));
           }
           return {
-            items: (res.results ?? []).map((r) => ({ ...r, param_label: filter.value.combo ? labelOf(r) : comboName(r) + ' · ' + labelOf(r) })),
+            items: (res.results ?? []).map((r) => ({ ...r, param_label: labelOf(r) })),
             total: res.count ?? 0,
           };
         } catch {
@@ -215,19 +212,35 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
 };
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
-// ===== 组合分组（IA/SA：顶部 Tab 分治；选全部时跨组合展示并带分组标识） =====
-const comboTabs = computed(() => [
-  { key: '__all__', label: '全部组合' },
-  ...combosOptions.value
-    .filter((o) => o.value !== '')
-    .map((o) => ({ key: o.value, label: o.label })),
-]);
-const activeCombo = ref<string>('__all__');
+// ===== 组合分组（IA/SA：顶部 Tab 分治；无跨组合视图，恒落具体组合） =====
+const comboTabs = computed(() =>
+  combosOptions.value.map((o) => ({ key: o.value, label: o.label })),
+);
+const activeCombo = ref<string>('');
 function onComboChange(key: string) {
-  activeCombo.value = key ?? '__all__';
-  filter.value.combo = activeCombo.value === '__all__' ? '' : activeCombo.value;
+  activeCombo.value = key ?? '';
+  filter.value.combo = activeCombo.value;
   void gridApi.reload();
 }
+
+/**
+ * 🔴 删「全部组合」后必补：组合列表就绪即落第一个组合。
+ * 否则首屏 filter.combo 为空 ⇒ 后端返回全量 21 行待人工，与「已删跨组合视图」自相矛盾。
+ * 本 watch 在 gridApi 之后定义，immediate 时列表为空会直接 return，等 query 回填后再设值并 reload。
+ */
+watch(
+  comboTabs,
+  (tabs) => {
+    if (tabs.length === 0) return;
+    if (tabs.some((t) => t.key === activeCombo.value)) return;
+    const first = tabs[0];
+    if (!first) return;
+    activeCombo.value = first.key;
+    filter.value.combo = first.key;
+    void gridApi.reload();
+  },
+  { immediate: true },
+);
 
 async function onStatusChange(v: 'all' | 'needs_mark') {
   filter.value.status = v;
