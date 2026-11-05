@@ -77,10 +77,10 @@ const ACTION_TEXT: Record<string, string> = {
 </script>
 
 <template>
-  <div class="delivery-tab">
-    <div class="dv-card">
-      <div class="dv-title">交付动作</div>
-      <div class="dv-actions">
+  <div class="flex flex-col gap-6">
+    <div class="rounded-lg border border-border bg-card p-6">
+      <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">交付动作</h2>
+      <div class="flex flex-wrap items-center gap-3">
         <ASelect
           v-model:value="selectedPlan"
           :options="planOptions"
@@ -91,26 +91,32 @@ const ACTION_TEXT: Record<string, string> = {
         <AButton type="primary" @click="goExport">导出方案</AButton>
         <AButton @click="goReport">AIGC 报告</AButton>
       </div>
-      <div class="dv-note">
+      <p class="mt-4 text-sm text-muted-foreground">
         导出跳转将携带 export_format={{ exportFormat }}；报告页支持解读/建议/话术三类。
-      </div>
+      </p>
     </div>
 
-    <div class="dv-card">
-      <div class="dv-title">服务记录时间线（只读）</div>
-      <div v-if="props.progress" class="dv-timeline">
-        <div class="dv-current">
+    <div class="rounded-lg border border-border bg-card p-6">
+      <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
+        服务记录时间线（只读）
+      </h2>
+      <div v-if="props.progress">
+        <div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
           当前状态：<ATag color="blue">{{ props.progress.status_display ?? props.progress.status }}</ATag>
-          <span v-if="props.progress.last_contact" class="dv-meta">
+          <span v-if="props.progress.last_contact" class="text-muted-foreground">
             最后联系 {{ props.progress.last_contact }}
           </span>
-          <span v-if="props.progress.next_step" class="dv-meta">
+          <span v-if="props.progress.next_step" class="text-muted-foreground">
             下一步 {{ props.progress.next_step }}
           </span>
         </div>
-        <div v-for="(h, i) in timeline" :key="i" class="dv-hist">
-          <span class="dv-hist-time">{{ h.timestamp }}</span>
-          <span class="dv-hist-body">
+        <div
+          v-for="(h, i) in timeline"
+          :key="i"
+          class="flex gap-3 border-b border-dashed border-border py-3 text-sm"
+        >
+          <span class="w-[180px] shrink-0 text-muted-foreground">{{ h.timestamp }}</span>
+          <span class="flex items-center gap-2">
             {{ ACTION_TEXT[h.action] ?? h.action }}
             <template v-if="h.from_status || h.to_status">
               {{ h.from_status ?? '—' }} → {{ h.to_status ?? '—' }}
@@ -118,74 +124,17 @@ const ACTION_TEXT: Record<string, string> = {
             <ATag v-if="h.status_display" size="small">{{ h.status_display }}</ATag>
           </span>
         </div>
-        <AEmpty v-if="timeline.length === 0" :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="暂无状态变更记录" />
+        <AEmpty
+          v-if="timeline.length === 0"
+          :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
+          description="暂无状态变更记录"
+        />
       </div>
-      <AEmpty v-else :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="尚未创建服务进度记录（状态推进请在「服务进度」页操作）" />
+      <AEmpty
+        v-else
+        :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
+        description="尚未创建服务进度记录（状态推进请在「服务进度」页操作）"
+      />
     </div>
   </div>
 </template>
-
-<style scoped>
-.delivery-tab {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dv-card {
-  padding: 12px 16px;
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-}
-
-.dv-title {
-  margin-bottom: 8px;
-  font-weight: 600;
-}
-
-.dv-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.dv-note {
-  margin-top: 8px;
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.dv-current {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.dv-meta {
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
-}
-
-.dv-hist {
-  display: flex;
-  gap: 12px;
-  padding: 6px 0;
-  font-size: 12px;
-  border-bottom: 1px dashed hsl(var(--border));
-}
-
-.dv-hist-time {
-  width: 180px;
-  color: hsl(var(--muted-foreground));
-}
-
-.dv-hist-body {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-</style>

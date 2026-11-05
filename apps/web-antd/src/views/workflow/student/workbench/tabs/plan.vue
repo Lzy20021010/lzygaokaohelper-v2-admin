@@ -504,7 +504,7 @@ function favoriteToPlan(item: RankRecommendItem) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-6">
     <FilterPanel
       v-model:modelValue="filters"
       :band-counts="bandCounts"
@@ -515,13 +515,13 @@ function favoriteToPlan(item: RankRecommendItem) {
       @reset="resetFilters"
     />
 
-    <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-3 py-2">
+    <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-5 py-3">
       <span class="flex gap-1">
         <AButton size="small" type="primary">专科批</AButton>
         <AButton disabled size="small">本科批（待接入）</AButton>
       </span>
       <span class="font-semibold">已填 {{ volunteers.length }}/40</span>
-      <span class="text-xs text-muted-foreground">
+      <span class="text-sm text-muted-foreground">
         冲 {{ volunteerCounts.rush }} · 稳 {{ volunteerCounts.stable }} ·
         保 {{ volunteerCounts.safe }} · 垫 {{ volunteerCounts.pillow }}
       </span>
@@ -541,8 +541,8 @@ function favoriteToPlan(item: RankRecommendItem) {
       </ATooltip>
     </div>
 
-    <div v-if="fetchError" class="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">{{ fetchError }}</div>
-    <div v-if="addHint" class="rounded-md border border-success/40 bg-success/10 px-2.5 py-1.5 text-xs text-success">{{ addHint }}</div>
+    <div v-if="fetchError" class="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">{{ fetchError }}</div>
+    <div v-if="addHint" class="rounded-md border border-success/40 bg-success/10 px-2.5 py-1.5 text-sm text-success">{{ addHint }}</div>
 
     <VolunteerTable
       :data-year="dataYear"

@@ -24,18 +24,18 @@ const BAND_META: Record<string, { color: string; text: string }> = {
 
 <template>
   <div v-if="props.favorites.length > 0" class="rounded-lg border border-border">
-    <div class="rounded-t-lg bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground">
+    <div class="rounded-t-lg bg-muted px-3 py-2 text-sm font-semibold text-muted-foreground">
       收藏（{{ props.favorites.length }}）· 反复比对用，保存时进 content.favorites
     </div>
     <div
-      class="grid grid-cols-[1.4fr_1.2fr_0.5fr_0.8fr_1.2fr] items-center gap-1.5 border-b border-border bg-muted px-3 py-1 text-xs font-semibold"
+      class="grid grid-cols-[1.4fr_1.2fr_0.5fr_0.8fr_1.2fr] items-center gap-1.5 border-b border-border bg-muted px-3 py-1 text-sm font-semibold"
     >
       <span>院校</span><span>专业</span><span>档位</span><span>参考位次</span><span>操作</span>
     </div>
     <div
       v-for="(f, i) in props.favorites"
       :key="f.admission_data_id ?? i"
-      class="grid grid-cols-[1.4fr_1.2fr_0.5fr_0.8fr_1.2fr] items-center gap-1.5 border-b border-border px-3 py-1 text-xs"
+      class="grid grid-cols-[1.4fr_1.2fr_0.5fr_0.8fr_1.2fr] items-center gap-1.5 border-b border-border px-3 py-1 text-sm"
     >
       <span :title="f.university?.name">{{ f.university?.name ?? '—' }}</span>
       <span :title="f.major?.name">{{ f.major?.name ?? '—' }}</span>

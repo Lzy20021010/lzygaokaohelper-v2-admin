@@ -86,8 +86,8 @@ const extra = computed<any>(() => (props.item as any) ?? {});
     <template v-if="props.item">
       <div class="mb-4">
         <div class="mb-2 font-semibold">三年走势（位次，条越长位次越靠前）</div>
-        <div v-if="onlyOneYear" class="mb-1.5 text-xs text-yellow-600">仅 {{ onlyOneYear }} 年数据</div>
-        <div v-for="(h, i) in history" :key="i" class="mb-1 flex items-center gap-2 text-xs">
+        <div v-if="onlyOneYear" class="mb-1.5 text-sm text-yellow-600">仅 {{ onlyOneYear }} 年数据</div>
+        <div v-for="(h, i) in history" :key="i" class="mb-1 flex items-center gap-2 text-sm">
           <span class="w-10">{{ h.year ?? '—' }}</span>
           <span class="flex-1">
             <span
@@ -96,13 +96,13 @@ const extra = computed<any>(() => (props.item as any) ?? {});
               :style="{ width: barWidth(h.admission_rank) }"
             ></span>
             <!-- 🔴 缺值留空，不补值 -->
-            <span v-else class="text-xs text-muted-foreground">缺</span>
+            <span v-else class="text-sm text-muted-foreground">缺</span>
           </span>
           <span class="w-[170px] text-muted-foreground">
             位次 {{ dash(h.admission_rank) }} / 最低分 {{ dash(h.lowest_score) }}
           </span>
         </div>
-        <div v-if="history.length === 0" class="text-xs text-muted-foreground">
+        <div v-if="history.length === 0" class="text-sm text-muted-foreground">
           无走势数据（关键词通道行不含三年历史）
         </div>
       </div>
@@ -138,7 +138,7 @@ const extra = computed<any>(() => (props.item as any) ?? {});
         <ADescriptionsItem label="数据来源">{{ dash(extra.source ?? 'rank-recommend 位次通道') }}</ADescriptionsItem>
       </ADescriptions>
 
-      <div class="mt-3 text-xs text-muted-foreground">
+      <div class="mt-3 text-sm text-muted-foreground">
         档位＝当年实际，参考位次＝前一年折算，两者可能不一致（正常现象）。
       </div>
     </template>

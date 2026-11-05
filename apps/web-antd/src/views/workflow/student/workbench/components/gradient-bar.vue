@@ -57,17 +57,17 @@ const warns = computed(() => {
           {{ b.label }} {{ props.counts[b.key] }}
         </div>
       </template>
-      <div v-else class="flex items-center px-3 text-xs text-muted-foreground">
+      <div v-else class="flex items-center px-3 text-sm text-muted-foreground">
         尚未填入志愿（0/40）
       </div>
     </div>
-    <div class="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+    <div class="mt-1.5 flex items-center gap-2 text-sm text-muted-foreground">
       档位＝当年实际，参考位次＝前一年折算
     </div>
     <div
       v-for="(w, i) in warns"
       :key="i"
-      class="mt-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-warning"
+      class="mt-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-sm text-warning"
     >
       {{ w }}
     </div>

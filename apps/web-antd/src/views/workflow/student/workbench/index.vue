@@ -123,7 +123,7 @@ onMounted(loadAll);
 </script>
 
 <template>
-  <Page content-class="p-5" title="考生工作台">
+  <Page content-class="p-6" title="考生工作台">
     <template #extra>
       <AButton @click="router.push(`/workflow/students/${studentId}/detail`)">
         <ArrowLeft :size="16" />

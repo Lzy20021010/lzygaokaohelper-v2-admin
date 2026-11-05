@@ -115,14 +115,14 @@ const planRows = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+  <div class="space-y-6">
+    <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <!-- A 画像卡 -->
-      <div class="rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-3 text-base font-semibold">考生画像</h2>
+      <div class="rounded-lg border border-border bg-card p-6">
+        <h2 class="mb-4 text-base font-semibold">考生画像</h2>
         <div class="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
           <div v-for="r in profileRows" :key="r.k" class="min-w-0">
-            <div class="text-xs text-muted-foreground">{{ r.k }}</div>
+            <div class="text-sm text-muted-foreground">{{ r.k }}</div>
             <div class="truncate text-sm font-medium" :title="r.v">{{ r.v }}</div>
           </div>
         </div>
@@ -135,18 +135,18 @@ const planRows = computed(() =>
       </div>
 
       <!-- B 意向摘要卡 -->
-      <div class="rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-3 text-base font-semibold">意向摘要</h2>
+      <div class="rounded-lg border border-border bg-card p-6">
+        <h2 class="mb-4 text-base font-semibold">意向摘要</h2>
         <template v-if="hasDemand">
-          <div class="mb-3">
-            <div class="mb-1 text-xs text-muted-foreground">专业偏好 Top3</div>
+          <div class="mb-4">
+            <div class="mb-1 text-sm text-muted-foreground">专业偏好 Top3</div>
             <div class="flex flex-wrap gap-2">
               <ATag v-for="m in majorTop3" :key="m" color="blue">{{ m }}</ATag>
               <span v-if="majorTop3.length === 0" class="text-sm">{{ DASH }}</span>
             </div>
           </div>
-          <div class="mb-3">
-            <div class="mb-1 text-xs text-muted-foreground">地域偏好 Top3</div>
+          <div class="mb-4">
+            <div class="mb-1 text-sm text-muted-foreground">地域偏好 Top3</div>
             <div class="flex flex-wrap gap-2">
               <ATag v-for="r in regionTop3" :key="r">{{ r }}</ATag>
               <span v-if="regionTop3.length === 0" class="text-sm">{{ DASH }}</span>
@@ -154,15 +154,15 @@ const planRows = computed(() =>
           </div>
           <div class="grid grid-cols-3 gap-x-4 gap-y-2">
             <div>
-              <div class="text-xs text-muted-foreground">学费上限</div>
+              <div class="text-sm text-muted-foreground">学费上限</div>
               <div class="text-sm font-medium">{{ tuitionMax }}</div>
             </div>
             <div>
-              <div class="text-xs text-muted-foreground">风险偏好</div>
+              <div class="text-sm text-muted-foreground">风险偏好</div>
               <div class="text-sm font-medium">{{ riskTol }}</div>
             </div>
             <div>
-              <div class="text-xs text-muted-foreground">职业目标</div>
+              <div class="text-sm text-muted-foreground">职业目标</div>
               <div class="truncate text-sm font-medium" :title="careerGoal">
                 {{ careerGoal }}
               </div>
@@ -176,8 +176,8 @@ const planRows = computed(() =>
       </div>
 
       <!-- C 阶段待办 -->
-      <div class="rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-3 text-base font-semibold">当前待办</h2>
+      <div class="rounded-lg border border-border bg-card p-6">
+        <h2 class="mb-4 text-base font-semibold">当前待办</h2>
         <template v-if="nextStage">
           <div class="flex items-center gap-3">
             <ATag color="orange">待完成</ATag>
@@ -202,14 +202,14 @@ const planRows = computed(() =>
             去交付
           </AButton>
         </div>
-        <div class="mt-3 text-xs text-muted-foreground">
+        <div class="mt-3 text-sm text-muted-foreground">
           🔒 阶段状态由咨询师在「服务进度」页推进，工作台内动作不会自动改状态。
         </div>
       </div>
 
       <!-- D 方案版本 -->
-      <div class="rounded-lg border border-border bg-card p-5">
-        <div class="mb-3 flex items-center">
+      <div class="rounded-lg border border-border bg-card p-6">
+        <div class="mb-4 flex items-center">
           <h2 class="text-base font-semibold">方案版本</h2>
           <div class="ml-auto flex gap-2">
             <AButton size="small" @click="emit('go-route', `/workflow/students/${sid}/orders`)">
@@ -223,7 +223,7 @@ const planRows = computed(() =>
         <div v-if="planRows.length > 0" class="overflow-hidden rounded border border-border">
           <table class="w-full text-sm">
             <thead>
-              <tr class="bg-muted text-left text-xs text-muted-foreground">
+              <tr class="bg-muted text-left text-sm text-muted-foreground">
                 <th class="px-3 py-2 font-medium">方案名</th>
                 <th class="px-3 py-2 font-medium">类型</th>
                 <th class="px-3 py-2 font-medium">创建时间</th>

@@ -202,9 +202,9 @@ function afterOpenChange(v: boolean) {
         />
         <AButton :loading="searching" size="small" @click="doSearch">搜索</AButton>
       </div>
-      <span class="text-xs text-primary">已加入 {{ picked.size }} 条</span>
+      <span class="text-sm text-primary">已加入 {{ picked.size }} 条</span>
     </div>
-    <div v-if="searchError" class="mb-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-600">
+    <div v-if="searchError" class="mb-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-sm text-red-600">
       {{ searchError }}
     </div>
     <ATabs v-model:activeKey="activeBand" size="small">
@@ -215,11 +215,11 @@ function afterOpenChange(v: boolean) {
       <ATabPane key="pillow" :tab="bandLabel('pillow')" />
     </ATabs>
     <div class="max-h-[52vh] overflow-auto rounded-md border border-border">
-      <div class="grid grid-cols-[1.4fr_1.2fr_0.6fr_0.7fr_0.8fr_0.9fr_0.5fr_0.8fr] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-xs font-semibold">
+      <div class="grid grid-cols-[1.4fr_1.2fr_0.6fr_0.7fr_0.8fr_0.9fr_0.5fr_0.8fr] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-sm font-semibold">
         <span>院校</span><span>专业</span><span>计划数</span><span>学费</span>
         <span>去年最低分</span><span>去年最低位次</span><span>档位</span><span>操作</span>
       </div>
-      <div v-for="c in filtered" :key="c.key" class="grid grid-cols-[1.4fr_1.2fr_0.6fr_0.7fr_0.8fr_0.9fr_0.5fr_0.8fr] items-center gap-1.5 border-b border-border px-2 py-1 text-xs">
+      <div v-for="c in filtered" :key="c.key" class="grid grid-cols-[1.4fr_1.2fr_0.6fr_0.7fr_0.8fr_0.9fr_0.5fr_0.8fr] items-center gap-1.5 border-b border-border px-2 py-1 text-sm">
         <span :title="c.uni">{{ c.uni }}</span>
         <span :title="c.major">{{ c.major }}</span>
         <span>{{ c.plan ?? '—' }}</span>

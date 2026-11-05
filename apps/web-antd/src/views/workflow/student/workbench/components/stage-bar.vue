@@ -20,7 +20,7 @@ defineProps<{ stages: StageItem[] }>();
     >
       <div class="flex items-center">
         <span
-          class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border text-xs"
+          class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border text-sm"
           :class="
             s.done
               ? 'border-primary bg-primary text-primary-foreground'
@@ -36,7 +36,7 @@ defineProps<{ stages: StageItem[] }>();
         ></span>
       </div>
       <div
-        class="mt-1 text-center text-xs"
+        class="mt-1 text-center text-sm"
         :class="s.done ? 'text-primary' : 'text-muted-foreground'"
       >
         {{ s.label }}

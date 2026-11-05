@@ -135,7 +135,7 @@ const natureChips = computed(() => {
   <div class="rounded-lg border border-border bg-card px-4 py-3">
     <div class="mb-2 flex items-center gap-3">
       <span class="font-semibold">筛选区</span>
-      <span class="flex-1 text-xs text-muted-foreground">
+      <span class="flex-1 text-sm text-muted-foreground">
         冲 {{ props.bandCounts?.rush ?? '—' }} ·
         稳 {{ props.bandCounts?.stable ?? '—' }} ·
         保 {{ props.bandCounts?.safe ?? '—' }} ·
@@ -150,7 +150,7 @@ const natureChips = computed(() => {
     </div>
 
     <div class="flex gap-3 py-1">
-      <span class="w-[84px] shrink-0 text-right text-xs leading-6 text-muted-foreground">省份</span>
+      <span class="w-[84px] shrink-0 text-right text-sm leading-6 text-muted-foreground">省份</span>
       <span class="flex flex-wrap items-center gap-1">
         <ACheckableTag
           v-for="r in regionChips"
@@ -160,12 +160,12 @@ const natureChips = computed(() => {
         >
           {{ r }}
         </ACheckableTag>
-        <span v-if="regionChips.length === 0" class="text-xs text-muted-foreground">（暂无，档案与候选集均无省份）</span>
+        <span v-if="regionChips.length === 0" class="text-sm text-muted-foreground">（暂无，档案与候选集均无省份）</span>
       </span>
     </div>
 
     <div class="flex gap-3 py-1">
-      <span class="w-[84px] shrink-0 text-right text-xs leading-6 text-muted-foreground">院校层次</span>
+      <span class="w-[84px] shrink-0 text-right text-sm leading-6 text-muted-foreground">院校层次</span>
       <span class="flex flex-wrap items-center gap-1">
         <ACheckableTag
           v-for="lv in levelChips"
@@ -175,12 +175,12 @@ const natureChips = computed(() => {
         >
           {{ lv }}
         </ACheckableTag>
-        <span v-if="levelChips.length === 0" class="text-xs text-muted-foreground">（暂无）</span>
+        <span v-if="levelChips.length === 0" class="text-sm text-muted-foreground">（暂无）</span>
       </span>
     </div>
 
     <div class="flex gap-3 py-1">
-      <span class="w-[84px] shrink-0 text-right text-xs leading-6 text-muted-foreground">办学性质</span>
+      <span class="w-[84px] shrink-0 text-right text-sm leading-6 text-muted-foreground">办学性质</span>
       <span class="flex flex-wrap items-center gap-1">
         <ACheckableTag
           v-for="n in natureChips"
@@ -190,14 +190,14 @@ const natureChips = computed(() => {
         >
           {{ n }}
         </ACheckableTag>
-        <span v-if="natureChips.length === 0" class="text-xs text-muted-foreground">（暂无）</span>
+        <span v-if="natureChips.length === 0" class="text-sm text-muted-foreground">（暂无）</span>
       </span>
     </div>
 
     <FilterForm />
 
     <div v-if="(props.majorSuggestions ?? []).length > 0" class="flex gap-3 py-1">
-      <span class="w-[84px] shrink-0 text-right text-xs leading-6 text-muted-foreground">推荐关键词</span>
+      <span class="w-[84px] shrink-0 text-right text-sm leading-6 text-muted-foreground">推荐关键词</span>
       <span class="flex flex-wrap items-center gap-1">
         <ACheckableTag
           v-for="m in props.majorSuggestions ?? []"
@@ -210,7 +210,7 @@ const natureChips = computed(() => {
       </span>
     </div>
 
-    <div class="mt-2 text-xs text-muted-foreground">
+    <div class="mt-2 text-sm text-muted-foreground">
       筛选条件只影响「打开候选池」时的候选集，不会改动已填入志愿表的行。
     </div>
   </div>

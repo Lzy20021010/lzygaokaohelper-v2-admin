@@ -60,7 +60,7 @@ const items = computed(() => {
       :key="it.k"
       class="flex flex-col whitespace-nowrap leading-tight"
     >
-      <span class="text-xs text-muted-foreground">{{ it.k }}</span>
+      <span class="text-sm text-muted-foreground">{{ it.k }}</span>
       <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
     </div>
   </div>
