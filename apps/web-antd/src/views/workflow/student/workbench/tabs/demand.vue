@@ -282,6 +282,37 @@ function moveMajor(index: number, delta: number) {
   [list[index], list[target]] = [list[target]!, list[index]!];
 }
 
+// ===== 专业偏好手动录入（{ name, pri } 两字段；cat/lvl/conf 由 AI 分析填充，手动录入留空）=====
+const newMajorName = ref('');
+const newMajorPri = ref<number | undefined>();
+
+function addMajor() {
+  const name = String(newMajorName.value ?? '').trim();
+  if (!name) {
+    message.warning('请填写专业名');
+    return;
+  }
+  if (majors.value.some((m) => m.name === name)) {
+    message.warning('该专业已在列表中');
+    return;
+  }
+  const maxPri = majors.value.reduce((mx, m) => Math.max(mx, m.pri ?? 0), 0);
+  majors.value.push({
+    cat: '',
+    // 手动录入没有置信度：置 null 让表格显示「—」（类型标 number，故用 as any 过编译，勿改类型定义）
+    conf: null as any,
+    lvl: '',
+    name,
+    pri: newMajorPri.value ?? maxPri + 1,
+  });
+  newMajorName.value = '';
+  newMajorPri.value = undefined;
+}
+
+function removeMajor(index: number) {
+  majors.value.splice(index, 1);
+}
+
 function addRegion() {
   const maxPri = regions.value.reduce((m, r) => Math.max(m, r.pri ?? 0), 0);
   regions.value.push({ cty: null, lvl: '', pri: maxPri + 1, prv: '', rsn: '' });
@@ -319,21 +350,6 @@ function removeRegion(index: number) {
       <DemandForm />
 
       <div class="mt-4 flex items-center gap-3">
-        <span class="text-sm text-muted-foreground">招生年份</span>
-        <AInputNumber
-          v-model:value="year"
-          :max="2100"
-          :min="2000"
-          controls-position="right"
-          placeholder="默认取考生年份"
-          style="width: 160px"
-        />
-      </div>
-
-      <div class="mt-4 flex items-center gap-3">
-        <AButton :loading="analyzing" type="primary" @click="startAnalysis">
-          开始分析
-        </AButton>
         <AButton :loading="saving" @click="saveManualEdits">保存修正</AButton>
       </div>
 
@@ -344,7 +360,7 @@ function removeRegion(index: number) {
             <p class="font-medium"><strong>使用说明：</strong></p>
             <ul class="mt-2 list-inside list-disc space-y-1">
               <li>这里记录的是考生提出的原始需求文本</li>
-              <li>点击「开始分析」会调用 AI 需求量化分析，并把结果回写档案</li>
+              <li>点击「执行 AI 分析」会调用 AI 需求量化分析，并把结果回写档案</li>
               <li>咨询备注为选填，保存后不会丢失</li>
             </ul>
           </div>
@@ -353,11 +369,18 @@ function removeRegion(index: number) {
     </div>
 
     <!-- AI分析结果（含可编辑专业/地域偏好） -->
-    <div v-if="hasResult" class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 flex items-center text-base font-semibold">
-        <Sun class="mr-2 size-4" />
-        AI分析结果
-      </h2>
+    <!-- 🔴 常驻卡：分析按钮必须在这里，若沿用 v-if="hasResult" 则首次分析前按钮永远不会出现 ⇒ 死锁 -->
+    <div class="rounded-lg border border-border bg-card p-6">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="flex items-center text-base font-semibold">
+          <Sun class="mr-2 size-4" />
+          AI分析结果
+        </h2>
+        <AButton :loading="analyzing" type="primary" @click="startAnalysis">
+          执行 AI 分析
+        </AButton>
+      </div>
+      <template v-if="hasResult">
       <div class="mb-2 text-sm text-muted-foreground">
         策略：{{ strategyLabel }}
         <template v-if="result">
@@ -398,25 +421,42 @@ function removeRegion(index: number) {
         </ADescriptionsItem>
       </ADescriptions>
 
-      <!-- 专业偏好（可上下移） -->
+      <!-- 专业偏好（可手动录入 / 上下移 / 删除） -->
       <div class="mt-4">
         <h3 class="mb-2 text-sm font-semibold">专业偏好</h3>
+        <div class="mb-3 flex flex-wrap items-center gap-3">
+          <AInput
+            v-model:value="newMajorName"
+            placeholder="专业名"
+            style="width: 240px"
+            @press-enter="addMajor"
+          />
+          <AInputNumber
+            v-model:value="newMajorPri"
+            :min="1"
+            controls-position="right"
+            placeholder="优先级"
+            style="width: 110px"
+          />
+          <AButton type="primary" ghost @click="addMajor">新增专业</AButton>
+        </div>
         <div class="divide-y divide-border rounded-lg border border-border">
           <div
             v-for="(m, i) in majors"
             :key="`${m.name}-${i}`"
-            class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
+            class="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"
           >
             <span class="font-medium">{{ m.name }}</span>
             <span class="text-muted-foreground">{{ dash(m.cat) }} · {{ dash(m.lvl) }}</span>
             <span class="text-muted-foreground">
               优先级 {{ m.pri }} · 置信度 {{ m.conf == null ? '—' : Number(m.conf).toFixed(2) }}
             </span>
-            <span class="ml-auto flex gap-1">
+            <span class="ml-auto flex gap-2">
               <AButton :disabled="i === 0" size="small" @click="moveMajor(i, -1)">↑</AButton>
               <AButton :disabled="i === majors.length - 1" size="small" @click="moveMajor(i, 1)">
                 ↓
               </AButton>
+              <AButton danger size="small" @click="removeMajor(i)">删</AButton>
             </span>
           </div>
           <AEmpty
@@ -462,6 +502,14 @@ function removeRegion(index: number) {
         </div>
         <AButton class="mt-2" size="small" @click="addRegion">新增地域</AButton>
       </div>
+      </template>
+      <div v-else class="rounded-lg border-2 border-dashed border-border bg-card px-6 py-10 text-center">
+        <CircleHelp class="mx-auto mb-3 size-10 text-muted-foreground" />
+        <p class="mb-2 text-card-foreground">尚未进行 AI 智能分析</p>
+        <p class="text-sm text-muted-foreground">
+          在「原始需求」填写需求后，点击右上角「执行 AI 分析」
+        </p>
+      </div>
     </div>
 
     <!-- AI地理推荐（只读） -->
@@ -484,15 +532,6 @@ function removeRegion(index: number) {
       </ADescriptions>
     </div>
 
-    <!-- 未进行分析的提示 -->
-    <div
-      v-if="!hasResult && !resultError"
-      class="rounded-lg border-2 border-dashed border-border bg-card p-8 text-center"
-    >
-      <CircleHelp class="mx-auto mb-3 size-10 text-muted-foreground" />
-      <p class="mb-2 text-card-foreground">尚未进行AI智能分析</p>
-      <p class="text-sm text-muted-foreground">输入原始需求后点击「开始分析」</p>
-    </div>
     <div
       v-if="resultError"
       class="rounded border border-border bg-card px-3 py-2 text-sm text-card-foreground"
