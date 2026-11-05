@@ -411,12 +411,6 @@ function handleView(record: Student) {
   router.push(`/workflow/students/${record.id}/detail`);
 }
 
-// 编辑
-function handleEdit(record: Student) {
-  router.push(`/workflow/students/${record.id}/edit`);
-}
-
-
 // 删除
 async function handleDelete(record: Student) {
   try {
@@ -496,15 +490,6 @@ onMounted(async () => {
                 <Eye :size="14" />
                 查看
               </AButton>
-              <AButton
-                type="primary"
-                size="small"
-                @click="handleEdit(row as Student)"
-              >
-                <UserRoundPen :size="14" />
-                编辑
-              </AButton>
-
               <APopconfirm
                 title="确认删除该考生吗？"
                 ok-text="确定"
