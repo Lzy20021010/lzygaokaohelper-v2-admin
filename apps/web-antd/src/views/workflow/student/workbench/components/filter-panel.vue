@@ -28,6 +28,8 @@ const emit = defineEmits<{
 
 const [FilterForm, formApi] = useVbenForm({
   layout: 'horizontal',
+  // [4<4>] 表单仅作输入容器：关掉自带的重置/提交按钮（与头部「重置」重复）
+  showDefaultActions: false,
   commonConfig: {
     componentProps: {
       class: 'w-full',
@@ -132,9 +134,9 @@ const natureChips = computed(() => {
 </script>
 
 <template>
-  <div class="rounded-lg border border-border bg-card px-4 py-3">
+  <div class="rounded-lg border border-border bg-card p-6">
     <div class="mb-2 flex items-center gap-3">
-      <span class="font-semibold">筛选区</span>
+      <h2 class="text-base font-semibold">筛选区</h2>
       <span class="flex-1 text-sm text-muted-foreground">
         冲 {{ props.bandCounts?.rush ?? '—' }} ·
         稳 {{ props.bandCounts?.stable ?? '—' }} ·
@@ -142,8 +144,8 @@ const natureChips = computed(() => {
         垫 {{ props.bandCounts?.pillow ?? '—' }}
       </span>
       <span class="flex gap-2">
-        <AButton size="small" @click="emit('reset')">重置</AButton>
-        <AButton :loading="props.loading" size="small" type="primary" @click="emit('open-pool')">
+        <AButton @click="emit('reset')">重置</AButton>
+        <AButton :loading="props.loading" type="primary" @click="emit('open-pool')">
           打开候选池
         </AButton>
       </span>

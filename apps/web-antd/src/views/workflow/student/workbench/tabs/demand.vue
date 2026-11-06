@@ -336,7 +336,7 @@ function removeRegion(index: number) {
       class="flex items-center gap-3 rounded border border-border bg-card px-3 py-2 text-sm text-card-foreground"
     >
       <span>分析已完成，但档案回写失败，请重试保存。</span>
-      <AButton :loading="saving" danger size="small" @click="saveManualEdits">
+      <AButton :loading="saving" danger @click="saveManualEdits">
         重试保存
       </AButton>
     </div>
@@ -349,32 +349,18 @@ function removeRegion(index: number) {
       </h2>
       <DemandForm />
 
-      <div class="mt-4 flex items-center gap-3">
-        <AButton :loading="saving" @click="saveManualEdits">保存修正</AButton>
-      </div>
 
-      <div class="mt-4 rounded-lg bg-primary/5 p-4">
-        <div class="flex items-start">
-          <Info class="mr-2 mt-0.5 size-4 text-primary" />
-          <div class="text-sm text-card-foreground">
-            <p class="font-medium"><strong>使用说明：</strong></p>
-            <ul class="mt-2 list-inside list-disc space-y-1">
-              <li>这里记录的是考生提出的原始需求文本</li>
-              <li>点击「执行 AI 分析」会调用 AI 需求量化分析，并把结果回写档案</li>
-              <li>咨询备注为选填，保存后不会丢失</li>
-            </ul>
-          </div>
-        </div>
-      </div>
+
+
     </div>
 
-    <!-- AI分析结果（含可编辑专业/地域偏好） -->
+    <!-- AI分析（含可编辑专业/地域偏好） -->
     <!-- 🔴 常驻卡：分析按钮必须在这里，若沿用 v-if="hasResult" 则首次分析前按钮永远不会出现 ⇒ 死锁 -->
     <div class="rounded-lg border border-border bg-card p-6">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 class="flex items-center text-base font-semibold">
           <Sun class="mr-2 size-4" />
-          AI分析结果
+          AI分析
         </h2>
         <AButton :loading="analyzing" type="primary" @click="startAnalysis">
           执行 AI 分析
@@ -452,11 +438,11 @@ function removeRegion(index: number) {
               优先级 {{ m.pri }} · 置信度 {{ m.conf == null ? '—' : Number(m.conf).toFixed(2) }}
             </span>
             <span class="ml-auto flex gap-2">
-              <AButton :disabled="i === 0" size="small" @click="moveMajor(i, -1)">↑</AButton>
-              <AButton :disabled="i === majors.length - 1" size="small" @click="moveMajor(i, 1)">
+              <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
+              <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">
                 ↓
               </AButton>
-              <AButton danger size="small" @click="removeMajor(i)">删</AButton>
+              <AButton danger @click="removeMajor(i)">删</AButton>
             </span>
           </div>
           <AEmpty
@@ -476,23 +462,23 @@ function removeRegion(index: number) {
             :key="i"
             class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
           >
-            <AInput v-model:value="r.prv" placeholder="省份" size="small" style="width: 120px" />
-            <AInput v-model:value="r.cty" placeholder="城市" size="small" style="width: 120px" />
-            <AInput v-model:value="r.lvl" placeholder="级别" size="small" style="width: 90px" />
+            <AInput v-model:value="r.prv" placeholder="省份" style="width: 120px" />
+            <AInput v-model:value="r.cty" placeholder="城市" style="width: 120px" />
+            <AInput v-model:value="r.lvl" placeholder="级别" style="width: 90px" />
             <AInputNumber
               v-model:value="r.pri"
               :min="1"
               controls-position="right"
-              size="small"
+             
               style="width: 72px"
             />
             <AInput
               v-model:value="r.rsn"
               placeholder="原因"
-              size="small"
+             
               style="flex: 1; min-width: 140px"
             />
-            <AButton danger size="small" @click="removeRegion(i)">删</AButton>
+            <AButton danger @click="removeRegion(i)">删</AButton>
           </div>
           <AEmpty
             v-if="regions.length === 0"
@@ -500,7 +486,7 @@ function removeRegion(index: number) {
             description="暂无地域偏好"
           />
         </div>
-        <AButton class="mt-2" size="small" @click="addRegion">新增地域</AButton>
+        <AButton class="mt-2" @click="addRegion">新增地域</AButton>
       </div>
       </template>
       <div v-else class="rounded-lg border-2 border-dashed border-border bg-card px-6 py-10 text-center">

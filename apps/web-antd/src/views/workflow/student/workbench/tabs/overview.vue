@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Student, StudentProfile } from '#/api/workflow/student';
+import { BookOpenText, ClipboardCheck, SquareCheckBig, UserRoundPen } from '@vben/icons';
 
 import { computed } from 'vue';
 
@@ -38,7 +39,6 @@ const profileRows = computed(() => {
   if (!s) return [];
   return [
     { k: '性别', v: s.gender === 'M' ? '男' : s.gender === 'F' ? '女' : DASH },
-    { k: '再选科目', v: fmt(s.optional_subjects) },
     { k: '生源地', v: fmt(s.origin_area) },
     { k: '毕业高中', v: fmt(s.high_school) },
 
@@ -119,7 +119,8 @@ const planRows = computed(() =>
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <!-- A 画像卡 -->
       <div class="rounded-lg border border-border bg-card p-6">
-        <h2 class="mb-4 text-base font-semibold">考生画像</h2>
+        <h2 class="mb-4 flex items-center text-base font-semibold">
+          <UserRoundPen class="mr-2 size-4" />考生画像</h2>
         <div class="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
           <div v-for="r in profileRows" :key="r.k" class="min-w-0">
             <div class="text-sm text-muted-foreground">{{ r.k }}</div>
@@ -136,7 +137,8 @@ const planRows = computed(() =>
 
       <!-- B 意向摘要卡 -->
       <div class="rounded-lg border border-border bg-card p-6">
-        <h2 class="mb-4 text-base font-semibold">意向摘要</h2>
+        <h2 class="mb-4 flex items-center text-base font-semibold">
+          <BookOpenText class="mr-2 size-4" />意向摘要</h2>
         <template v-if="hasDemand">
           <div class="mb-4">
             <div class="mb-1 text-sm text-muted-foreground">专业偏好 Top3</div>
@@ -177,7 +179,8 @@ const planRows = computed(() =>
 
       <!-- C 阶段待办 -->
       <div class="rounded-lg border border-border bg-card p-6">
-        <h2 class="mb-4 text-base font-semibold">当前待办</h2>
+        <h2 class="mb-4 flex items-center text-base font-semibold">
+          <ClipboardCheck class="mr-2 size-4" />当前待办</h2>
         <template v-if="nextStage">
           <div class="flex items-center gap-3">
             <ATag color="orange">待完成</ATag>
@@ -210,7 +213,8 @@ const planRows = computed(() =>
       <!-- D 方案版本 -->
       <div class="rounded-lg border border-border bg-card p-6">
         <div class="mb-4 flex items-center">
-          <h2 class="text-base font-semibold">方案版本</h2>
+          <h2 class="flex items-center text-base font-semibold">
+          <SquareCheckBig class="mr-2 size-4" />方案版本</h2>
           <div class="ml-auto flex gap-2">
             <AButton size="small" @click="emit('go-route', `/workflow/students/${sid}/orders`)">
               订单管理

@@ -25,6 +25,18 @@ const isVeGs = computed(
   () => props.student?.exam_type === 'VE' && props.student?.candidate_type === 'GS',
 );
 
+// [4<2>] 再选科目代码→中文（与 list.vue / detail.vue 同一映射；空值显示「—」）
+const SUBJECT_MAP: Record<string, string> = { CH: '化学', BI: '生物', PO: '政治', GE: '地理' };
+const optionalSubjectsText = computed(() => {
+  const raw = props.student?.optional_subjects;
+  if (!raw) return DASH;
+  return raw
+    .split(/,\s*/)
+    .filter((c) => c.trim())
+    .map((c) => SUBJECT_MAP[c.trim()] || c.trim())
+    .join('、');
+});
+
 const DASH = '—';
 const fmt = (v: unknown) =>
   v === null || v === undefined || v === '' ? DASH : String(v);
@@ -36,11 +48,11 @@ const items = computed(() => {
   const list = [
     { k: '届次', v: fmt(s.admission_year) },
     { k: '考生类别', v: getEnumLabel(CANDIDATE_TYPE_OPTIONS, s.candidate_type) },
+    { k: '再选科目', v: optionalSubjectsText.value },
     { k: '分数', v: fmt(s.score) },
     { k: '位次', v: fmt(s.rank) },
   ];
   if (isVeGs.value) list.push({ k: '等位分', v: fmt(s.manual_eq_score) });
-  if (s.optional_subjects) list.push({ k: '选科', v: String(s.optional_subjects) });
   // 咨询师显示用户名；consultant_name 由后端返回（consultant 为 null 时该字段为 null）
   list.push({ k: '咨询师', v: s.consultant_name || DASH });
   return list;

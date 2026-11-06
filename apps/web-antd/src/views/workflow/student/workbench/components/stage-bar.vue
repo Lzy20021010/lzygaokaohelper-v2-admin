@@ -36,7 +36,7 @@ defineProps<{ stages: StageItem[] }>();
         ></span>
       </div>
       <div
-        class="mt-1 text-center text-sm"
+        class="mt-1 text-left text-sm"
         :class="s.done ? 'text-primary' : 'text-muted-foreground'"
       >
         {{ s.label }}

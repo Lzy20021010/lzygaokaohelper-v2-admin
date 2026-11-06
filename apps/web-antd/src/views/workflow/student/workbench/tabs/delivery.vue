@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * FE-W5 · 交付 Tab：方案导出（跳 StudentPlanExport，参数名 export_format）+ AIGC 报告入口 + 服务时间线（只读）
+ * FE-W5 · 交付 Tab：方案导出（跳 StudentPlanExport，参数名 export_format）+ 服务时间线（只读）
  * 🔴 导出参数名一律 export_format（FE-16 统一口径，禁裸 format）。
  * 🔴 时间线数据用壳已加载的 progress（不重复请求）；本 Tab 无任何写进度动作（W1 红线）。
  */
@@ -61,11 +61,7 @@ function goExport() {
   });
 }
 
-function goReport() {
-  const pid = requirePlan();
-  if (pid == null) return;
-  router.push({ name: 'ReportGeneration', params: { planId: pid } });
-}
+
 
 /** 时间线（只读）：progress.history 倒序展示 */
 const timeline = computed(() => [...(props.progress?.history ?? [])].reverse());
@@ -89,10 +85,10 @@ const ACTION_TEXT: Record<string, string> = {
         />
         <ASelect v-model:value="exportFormat" :options="formatOptions" style="width: 110px" />
         <AButton type="primary" @click="goExport">导出方案</AButton>
-        <AButton @click="goReport">AIGC 报告</AButton>
+
       </div>
       <p class="mt-4 text-sm text-muted-foreground">
-        导出跳转将携带 export_format={{ exportFormat }}；报告页支持解读/建议/话术三类。
+        导出跳转将携带 export_format={{ exportFormat }}。
       </p>
     </div>
 
