@@ -103,6 +103,12 @@ function formatVal(v: unknown) {
   return v == null || v === '' ? '—' : String(v);
 }
 
+// UAT-R6[(二)3]：审定时间规范化——ISO「T」换空格，截到分钟
+function formatTime(v: unknown) {
+  if (v == null || v === '') return '—';
+  return String(v).replace('T', ' ').slice(0, 16);
+}
+
 /** D4：依据/来源业务化措辞（不再直显裸算式与内部标识） */
 function businessFormula(f: unknown): string {
   if (f == null || f === '') return '—';
@@ -251,7 +257,7 @@ async function submit() {
           class="mb-3"
         >
           <ADescriptionsItem label="审定人">{{ formatVal(row.reviewed_by_name) }}</ADescriptionsItem>
-          <ADescriptionsItem label="审定时间">{{ formatVal(row.reviewed_at) }}</ADescriptionsItem>
+          <ADescriptionsItem label="审定时间">{{ formatTime(row.reviewed_at) }}</ADescriptionsItem>
           <ADescriptionsItem label="留痕理由">{{ formatVal(row.note) }}</ADescriptionsItem>
         </ADescriptions>
         <div class="rounded border p-4">

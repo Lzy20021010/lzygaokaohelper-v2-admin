@@ -432,7 +432,6 @@ function formatValue(v: null | number | undefined) {
             <template #action="{ row }">
               <AButton
                 size="small"
-                type="link"
                 @click="openReview(row as ExamRow)"
               >
                 {{
