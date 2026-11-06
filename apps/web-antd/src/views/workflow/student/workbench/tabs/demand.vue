@@ -198,6 +198,22 @@ const specialReq = computed<string[]>(
 const constraintReq = computed<any>(
   () => result.value?.constraint_req ?? props.profile?.preferences?.constraint_req ?? null,
 );
+// UAT-R6[(一)]：AI 分析结果缩略名规范化——特殊要求十码（源＝AI prompt 码表 v1/v2）
+const SPECIAL_REQ_TEXT: Record<string, string> = {
+  PA: '包分配', HE: '好就业', HS: '工资高', ST: '稳定', PR: '体面',
+  MI: '当兵', LI: '考编', PU: '公办', LF: '学费低', NH: '离家近',
+};
+// UAT-R6[(一)]：学费偏好三码
+const TUITION_PREF_TEXT: Record<string, string> = {
+  NA: '无要求', LF: '学费低', HT: '高学费',
+};
+const specialReqText = computed(() =>
+  specialReq.value.map((c) => SPECIAL_REQ_TEXT[c] ?? c).join('、'),
+);
+const tuitionPrefText = computed(() => {
+  const code = constraintReq.value?.tuition_pref;
+  return code ? (TUITION_PREF_TEXT[code] ?? code) : '';
+});
 const geoCities = computed<string[]>(() => props.profile?.geo_recommendations?.cities ?? []);
 const geoReason = computed<string>(() => props.profile?.geo_recommendations?.reason ?? '');
 
@@ -436,13 +452,13 @@ function removeRegion(index: number) {
           <template v-else>—</template>
         </ADescriptionsItem>
         <ADescriptionsItem label="特殊要求">
-          <template v-if="specialReq.length > 0">{{ specialReq.join('、') }}</template>
+          <template v-if="specialReq.length > 0">{{ specialReqText }}</template>
           <template v-else>无</template>
         </ADescriptionsItem>
         <ADescriptionsItem label="约束条件">
           <template v-if="constraintReq">
             {{ constraintReq.target_region_only ? '仅限目标地区 ' : '' }}
-            学费上限 {{ dash(constraintReq.tuition_max) }} {{ dash(constraintReq.tuition_pref) }}
+            学费上限 {{ dash(constraintReq.tuition_max) }} {{ tuitionPrefText }}
           </template>
           <template v-else>—</template>
         </ADescriptionsItem>
