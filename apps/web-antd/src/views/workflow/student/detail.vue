@@ -273,7 +273,7 @@ onMounted(() => {
               <AInput
                 v-model:value="manualEqDraft"
                 :disabled="savingManualEq"
-                placeholder="系统外换算的等位分"
+                placeholder="系统外换算"
                 style="width: 140px"
               />
               <AButton

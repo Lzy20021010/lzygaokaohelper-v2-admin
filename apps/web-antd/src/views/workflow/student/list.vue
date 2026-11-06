@@ -235,7 +235,7 @@ const gridOptions: VxeTableGridOptions<Student> = {
       fixed: 'right',
       slots: { default: 'action' },
       title: '操作',
-      width: 300,
+      width: 160,
     },
   ],
   emptyText: '暂无考生数据',
@@ -317,6 +317,8 @@ const [QueryForm] = useVbenForm({
   collapsed: false,
   // 提交函数
   handleSubmit: onSubmit,
+  // [1] 查询表单提交按钮文案改「搜索」（默认「提交」；两字空格已由 app.vue 全局关闭）
+  submitButtonOptions: { content: '搜索' },
   // 布局方式
   layout: 'horizontal',
   schema: [
