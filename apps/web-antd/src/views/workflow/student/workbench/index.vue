@@ -193,7 +193,7 @@ onMounted(loadAll);
           <DemandTab :student-id="studentId" :profile="profile" @update:profile="(p) => (profile = p)" />
         </ATabPane>
         <ATabPane key="plan" tab="方案">
-          <PlanTab :student-id="studentId" :profile="profile" />
+          <PlanTab :plans="plans" :profile="profile" :student-id="studentId" @refresh="loadAll" />
         </ATabPane>
         <ATabPane key="report" tab="报告">
           <ReportTab :plans="plans" :student-id="studentId" />

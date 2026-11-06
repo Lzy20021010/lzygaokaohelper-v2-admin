@@ -234,3 +234,37 @@ export async function batchExportPlans(params: BatchExportParams) {
     responseType: 'blob',
   });
 }
+
+/** 方案历史快照（A7-IMPL：原地改＋快照表） */
+export interface PlanSnapshot {
+  content: PlanContent;
+  created_at: string;
+  id: number;
+  plan: number;
+  reason: 'edit' | 'rollback';
+}
+
+/** 获取方案快照列表 */
+export async function getPlanSnapshots(planId: number) {
+  const response = await requestClient.get<any>(
+    `/workflow/api/plans/${planId}/snapshots/`,
+  );
+  return unwrap<PlanSnapshot[]>(response);
+}
+
+/** 回滚到指定快照（后端先把当前内容存档为 rollback 快照，再写回所选快照内容） */
+export async function rollbackPlan(planId: number, snapshotId: number) {
+  const response = await requestClient.post<any>(
+    `/workflow/api/plans/${planId}/rollback/`,
+    { snapshot_id: snapshotId },
+  );
+  return unwrap<Plan>(response);
+}
+
+/** AI 方案复制为 CS 方案（AI 方案只读，修改前先复制） */
+export async function copyPlanAsCs(planId: number) {
+  const response = await requestClient.post<any>(
+    `/workflow/api/plans/${planId}/copy/`,
+  );
+  return unwrap<Plan>(response);
+}

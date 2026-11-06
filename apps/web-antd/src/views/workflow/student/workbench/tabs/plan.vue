@@ -11,33 +11,35 @@ import type {
   RankRecommendItem,
   RankRecommendResponse,
 } from '#/api/core_data/rank-recommend';
+import type { Plan } from '#/api/workflow/plan';
 import type { StudentProfile } from '#/api/workflow/student';
 
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
-
 import {
   Button as AButton,
+  Empty as AEmpty,
   Modal,
   Select as ASelect,
+  Tag as ATag,
   Tooltip as ATooltip,
   message,
 } from 'ant-design-vue';
 
 import { rankRecommend } from '#/api/core_data/rank-recommend';
 import { getLatestPlan } from '#/api/ai_analysis/plan';
-import { createPlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';
+import { copyPlanAsCs, createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';
 
 import CandidateModal from '../components/candidate-modal.vue';
 import DetailDrawer from '../components/detail-drawer.vue';
 import FavoritePanel from '../components/favorite-panel.vue';
 import FilterPanel from '../components/filter-panel.vue';
 import GradientBar from '../components/gradient-bar.vue';
+import PlanDetailDrawer from '../components/plan-detail-drawer.vue';
+import PlanVersionsModal from '../components/plan-versions-modal.vue';
 import VolunteerTable from '../components/volunteer-table.vue';
 
-const props = defineProps<{ profile: null | StudentProfile; studentId: number }>();
-
-const router = useRouter();
+const props = defineProps<{ plans: Plan[]; profile: null | StudentProfile; studentId: number }>();
+const emit = defineEmits<{ refresh: [] }>();
 const MAX_VOLUNTEERS = 40;
 const DRAFT_INTERVAL_MS = 10000;
 
@@ -60,6 +62,78 @@ const selectedIdx = ref<null | number>(null);
 const saving = ref(false);
 const importing = ref(false);
 let draftTimer: null | ReturnType<typeof setInterval> = null;
+
+// ===== A7-IMPL：已存方案管理 =====
+const detailOpen = ref(false);
+const detailPlanId = ref<null | number>(null);
+const versionsOpen = ref(false);
+const versionsPlan = ref<null | Plan>(null);
+const finalingId = ref<null | number>(null);
+const deletingId = ref<null | number>(null);
+const copyingId = ref<null | number>(null);
+
+function fmtTime(ts?: string) {
+  return ts ? ts.slice(0, 16).replace('T', ' ') : '—';
+}
+
+function viewPlan(p: Plan) {
+  detailPlanId.value = p.id;
+  detailOpen.value = true;
+}
+
+function openVersions(p: Plan) {
+  versionsPlan.value = p;
+  versionsOpen.value = true;
+}
+
+async function copyToCs(p: Plan) {
+  copyingId.value = p.id;
+  try {
+    await copyPlanAsCs(p.id);
+    message.success('已复制为 CS 方案，可修改后保存');
+    emit('refresh');
+  } catch {
+    // 全局拦截器已弹错
+  } finally {
+    copyingId.value = null;
+  }
+}
+
+async function setFinal(p: Plan) {
+  finalingId.value = p.id;
+  try {
+    await patchPlan(p.id, { is_final: true });
+    message.success(`方案 #${p.id} 已设为终稿`);
+    emit('refresh');
+  } catch {
+    // 全局拦截器已弹错（含 409 终稿互斥）
+  } finally {
+    finalingId.value = null;
+  }
+}
+
+function removePlan(p: Plan) {
+  Modal.confirm({
+    title: '删除方案',
+    content: `确定删除「${p.name}」？删除后不可恢复（历史快照一并删除）。`,
+    okText: '删除',
+    okType: 'danger',
+    cancelText: '取消',
+    async onOk() {
+      deletingId.value = p.id;
+      try {
+        await deletePlan(p.id);
+        if (planId.value === p.id) planId.value = null;
+        message.success('已删除');
+        emit('refresh');
+      } catch {
+        // 全局拦截器已弹错
+      } finally {
+        deletingId.value = null;
+      }
+    },
+  });
+}
 
 // FE-W4 待修（PM 2026-11-01 P1）：草稿只在「有未保存变更」时写——
 // 保存成功后定时器不得把草稿写回（否则每次刷新都弹恢复）；同时消除无变更的 10s 无谓写入。
@@ -385,18 +459,17 @@ async function savePlan() {
     const pid = planId.value;
     Modal.confirm({
       cancelText: '继续编辑',
-      content: '方案草稿已保存，可查看详情或继续编辑。',
-      okText: '查看方案详情',
+      content: '方案草稿已保存。',
+      okText: '查看方案',
       onOk: () => {
         if (pid != null) {
-          router.push({
-            name: 'StudentPlanDetail',
-            params: { planId: pid, studentId: props.studentId },
-          });
+          detailPlanId.value = pid;
+          detailOpen.value = true;
         }
       },
       title: '保存成功',
     });
+    emit('refresh');
   } catch {
     // 错误 toast 已由 request.ts 全局弹出；保留草稿供重试
   } finally {
@@ -505,6 +578,32 @@ function favoriteToPlan(item: RankRecommendItem) {
 
 <template>
   <div class="flex flex-col gap-6">
+    <div class="rounded-lg border border-border bg-card p-6">
+      <h2 class="text-base font-semibold">已存方案</h2>
+      <AEmpty v-if="plans.length === 0" class="mt-3" description="暂无方案，保存草稿后将出现在这里" />
+      <div
+        v-for="p in plans"
+        :key="p.id"
+        class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-dashed border-border py-2.5 last:border-b-0"
+      >
+        <ATag :color="p.type === 'AI' ? 'blue' : 'purple'">{{ p.type_display ?? p.type }}</ATag>
+        <span class="font-medium">#{{ p.id }} {{ p.name }}</span>
+        <ATag v-if="p.is_final" color="gold">终稿</ATag>
+        <span class="text-sm text-muted-foreground">更新于 {{ fmtTime(p.updated_at) }}</span>
+        <span class="ml-auto flex flex-wrap items-center gap-2">
+          <AButton size="small" @click="viewPlan(p)">查看</AButton>
+          <AButton size="small" @click="openVersions(p)">版本/回滚</AButton>
+          <AButton v-if="p.type === 'AI'" :loading="copyingId === p.id" size="small" @click="copyToCs(p)">
+            复制为CS
+          </AButton>
+          <AButton v-if="!p.is_final" :loading="finalingId === p.id" size="small" @click="setFinal(p)">
+            设为终稿
+          </AButton>
+          <AButton danger :loading="deletingId === p.id" size="small" @click="removePlan(p)">删除</AButton>
+        </span>
+      </div>
+    </div>
+
     <FilterPanel
       v-model:modelValue="filters"
       :band-counts="bandCounts"
@@ -570,5 +669,12 @@ function favoriteToPlan(item: RankRecommendItem) {
     />
 
     <DetailDrawer v-model:open="drawerOpen" :item="drawerItem" />
+
+    <PlanVersionsModal
+      v-model:open="versionsOpen"
+      :plan="versionsPlan"
+      @rolled-back="() => emit('refresh')"
+    />
+    <PlanDetailDrawer v-model:open="detailOpen" :plan-id="detailPlanId" />
   </div>
 </template>

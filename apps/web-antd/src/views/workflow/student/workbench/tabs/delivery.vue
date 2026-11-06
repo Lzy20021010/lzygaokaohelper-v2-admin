@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
- * FE-W5 · 交付 Tab：方案导出（跳 StudentPlanExport，参数名 export_format）+ 服务时间线（只读）
+ * FE-W5 · 交付 Tab：方案导出（直连导出 API 下载；独立导出页随 A7-IMPL 整合删除，批量导出 UI 同步移除）
  * 🔴 导出参数名一律 export_format（FE-16 统一口径，禁裸 format）。
  * 🔴 时间线数据用壳已加载的 progress（不重复请求）；本 Tab 无任何写进度动作（W1 红线）。
  */
 import type { Plan } from '#/api/workflow/plan';
 
 import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
 
 import {
   Button as AButton,
@@ -17,15 +16,16 @@ import {
 
 import { Download } from '@vben/icons';
 
+import { exportPlan } from '#/api/workflow/plan';
+
 const props = defineProps<{
   plans: Plan[];
   studentId: number;
 }>();
 
-const router = useRouter();
-
 const selectedPlan = ref<number | undefined>();
 const exportFormat = ref<'excel' | 'pdf' | 'word'>('excel');
+const exporting = ref(false);
 
 const planOptions = computed(() =>
   props.plans.map((p) => ({
@@ -48,15 +48,30 @@ function requirePlan(): null | number {
   return selectedPlan.value;
 }
 
-/** 跳导出页并带上 export_format（导出页内亦可重选，参数名统一由 FE-16 收口） */
-function goExport() {
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** A7-IMPL：直连导出（原跳独立导出页，页已删）。文件名本地兜底（M4-6-OC-7 响应头不可用口径沿用）。 */
+async function goExport() {
   const pid = requirePlan();
   if (pid == null) return;
-  router.push({
-    name: 'StudentPlanExport',
-    params: { planId: pid, studentId: props.studentId },
-    query: { export_format: exportFormat.value },
-  });
+  exporting.value = true;
+  try {
+    const blob = await exportPlan(pid, { format: exportFormat.value });
+    const plan = props.plans.find((p) => p.id === pid);
+    const studentName = plan?.student_name || '考生';
+    const dateStr = new Date().toISOString().slice(0, 10);
+    saveBlob(blob, `${studentName}_${plan?.name ?? '方案'}_${dateStr}.${exportFormat.value}`);
+    message.success('已开始下载');
+  } finally {
+    exporting.value = false;
+  }
 }
 
 
@@ -77,7 +92,7 @@ function goExport() {
           style="width: 320px"
         />
         <ASelect v-model:value="exportFormat" :options="formatOptions" style="width: 110px" />
-        <AButton type="primary" @click="goExport">导出方案</AButton>
+        <AButton :loading="exporting" type="primary" @click="goExport">导出方案</AButton>
 
       </div>
 
