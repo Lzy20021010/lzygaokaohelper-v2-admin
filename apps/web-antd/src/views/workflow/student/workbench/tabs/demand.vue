@@ -13,6 +13,8 @@ import type {
   RegionPreference,
 } from '#/api/ai_analysis/demand';
 import type { StudentProfile } from '#/api/workflow/student';
+import type { PreferenceOptions } from '#/api/core_data/preference';
+import { getPreferenceOptions } from '#/api/core_data/preference';
 
 import { computed, ref, watch } from 'vue';
 
@@ -23,6 +25,7 @@ import {
   Empty as AEmpty,
   Input as AInput,
   InputNumber as AInputNumber,
+  Select as ASelect,
   Tag as ATag,
   message,
 } from 'ant-design-vue';
@@ -55,6 +58,30 @@ const savedHint = ref('');
 // 人工修正的可编辑副本（专业优先级 / 地域增删）
 const majors = ref<MajorPreference[]>([]);
 const regions = ref<RegionPreference[]>([]);
+// UAT-R3[一4]：偏好选项（专业名/省份/城市），一次拉取、失败静默（下拉退化为空态，不阻断 Tab）
+const prefOptions = ref<PreferenceOptions>({ majors: [], provinces: [], cities_by_province: {} });
+void getPreferenceOptions().then((o) => (prefOptions.value = o)).catch(() => {});
+
+const majorNameOptions = computed(() =>
+  prefOptions.value.majors.map((n) => ({ label: n, value: n })),
+);
+const provinceOptions = computed(() =>
+  prefOptions.value.provinces.map((n) => ({ label: n, value: n })),
+);
+function cityOptions(prv: string) {
+  return (prefOptions.value.cities_by_province[prv] ?? []).map((n) => ({ label: n, value: n }));
+}
+function filterOption(input: string, option: any) {
+  return String(option?.label ?? '').toLowerCase().includes(input.toLowerCase());
+}
+// 缩略词→中文（后端 AI 写入的 lvl 码：EX 精确命中目录 / CA 大类展开 / KY 关键词规则）
+const MAJOR_LVL_TEXT: Record<string, string> = { CA: '大类展开', EX: '精确匹配', KY: '关键词匹配' };
+function majorLvlText(lvl?: string) {
+  return lvl ? (MAJOR_LVL_TEXT[lvl] ?? lvl) : '手动录入';
+}
+function regionLvlText(r: RegionPreference) {
+  return r.cty ? '市级' : '省级';
+}
 
 let historyInitialized = false;
 
@@ -210,7 +237,7 @@ function buildPreferences(): StudentProfile['preferences'] {
   return {
     ...base,
     major_preference: majors.value,
-    region_preference: regions.value,
+    region_preference: regions.value.map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PR' })),
   };
 }
 
@@ -289,7 +316,7 @@ const newMajorPri = ref<number | undefined>();
 function addMajor() {
   const name = String(newMajorName.value ?? '').trim();
   if (!name) {
-    message.warning('请填写专业名');
+    message.warning('请先选择专业');
     return;
   }
   if (majors.value.some((m) => m.name === name)) {
@@ -411,11 +438,13 @@ function removeRegion(index: number) {
       <div class="mt-4">
         <h3 class="mb-2 text-sm font-semibold">专业偏好</h3>
         <div class="mb-3 flex flex-wrap items-center gap-3">
-          <AInput
+          <ASelect
             v-model:value="newMajorName"
-            placeholder="专业名"
-            style="width: 240px"
-            @press-enter="addMajor"
+            :options="majorNameOptions"
+            :filter-option="filterOption"
+            show-search
+            placeholder="选择专业"
+            style="width: 280px"
           />
           <AInputNumber
             v-model:value="newMajorPri"
@@ -433,7 +462,7 @@ function removeRegion(index: number) {
             class="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"
           >
             <span class="font-medium">{{ m.name }}</span>
-            <span class="text-muted-foreground">{{ dash(m.cat) }} · {{ dash(m.lvl) }}</span>
+            <span class="text-muted-foreground">{{ dash(m.cat) }} · {{ majorLvlText(m.lvl) }}</span>
             <span class="text-muted-foreground">
               优先级 {{ m.pri }} · 置信度 {{ m.conf == null ? '—' : Number(m.conf).toFixed(2) }}
             </span>
@@ -462,9 +491,25 @@ function removeRegion(index: number) {
             :key="i"
             class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm"
           >
-            <AInput v-model:value="r.prv" placeholder="省份" style="width: 120px" />
-            <AInput v-model:value="r.cty" placeholder="城市" style="width: 120px" />
-            <AInput v-model:value="r.lvl" placeholder="级别" style="width: 90px" />
+            <ASelect
+              v-model:value="r.prv"
+              :options="provinceOptions"
+              :filter-option="filterOption"
+              show-search
+              placeholder="省份"
+              style="width: 120px"
+              @change="() => (r.cty = null)"
+            />
+            <ASelect
+              v-model:value="r.cty"
+              :options="cityOptions(r.prv ?? '')"
+              :filter-option="filterOption"
+              allow-clear
+              show-search
+              placeholder="城市"
+              style="width: 130px"
+            />
+            <span class="w-[52px] shrink-0 text-muted-foreground">{{ regionLvlText(r) }}</span>
             <AInputNumber
               v-model:value="r.pri"
               :min="1"
