@@ -122,18 +122,20 @@ onMounted(() => {
 
 // ===== IA/SA 看板 =====
 const combosOptions = ref<{ label: string; value: string }[]>([]);
-const filter = ref<{ combo?: string; year: null | number }>({ year: null }); // UAT-R3[二2]：null=全部年份
+const filter = ref<{ combo?: string; year: null | number }>({ year: null }); // UAT-R5[(二)]：首次载入后默认最新年
 
-// UAT-R3[二2]：年份筛选（替代「待处理N项/全部」Segmented）；下方组合 Tab 随年份收敛
-const yearOptions = computed(() => {
-  const years = [
-    ...new Set(combosOptions.value.map((o) => Number(o.value.split('|')[2]))),
-  ].sort((a, b) => b - a);
-  return [
-    { label: '全部年份', value: null as null | number },
-    ...years.map((y) => ({ label: `${y} 年`, value: y })),
-  ];
+// UAT-R5[(二)]：「全部年份」选项删除；年份恒有值，下方组合 Tab 随年份收敛
+const sortedYears = computed(() => [
+  ...new Set(combosOptions.value.map((o) => Number(o.value.split('|')[2]))),
+].sort((a, b) => b - a));
+
+watch(sortedYears, (ys) => {
+  if (filter.value.year == null && ys.length > 0) filter.value.year = ys[0]!;
 });
+
+const yearOptions = computed(() =>
+  sortedYears.value.map((y) => ({ label: `${y}年`, value: y })),
+);
 
 function parseCombo(v?: string) {
   if (!v) return {};

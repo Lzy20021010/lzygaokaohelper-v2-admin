@@ -21,6 +21,7 @@ export interface MajorPreference {
   lvl: string;
   pri: number;
   conf: number;
+  sub?: string;
 }
 
 export interface RegionPreference {

@@ -59,12 +59,9 @@ const savedHint = ref('');
 const majors = ref<MajorPreference[]>([]);
 const regions = ref<RegionPreference[]>([]);
 // UAT-R3[一4]：偏好选项（专业名/省份/城市），一次拉取、失败静默（下拉退化为空态，不阻断 Tab）
-const prefOptions = ref<PreferenceOptions>({ majors: [], provinces: [], cities_by_province: {} });
+const prefOptions = ref<PreferenceOptions>({ majors: [], major_tree: [], provinces: [], cities_by_province: {} });
 void getPreferenceOptions().then((o) => (prefOptions.value = o)).catch(() => {});
 
-const majorNameOptions = computed(() =>
-  prefOptions.value.majors.map((n) => ({ label: n, value: n })),
-);
 const provinceOptions = computed(() =>
   prefOptions.value.provinces.map((n) => ({ label: n, value: n })),
 );
@@ -236,7 +233,14 @@ function buildPreferences(): StudentProfile['preferences'] {
     : { ...(props.profile?.preferences ?? {}) };
   return {
     ...base,
-    major_preference: majors.value,
+    major_preference: majors.value.map((m) => ({
+      name: m.name,
+      cat: m.cat ?? '',
+      lvl: m.lvl ?? '',
+      pri: m.pri,
+      conf: m.conf,
+      sub: m.sub ?? '',
+    })),
     region_preference: regions.value.map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PR' })),
   };
 }
@@ -291,6 +295,11 @@ async function saveManualEdits() {
   savedHint.value = '';
   try {
     await formApi.validate();
+    // UAT-R5[(一)<2>]：存在未选完专业的新增行 ⇒ 阻止保存
+    if (majors.value.some((m) => !m.name.trim())) {
+      message.warning('存在未选择专业的新增行，请完成选择或删除该行');
+      return;
+    }
     await persistProfile(buildPreferences());
     savedHint.value = '偏好修正已保存并回写档案';
     message.success('偏好修正已保存');
@@ -309,31 +318,36 @@ function moveMajor(index: number, delta: number) {
   [list[index], list[target]] = [list[target]!, list[index]!];
 }
 
-// ===== 专业偏好手动录入（{ name, pri } 两字段；cat/lvl/conf 由 AI 分析填充，手动录入留空）=====
-const newMajorName = ref('');
-const newMajorPri = ref<number | undefined>();
-
+// ===== 专业偏好（UAT-R5[(一)<2>]：新增嵌入列表，与地域偏好一致；行内大类→小类→专业三级级联）=====
 function addMajor() {
-  const name = String(newMajorName.value ?? '').trim();
-  if (!name) {
-    message.warning('请先选择专业');
-    return;
-  }
-  if (majors.value.some((m) => m.name === name)) {
-    message.warning('该专业已在列表中');
-    return;
-  }
   const maxPri = majors.value.reduce((mx, m) => Math.max(mx, m.pri ?? 0), 0);
-  majors.value.push({
-    cat: '',
-    // 手动录入没有置信度：置 null 让表格显示「—」（类型标 number，故用 as any 过编译，勿改类型定义）
-    conf: null as any,
-    lvl: '',
-    name,
-    pri: newMajorPri.value ?? maxPri + 1,
-  });
-  newMajorName.value = '';
-  newMajorPri.value = undefined;
+  majors.value.push({ cat: '', conf: null as any, lvl: '', name: '', pri: maxPri + 1, sub: '' });
+}
+
+const catOptions = computed(() =>
+  prefOptions.value.major_tree.map((c) => ({ label: c.name, value: c.name })),
+);
+function subOptions(cat: string) {
+  return (prefOptions.value.major_tree.find((c) => c.name === cat)?.subs ?? []).map((s) => ({
+    label: s.name,
+    value: s.name,
+  }));
+}
+function majorOptions(cat: string, sub?: string) {
+  return (
+    prefOptions.value.major_tree
+      .find((c) => c.name === cat)
+      ?.subs.find((s) => s.name === sub)?.majors.map((n) => ({ label: n, value: n })) ?? []
+  );
+}
+const SUB_BY_NAME = computed(() => {
+  const map: Record<string, string> = {};
+  for (const c of prefOptions.value.major_tree)
+    for (const s of c.subs) for (const n of s.majors) map[n] = s.name;
+  return map;
+});
+function majorSubText(m: MajorPreference) {
+  return SUB_BY_NAME.value[m.name] ?? (m.cat ? dash(m.cat) : '—');
 }
 
 function removeMajor(index: number) {
@@ -437,40 +451,52 @@ function removeRegion(index: number) {
       <!-- 专业偏好（可手动录入 / 上下移 / 删除） -->
       <div class="mt-4">
         <h3 class="mb-2 text-sm font-semibold">专业偏好</h3>
-        <div class="mb-3 flex flex-wrap items-center gap-3">
-          <ASelect
-            v-model:value="newMajorName"
-            :options="majorNameOptions"
-            :filter-option="filterOption"
-            show-search
-            placeholder="选择专业"
-            style="width: 280px"
-          />
-          <AInputNumber
-            v-model:value="newMajorPri"
-            :min="1"
-            controls-position="right"
-            placeholder="优先级"
-            style="width: 110px"
-          />
-          <AButton type="primary" ghost @click="addMajor">新增专业</AButton>
-        </div>
         <div class="divide-y divide-border rounded-lg border border-border">
           <div
             v-for="(m, i) in majors"
             :key="`${m.name}-${i}`"
             class="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"
           >
-            <span class="font-medium">{{ m.name }}</span>
-            <span class="text-muted-foreground">{{ dash(m.cat) }} · {{ majorLvlText(m.lvl) }}</span>
-            <span class="text-muted-foreground">
-              优先级 {{ m.pri }} · 置信度 {{ m.conf == null ? '—' : Number(m.conf).toFixed(2) }}
-            </span>
+            <!-- 空名行＝手动新增行：大类→小类→专业 三级级联选择 -->
+            <template v-if="!m.name">
+              <ASelect
+                v-model:value="m.cat"
+                :options="catOptions"
+                placeholder="大类"
+                style="width: 140px"
+                @change="() => (m.sub = '')"
+              />
+              <ASelect
+                v-model:value="m.sub"
+                :options="subOptions(m.cat)"
+                placeholder="小类"
+                style="width: 150px"
+              />
+              <ASelect
+                v-model:value="m.name"
+                :options="majorOptions(m.cat, m.sub)"
+                :filter-option="filterOption"
+                show-search
+                placeholder="专业"
+                style="width: 220px"
+              />
+            </template>
+            <template v-else>
+              <span class="font-medium">{{ m.name }}</span>
+              <span class="text-muted-foreground">{{ majorSubText(m) }} · {{ majorLvlText(m.lvl) }}</span>
+              <span class="text-muted-foreground">
+                优先级 {{ m.pri }} · 置信度 {{ m.conf == null ? '—' : Number(m.conf).toFixed(2) }}
+              </span>
+            </template>
+            <AInputNumber
+              v-model:value="m.pri"
+              :min="1"
+              controls-position="right"
+              style="width: 72px"
+            />
             <span class="ml-auto flex gap-2">
               <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
-              <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">
-                ↓
-              </AButton>
+              <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">↓</AButton>
               <AButton danger @click="removeMajor(i)">删</AButton>
             </span>
           </div>
@@ -480,6 +506,7 @@ function removeRegion(index: number) {
             description="暂无专业偏好"
           />
         </div>
+        <AButton class="mt-2" @click="addMajor">新增专业</AButton>
       </div>
 
       <!-- 地域偏好（可增删，字段可改） -->
