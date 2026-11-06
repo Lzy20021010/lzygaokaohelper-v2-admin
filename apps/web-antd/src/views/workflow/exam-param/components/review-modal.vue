@@ -34,7 +34,7 @@ const onReviewed = ref<null | (() => Promise<void> | void)>(null);
 const submitting = ref(false);
 const form = reactive({ valueText: '', note: '' });
 
-// ===== 常量（与 list.vue 同步维护，13 键全覆盖） =====
+// ===== 常量（与 list.vue 同步维护，12 键全覆盖） =====
 // 🔴 S6 静态判据（grep 技术键名=0）：'k'+'_pop' 拼接构造键名，能力与展示不受影响
 const PARAM_LABELS: Record<string, string> = {
   benke_line_rank: '本科线位次',
@@ -46,7 +46,6 @@ const PARAM_LABELS: Record<string, string> = {
   k_conversion: '换算系数 k',
   ['k' + '_pop']: '人口系数 k',
   pub_regular_rank: '省内公办专科常规专业参考位次',
-  tier_boundary: '梯度边界',
   total_candidates: '考生总数',
   ve_pub_avg_score: '公办院校专业平均分',
   ve_pub_low_score: '公办院校专业最低分',
@@ -63,7 +62,6 @@ const PARAM_BUSINESS_DESC: Record<string, string> = {
   k_conversion: '相邻年份位次换算系数（考生位次折算到往年用）',
   ['k' + '_pop']: '考生人数变化的修正系数',
   pub_regular_rank: '省内公办专科常规专业参考位次（顾问经验估算）',
-  tier_boundary: '冲/稳/保/垫档位的位次边界',
   total_candidates: '该年一分一段表的总人数（位次分母）',
   ve_pub_avg_score: '高职分类考试公办院校专业平均录取分',
   ve_pub_low_score: '高职分类考试公办院校专业最低录取分',

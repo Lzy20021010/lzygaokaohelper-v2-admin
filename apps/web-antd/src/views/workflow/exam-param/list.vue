@@ -32,7 +32,7 @@ interface ExamRow extends ExamYearParam {
 
 const userStore = useUserStore();
 
-// ===== 常量（必须齐 13 键，缺键回退原文；与 review-modal.vue 同步维护） =====
+// ===== 常量（必须齐 12 键，缺键回退原文；与 review-modal.vue 同步维护） =====
 const PARAM_LABELS: Record<string, string> = {
   benke_line_rank: '本科线位次',
   benke_line_score: '本科线分数',
@@ -43,7 +43,6 @@ const PARAM_LABELS: Record<string, string> = {
   k_conversion: '换算系数 k',
   k_pop: '人口系数 k',
   pub_regular_rank: '省内公办专科常规专业参考位次',
-  tier_boundary: '梯度边界',
   total_candidates: '考生总数',
   ve_pub_avg_score: '公办院校专业平均分',
   ve_pub_low_score: '公办院校专业最低分',
