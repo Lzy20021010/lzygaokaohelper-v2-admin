@@ -16,7 +16,7 @@ import { Page, useVbenModal } from '@vben/common-ui';
 import { ClipboardCheck, SlidersHorizontal } from '@vben/icons';
 import { useUserStore } from '@vben/stores';
 
-import { Button as AButton, Segmented as ASegmented, TabPane as ATabPane, Tabs as ATabs, Tag as ATag } from 'ant-design-vue';
+import { Button as AButton, Select as ASelect, TabPane as ATabPane, Tabs as ATabs, Tag as ATag } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { getExamParamList } from '#/api/workflow/exam-param';
@@ -123,13 +123,18 @@ onMounted(() => {
 
 // ===== IA/SA 看板 =====
 const combosOptions = ref<{ label: string; value: string }[]>([]);
-const filter = ref<{ combo?: string; status: 'all' | 'needs_mark' }>({ status: 'needs_mark' }); // 默认待办看板
+const filter = ref<{ combo?: string; year: null | number }>({ year: null }); // UAT-R3[二2]：null=全部年份
 
-// 状态筛选（Segmented）：待处理项数取全表口径 totalNeedsMark
-const statusOptions = computed(() => [
-  { label: `待处理 ${totalNeedsMark.value} 项`, value: 'needs_mark' as const },
-  { label: '全部', value: 'all' as const },
-]);
+// UAT-R3[二2]：年份筛选（替代「待处理N项/全部」Segmented）；下方组合 Tab 随年份收敛
+const yearOptions = computed(() => {
+  const years = [
+    ...new Set(combosOptions.value.map((o) => Number(o.value.split('|')[2]))),
+  ].sort((a, b) => b - a);
+  return [
+    { label: '全部年份', value: null as null | number },
+    ...years.map((y) => ({ label: `${y} 年`, value: y })),
+  ];
+});
 
 function parseCombo(v?: string) {
   if (!v) return {};
@@ -201,7 +206,7 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
           }
           const res = await getExamParamList({
             ...parseCombo(filter.value.combo),
-            ...(filter.value.status === 'needs_mark' ? { status: 'needs_mark' as const } : {}),
+
           });
           if (res.combos?.length) {
             combosStats.value = res.combos;
@@ -227,7 +232,13 @@ const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
 // ===== 组合分组（IA/SA：顶部 Tab 分治；无跨组合视图，恒落具体组合） =====
 const comboTabs = computed(() =>
-  combosOptions.value.map((o) => ({ key: o.value, label: o.label })),
+  combosOptions.value
+    .filter(
+      (o) =>
+        filter.value.year == null ||
+        Number(o.value.split('|')[2]) === filter.value.year,
+    )
+    .map((o) => ({ key: o.value, label: o.label })),
 );
 const activeCombo = ref<string>('');
 function onComboChange(key: string) {
@@ -255,10 +266,7 @@ watch(
   { immediate: true },
 );
 
-async function onStatusChange(v: 'all' | 'needs_mark') {
-  filter.value.status = v;
-  await gridApi.reload();
-}
+
 
 // ===== 审定弹窗（connectedComponent 范式） =====
 const [ReviewModal, reviewModalApi] = useVbenModal({
@@ -287,11 +295,7 @@ function formatValue(v: null | number | undefined) {
 <template>
   <Page
     content-class="p-6"
-    :description="
-      canReview
-        ? 'IA / SA 待办看板：默认展示待人工参数，逐条审定'
-        : 'CS 结论态：仅展示各组合数据就绪度；参数审定由 IA / SA 完成'
-    "
+    :description="canReview ? undefined : 'CS 结论态：仅展示各组合数据就绪度；参数审定由 IA / SA 完成'"
     title="考情参数审定"
   >
     <!-- ===== CS：组合级结论卡（无明细、无数值、无操作） ===== -->
@@ -386,11 +390,7 @@ function formatValue(v: null | number | undefined) {
             <SlidersHorizontal :size="16" />
             组合筛选
           </h2>
-          <ASegmented
-            v-model:value="filter.status"
-            :options="statusOptions"
-            @change="(v) => onStatusChange(v as 'all' | 'needs_mark')"
-          />
+          <ASelect v-model:value="filter.year" :options="yearOptions" style="width: 140px" />
         </div>
 
         <!-- 组合 Tab（卡片式） -->
