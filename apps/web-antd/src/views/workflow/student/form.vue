@@ -1032,7 +1032,3 @@ watch(
     </div>
   </Page>
 </template>
-
-<style scoped>
-/* 修复 prettier 格式化问题 */
-</style>

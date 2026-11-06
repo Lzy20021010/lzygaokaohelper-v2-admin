@@ -131,8 +131,8 @@ const gridOptions: VxeTableGridOptions<Plan> = {
   data: [],
   emptyText: '该考生暂无志愿方案',
   minHeight: 200,
-  // UI-H：此前只有 minHeight ⇒ 表格随行数无限长高、无内部滚动（Lzy 11-02 反馈）
-  maxHeight: 560,
+  // UI-H(a)：不用 maxHeight —— vxe 4.18.13 在该配置下自绘滚动条滑块恒为满高、用户看不出可滚（11-06 实测）；
+  // 改由页面级滚动承载：表格随行数长高，浏览器滚动条必然可见。
   // 本页后端一次返回全量、无服务端分页；而 vxe 全局默认把分页器设为启用，
   // 不显式关闭就会渲染出 total=0 的分页器（「共 0 条记录」与 7 行数据相互矛盾）
   pagerConfig: { enabled: false },

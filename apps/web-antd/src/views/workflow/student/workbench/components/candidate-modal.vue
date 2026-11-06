@@ -204,7 +204,7 @@ function afterOpenChange(v: boolean) {
       </div>
       <span class="text-sm text-primary">已加入 {{ picked.size }} 条</span>
     </div>
-    <div v-if="searchError" class="mb-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-sm text-red-600">
+    <div v-if="searchError" class="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">
       {{ searchError }}
     </div>
     <ATabs v-model:activeKey="activeBand" size="small">

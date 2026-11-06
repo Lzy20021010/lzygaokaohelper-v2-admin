@@ -127,7 +127,7 @@ async function doSubmit() {
     <div class="mt-4 space-y-4">
       <div>
         <div class="mb-1 font-medium">
-          状态 <span class="text-red-500">*</span>
+          状态 <span class="text-destructive">*</span>
         </div>
         <ASelect
           v-model:value="form.status"
