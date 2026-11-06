@@ -145,8 +145,8 @@ onMounted(loadAll);
       </div>
       <div class="mt-3 border-t border-border pt-3">
         <StageBar :stages="stages" />
+        <!-- UAT-R5[(一)<1>]：时间线与六阶段条融为一体——状态摘要紧贴阶段条，逐条记录走左轴竖线 -->
         <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
-          <span class="font-medium">服务记录时间线</span>
           <ATag color="blue">{{ progress?.status_display ?? progress?.status ?? '—' }}</ATag>
           <span v-if="progress?.last_contact" class="text-muted-foreground">
             最后联系 {{ progress.last_contact }}
@@ -155,19 +155,21 @@ onMounted(loadAll);
             下一步 {{ progress.next_step }}
           </span>
         </div>
-        <div
-          v-for="(h, i) in timeline"
-          :key="i"
-          class="flex gap-3 border-b border-dashed border-border py-2 text-sm"
-        >
-          <span class="w-[180px] shrink-0 text-muted-foreground">{{ h.timestamp }}</span>
-          <span class="flex items-center gap-2">
-            {{ ACTION_TEXT[h.action] ?? h.action }}
-            <template v-if="h.from_status || h.to_status">
-              {{ h.from_status ?? '—' }} → {{ h.to_status ?? '—' }}
-            </template>
-            <ATag v-if="h.status_display">{{ h.status_display }}</ATag>
-          </span>
+        <div v-if="timeline.length > 0" class="mt-2 border-l-2 border-border pl-4">
+          <div
+            v-for="(h, i) in timeline"
+            :key="i"
+            class="flex gap-3 py-1.5 text-sm"
+          >
+            <span class="w-[180px] shrink-0 text-muted-foreground">{{ h.timestamp }}</span>
+            <span class="flex items-center gap-2">
+              {{ ACTION_TEXT[h.action] ?? h.action }}
+              <template v-if="h.from_status || h.to_status">
+                {{ h.from_status ?? '—' }} → {{ h.to_status ?? '—' }}
+              </template>
+              <ATag v-if="h.status_display">{{ h.status_display }}</ATag>
+            </span>
+          </div>
         </div>
         <div v-if="!progress" class="text-sm text-muted-foreground">
           尚未创建服务进度记录（状态推进请在「服务进度」页操作）
