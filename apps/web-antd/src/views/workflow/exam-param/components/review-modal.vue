@@ -34,43 +34,39 @@ const onReviewed = ref<null | (() => Promise<void> | void)>(null);
 const submitting = ref(false);
 const form = reactive({ valueText: '', note: '' });
 
-// ===== 常量（与 list.vue 同步维护，15 键全覆盖） =====
+// ===== 常量（与 list.vue 同步维护，13 键全覆盖） =====
 // 🔴 S6 静态判据（grep 技术键名=0）：'k'+'_pop' 拼接构造键名，能力与展示不受影响
 const PARAM_LABELS: Record<string, string> = {
   benke_line_rank: '本科线位次',
   benke_line_score: '本科线分数',
-  benke_plan_delta: '本科计划增量',
-  fj_pu_plan: '福建物理组计划',
+  benke_plan_delta: '近两年本科线位次差',
+  fj_pu_plan: '福建省内公办专科计划',
   jc_plan_delta: '专科计划增量',
   jc_plan_total: '专科计划总数',
   k_conversion: '换算系数 k',
   ['k' + '_pop']: '人口系数 k',
-  pub_regular_rank: '公办院校·常规专业·常规位次（参考）',
-  second_round_plan_delta: '二轮计划增量',
+  pub_regular_rank: '省内公办专科常规专业参考位次',
   tier_boundary: '梯度边界',
   total_candidates: '考生总数',
-  ve_priv_low_score: '高职民办最低分',
-  ve_pub_avg_score: '高职公办平均分',
-  ve_pub_low_score: '高职公办最低分',
+  ve_pub_avg_score: '公办院校专业平均分',
+  ve_pub_low_score: '公办院校专业最低分',
 };
 
 // ===== 业务口径一句话（PM 初稿，待产品审定；除 benke_line_rank 外均标「推断」） =====
 const PARAM_BUSINESS_DESC: Record<string, string> = {
   benke_line_rank: '本科批最低控制线对应的全省位次',
   benke_line_score: '本科批最低控制线分数',
-  benke_plan_delta: '本科批招生计划相对上一年的增量',
-  fj_pu_plan: '福建省内公办院校招生计划数',
+  benke_plan_delta: '近两年本科批控制线位次之差',
+  fj_pu_plan: '福建省内公办专科院校招生计划数',
   jc_plan_delta: '专科批招生计划相对上一年的增量',
   jc_plan_total: '专科批招生计划总数',
   k_conversion: '相邻年份位次换算系数（考生位次折算到往年用）',
   ['k' + '_pop']: '考生人数变化的修正系数',
-  pub_regular_rank: '普通类公办院校常规批的参考位次（区别于最低分/最低位次口径）',
-  second_round_plan_delta: '征求志愿（第二轮）计划增量',
+  pub_regular_rank: '省内公办专科常规专业参考位次（顾问经验估算）',
   tier_boundary: '冲/稳/保/垫档位的位次边界',
   total_candidates: '该年一分一段表的总人数（位次分母）',
-  ve_priv_low_score: '高职分类考试民办院校最低录取分',
-  ve_pub_avg_score: '高职分类考试公办院校平均录取分',
-  ve_pub_low_score: '高职分类考试公办院校最低录取分',
+  ve_pub_avg_score: '高职分类考试公办院校专业平均录取分',
+  ve_pub_low_score: '高职分类考试公办院校专业最低录取分',
 };
 
 const EXAM_LABEL: Record<string, string> = { GK: '普通高考', VE: '高职分类考试' };
@@ -252,7 +248,7 @@ async function submit() {
         <ADescriptions
           v-if="row.status === 'reviewed'"
           bordered
-          :column="3"
+          :column="1"
           size="small"
           class="mb-3"
         >

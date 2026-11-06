@@ -4,8 +4,7 @@
  * FE-W6 收敛（设计文档 §4.1/§4.2）：
  *   - CS：结论态——只见组合级就绪卡（总数/自动/已审定/待人工/就绪度），无参数明细、无参数值、无操作按钮；
  *   - IA/SA：待办看板——默认筛「待人工」（N 项待处理），可切全部；列表收敛 5 列
- *     （参数中文 / 状态 / 建议值 / 生效值 / 操作）。顶替/审定值/审定人/理由列移除，
- *     技术细节全部收进弹窗「技术详情」折叠面板（能力不删）。
+ *     （参数中文 / 状态 / 建议值 / 生效值 / 操作）。顶替/审定值/审定人/理由列移除。
  * 数据：GET /workflow/api/exam-params/（响应固定三键 {count, combos, results}，无 success 包装）
  */
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
@@ -33,23 +32,21 @@ interface ExamRow extends ExamYearParam {
 
 const userStore = useUserStore();
 
-// ===== 常量（必须齐 15 键，缺键回退原文；与 review-modal.vue 同步维护） =====
+// ===== 常量（必须齐 13 键，缺键回退原文；与 review-modal.vue 同步维护） =====
 const PARAM_LABELS: Record<string, string> = {
   benke_line_rank: '本科线位次',
   benke_line_score: '本科线分数',
-  benke_plan_delta: '本科计划增量',
-  fj_pu_plan: '福建物理组计划',
+  benke_plan_delta: '近两年本科线位次差',
+  fj_pu_plan: '福建省内公办专科计划',
   jc_plan_delta: '专科计划增量',
   jc_plan_total: '专科计划总数',
   k_conversion: '换算系数 k',
   k_pop: '人口系数 k',
-  pub_regular_rank: '公办院校·常规专业·常规位次（参考）',
-  second_round_plan_delta: '二轮计划增量',
+  pub_regular_rank: '省内公办专科常规专业参考位次',
   tier_boundary: '梯度边界',
   total_candidates: '考生总数',
-  ve_priv_low_score: '高职民办最低分',
-  ve_pub_avg_score: '高职公办平均分',
-  ve_pub_low_score: '高职公办最低分',
+  ve_pub_avg_score: '公办院校专业平均分',
+  ve_pub_low_score: '公办院校专业最低分',
 };
 const EXAM_LABEL: Record<string, string> = {
   GK: '普通高考',
@@ -292,7 +289,7 @@ function formatValue(v: null | number | undefined) {
     content-class="p-6"
     :description="
       canReview
-        ? 'IA / SA 待办看板：默认展示待人工参数，逐条审定；技术细节见弹窗底部「技术详情」'
+        ? 'IA / SA 待办看板：默认展示待人工参数，逐条审定'
         : 'CS 结论态：仅展示各组合数据就绪度；参数审定由 IA / SA 完成'
     "
     title="考情参数审定"
@@ -340,7 +337,7 @@ function formatValue(v: null | number | undefined) {
           v-if="totalNeedsMark > 0"
           class="mt-4 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
         >
-          {{ totalNeedsMark }} 项参数待审定，可能影响梯度测算准确性，已通知 IA。
+          {{ totalNeedsMark }} 项参数待审定，可能影响梯度测算准确性。
         </div>
       </div>
 
@@ -392,7 +389,6 @@ function formatValue(v: null | number | undefined) {
           <ASegmented
             v-model:value="filter.status"
             :options="statusOptions"
-            size="small"
             @change="(v) => onStatusChange(v as 'all' | 'needs_mark')"
           />
         </div>
