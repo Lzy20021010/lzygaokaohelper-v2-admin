@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { Student, StudentProfile } from '#/api/workflow/student';
-import { BookOpenText, ClipboardCheck, SquareCheckBig, UserRoundPen } from '@vben/icons';
+import { BookOpenText, ClipboardCheck, UserRoundPen } from '@vben/icons';
 
 import { computed } from 'vue';
 
 import { Button as AButton, Empty as AEmpty, Tag as ATag } from 'ant-design-vue';
 
-import { getEnumLabel, RISK_TOLERANCE_OPTIONS } from '#/api/workflow/student';
+import { CAREER_GOAL_OPTIONS, getEnumLabel, RISK_TOLERANCE_OPTIONS } from '#/api/workflow/student';
 
 interface StageItem {
   done: boolean;
@@ -72,7 +72,10 @@ const riskTol = computed(() => {
   const v = (prefs.value as any)?.risk_tol;
   return v ? getEnumLabel(RISK_TOLERANCE_OPTIONS, v) : DASH;
 });
-const careerGoal = computed(() => fmt((prefs.value as any)?.career_goal));
+const careerGoal = computed(() => {
+  const v = (prefs.value as any)?.career_goal;
+  return v ? getEnumLabel(CAREER_GOAL_OPTIONS, String(v)) : DASH;
+});
 const hasDemand = computed(
   () => majorTop3.value.length > 0 || regionTop3.value.length > 0,
 );
@@ -97,21 +100,6 @@ function runNext() {
   else if (a.route) emit('go-route', `/workflow/students/${sid.value}/detail`);
 }
 
-// ===== D 方案列表 =====
-const PLAN_TYPE: Record<string, string> = {
-  AI: 'AI 初稿',
-  CS: '咨询师方案',
-  ST: '考生方案',
-};
-const planRows = computed(() =>
-  (props.plans ?? []).map((p: any) => ({
-    created: (p?.created_at ?? '').slice(0, 16).replace('T', ' '),
-    final: p?.is_final === true,
-    id: p?.id,
-    name: p?.name || `方案 #${p?.id}`,
-    type: PLAN_TYPE[p?.type] ?? (p?.type || DASH),
-  })),
-);
 </script>
 
 <template>
@@ -204,57 +192,15 @@ const planRows = computed(() =>
             去交付
           </AButton>
         </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <AButton @click="emit('go-route', `/workflow/students/${sid}/orders`)">订单管理</AButton>
+          <AButton @click="emit('go-route', `/workflow/students/${sid}/progress`)">服务进度</AButton>
+        </div>
         <div class="mt-3 text-sm text-muted-foreground">
           🔒 阶段状态由咨询师在「服务进度」页推进，工作台内动作不会自动改状态。
         </div>
       </div>
 
-      <!-- D 方案版本 -->
-      <div class="rounded-lg border border-border bg-card p-6">
-        <div class="mb-4 flex items-center">
-          <h2 class="flex items-center text-base font-semibold">
-          <SquareCheckBig class="mr-2 size-4" />方案版本</h2>
-          <div class="ml-auto flex gap-2">
-            <AButton @click="emit('go-route', `/workflow/students/${sid}/orders`)">
-              订单管理
-            </AButton>
-            <AButton @click="emit('go-route', `/workflow/students/${sid}/progress`)">
-              服务进度
-            </AButton>
-          </div>
-        </div>
-        <div v-if="planRows.length > 0" class="overflow-hidden rounded border border-border">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="bg-muted text-left text-sm text-muted-foreground">
-                <th class="px-3 py-2 font-medium">方案名</th>
-                <th class="px-3 py-2 font-medium">类型</th>
-                <th class="px-3 py-2 font-medium">创建时间</th>
-                <th class="px-3 py-2 font-medium">状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="p in planRows"
-                :key="p.id"
-                class="border-t border-border hover:bg-muted"
-              >
-                <td class="px-3 py-2 font-medium">{{ p.name }}</td>
-                <td class="px-3 py-2">{{ p.type }}</td>
-                <td class="px-3 py-2 tabular-nums text-muted-foreground">{{ p.created || DASH }}</td>
-                <td class="px-3 py-2">
-                  <ATag v-if="p.final" color="green">终稿</ATag>
-                  <span v-else class="text-muted-foreground">草稿</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div v-else class="flex flex-col items-center gap-3 py-6">
-          <AEmpty :image="AEmpty.PRESENTED_IMAGE_SIMPLE" description="还没有方案" />
-          <AButton type="primary" @click="emit('go-tab', 'plan')">去生成</AButton>
-        </div>
-      </div>
     </div>
   </div>
 </template>

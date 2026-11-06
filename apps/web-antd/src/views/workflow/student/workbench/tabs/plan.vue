@@ -17,10 +17,8 @@ import type { StudentProfile } from '#/api/workflow/student';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   Button as AButton,
-  Empty as AEmpty,
   Modal,
   Select as ASelect,
-  Tag as ATag,
   Tooltip as ATooltip,
   message,
 } from 'ant-design-vue';
@@ -35,6 +33,7 @@ import FavoritePanel from '../components/favorite-panel.vue';
 import FilterPanel from '../components/filter-panel.vue';
 import GradientBar from '../components/gradient-bar.vue';
 import PlanDetailDrawer from '../components/plan-detail-drawer.vue';
+import PlanSavedTable from '../components/plan-saved-table.vue';
 import PlanVersionsModal from '../components/plan-versions-modal.vue';
 import VolunteerTable from '../components/volunteer-table.vue';
 
@@ -71,10 +70,6 @@ const versionsPlan = ref<null | Plan>(null);
 const finalingId = ref<null | number>(null);
 const deletingId = ref<null | number>(null);
 const copyingId = ref<null | number>(null);
-
-function fmtTime(ts?: string) {
-  return ts ? ts.slice(0, 16).replace('T', ' ') : '—';
-}
 
 function viewPlan(p: Plan) {
   detailPlanId.value = p.id;
@@ -579,29 +574,15 @@ function favoriteToPlan(item: RankRecommendItem) {
 <template>
   <div class="flex flex-col gap-6">
     <div class="rounded-lg border border-border bg-card p-6">
-      <h2 class="text-base font-semibold">已存方案</h2>
-      <AEmpty v-if="plans.length === 0" class="mt-3" description="暂无方案，保存草稿后将出现在这里" />
-      <div
-        v-for="p in plans"
-        :key="p.id"
-        class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-dashed border-border py-2.5 last:border-b-0"
-      >
-        <ATag :color="p.type === 'AI' ? 'blue' : 'purple'">{{ p.type_display ?? p.type }}</ATag>
-        <span class="font-medium">#{{ p.id }} {{ p.name }}</span>
-        <ATag v-if="p.is_final" color="gold">终稿</ATag>
-        <span class="text-sm text-muted-foreground">更新于 {{ fmtTime(p.updated_at) }}</span>
-        <span class="ml-auto flex flex-wrap items-center gap-2">
-          <AButton size="small" @click="viewPlan(p)">查看</AButton>
-          <AButton size="small" @click="openVersions(p)">版本/回滚</AButton>
-          <AButton v-if="p.type === 'AI'" :loading="copyingId === p.id" size="small" @click="copyToCs(p)">
-            复制为CS
-          </AButton>
-          <AButton v-if="!p.is_final" :loading="finalingId === p.id" size="small" @click="setFinal(p)">
-            设为终稿
-          </AButton>
-          <AButton danger :loading="deletingId === p.id" size="small" @click="removePlan(p)">删除</AButton>
-        </span>
-      </div>
+      <h2 class="mb-4 text-base font-semibold">已存方案</h2>
+      <PlanSavedTable
+        :plans="plans"
+        @view="viewPlan"
+        @versions="openVersions"
+        @copy="copyToCs"
+        @final="setFinal"
+        @remove="removePlan"
+      />
     </div>
 
     <FilterPanel
