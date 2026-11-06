@@ -190,7 +190,6 @@ const planRows = computed(() =>
             <AButton
               v-if="nextAction"
               class="ml-auto"
-              size="small"
               type="primary"
               @click="runNext"
             >
@@ -201,7 +200,7 @@ const planRows = computed(() =>
         <div v-else class="flex items-center gap-3">
           <ATag color="green">已完成</ATag>
           <span class="text-sm">六阶段已全部完成</span>
-          <AButton class="ml-auto" size="small" @click="emit('go-tab', 'delivery')">
+          <AButton class="ml-auto" @click="emit('go-tab', 'delivery')">
             去交付
           </AButton>
         </div>
@@ -216,10 +215,10 @@ const planRows = computed(() =>
           <h2 class="flex items-center text-base font-semibold">
           <SquareCheckBig class="mr-2 size-4" />方案版本</h2>
           <div class="ml-auto flex gap-2">
-            <AButton size="small" @click="emit('go-route', `/workflow/students/${sid}/orders`)">
+            <AButton @click="emit('go-route', `/workflow/students/${sid}/orders`)">
               订单管理
             </AButton>
-            <AButton size="small" @click="emit('go-route', `/workflow/students/${sid}/progress`)">
+            <AButton @click="emit('go-route', `/workflow/students/${sid}/progress`)">
               服务进度
             </AButton>
           </div>

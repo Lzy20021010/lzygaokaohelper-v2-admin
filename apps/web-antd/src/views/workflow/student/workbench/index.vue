@@ -11,9 +11,11 @@ import { ArrowLeft } from '@vben/icons';
 
 import {
   Button as AButton,
+  Empty as AEmpty,
   Spin as ASpin,
   TabPane as ATabPane,
   Tabs as ATabs,
+  Tag as ATag,
 } from 'ant-design-vue';
 
 import { getStudentPlans } from '#/api/workflow/plan';
@@ -120,6 +122,10 @@ const stages = computed<StageItem[]>(() => {
   ];
 });
 
+/** UAT-R3[一5]：服务记录时间线（自交付 Tab 迁入，与进度条同卡；只读，用壳已加载的 progress） */
+const timeline = computed(() => [...(progress.value?.history ?? [])].reverse());
+const ACTION_TEXT: Record<string, string> = { create: '创建', update: '更新' };
+
 onMounted(loadAll);
 </script>
 
@@ -139,6 +145,33 @@ onMounted(loadAll);
       </div>
       <div class="mt-3 border-t border-border pt-3">
         <StageBar :stages="stages" />
+        <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <span class="font-medium">服务记录时间线</span>
+          <ATag color="blue">{{ progress?.status_display ?? progress?.status ?? '—' }}</ATag>
+          <span v-if="progress?.last_contact" class="text-muted-foreground">
+            最后联系 {{ progress.last_contact }}
+          </span>
+          <span v-if="progress?.next_step" class="text-muted-foreground">
+            下一步 {{ progress.next_step }}
+          </span>
+        </div>
+        <div
+          v-for="(h, i) in timeline"
+          :key="i"
+          class="flex gap-3 border-b border-dashed border-border py-2 text-sm"
+        >
+          <span class="w-[180px] shrink-0 text-muted-foreground">{{ h.timestamp }}</span>
+          <span class="flex items-center gap-2">
+            {{ ACTION_TEXT[h.action] ?? h.action }}
+            <template v-if="h.from_status || h.to_status">
+              {{ h.from_status ?? '—' }} → {{ h.to_status ?? '—' }}
+            </template>
+            <ATag v-if="h.status_display">{{ h.status_display }}</ATag>
+          </span>
+        </div>
+        <div v-if="!progress" class="text-sm text-muted-foreground">
+          尚未创建服务进度记录（状态推进请在「服务进度」页操作）
+        </div>
       </div>
     </div>
     <ASpin :spinning="loading">
@@ -166,7 +199,7 @@ onMounted(loadAll);
           <ReportTab :plans="plans" :student-id="studentId" />
         </ATabPane>
         <ATabPane key="delivery" tab="交付">
-          <DeliveryTab :plans="plans" :progress="progress" :student-id="studentId" />
+          <DeliveryTab :plans="plans" :student-id="studentId" />
         </ATabPane>
         </ATabs>
       </div>

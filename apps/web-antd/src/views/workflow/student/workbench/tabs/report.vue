@@ -10,7 +10,7 @@ import type { Plan } from '#/api/workflow/plan';
 
 import { computed, ref, watch } from 'vue';
 
-import { RotateCw } from '@vben/icons';
+import { FileText, RotateCw } from '@vben/icons';
 
 import {
   Alert as AAlert,
@@ -112,7 +112,7 @@ function handleRegenerate() {
   <div class="rounded-lg border border-border bg-card p-6">
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <h2 class="flex items-center text-base font-semibold">
-        报告
+        <FileText class="mr-2 size-4" />报告
         <span
           v-if="report?.generated_at"
           class="ml-3 text-sm font-normal text-muted-foreground"

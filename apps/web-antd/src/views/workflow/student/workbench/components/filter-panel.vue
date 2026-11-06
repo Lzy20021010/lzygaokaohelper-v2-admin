@@ -10,6 +10,8 @@ import { computed, watch } from 'vue';
 
 import { Button as AButton, CheckableTag as ACheckableTag } from 'ant-design-vue';
 
+import { SlidersHorizontal } from '@vben/icons';
+
 import { useVbenForm } from '#/adapter/form';
 
 const props = defineProps<{
@@ -136,7 +138,8 @@ const natureChips = computed(() => {
 <template>
   <div class="rounded-lg border border-border bg-card p-6">
     <div class="mb-2 flex items-center gap-3">
-      <h2 class="text-base font-semibold">筛选区</h2>
+      <h2 class="flex items-center text-base font-semibold">
+      <SlidersHorizontal class="mr-2 size-4" />筛选区</h2>
       <span class="flex-1 text-sm text-muted-foreground">
         冲 {{ props.bandCounts?.rush ?? '—' }} ·
         稳 {{ props.bandCounts?.stable ?? '—' }} ·

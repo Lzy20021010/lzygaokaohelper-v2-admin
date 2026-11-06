@@ -5,22 +5,20 @@
  * 🔴 时间线数据用壳已加载的 progress（不重复请求）；本 Tab 无任何写进度动作（W1 红线）。
  */
 import type { Plan } from '#/api/workflow/plan';
-import type { StudentProgress } from '#/api/workflow/progress';
 
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
   Button as AButton,
-  Empty as AEmpty,
   Select as ASelect,
-  Tag as ATag,
   message,
 } from 'ant-design-vue';
 
+import { Download } from '@vben/icons';
+
 const props = defineProps<{
   plans: Plan[];
-  progress: null | StudentProgress;
   studentId: number;
 }>();
 
@@ -63,19 +61,14 @@ function goExport() {
 
 
 
-/** 时间线（只读）：progress.history 倒序展示 */
-const timeline = computed(() => [...(props.progress?.history ?? [])].reverse());
 
-const ACTION_TEXT: Record<string, string> = {
-  create: '创建',
-  update: '更新',
-};
 </script>
 
 <template>
   <div class="flex flex-col gap-6">
     <div class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">交付动作</h2>
+      <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
+        <Download class="size-4" />交付动作</h2>
       <div class="flex flex-wrap items-center gap-3">
         <ASelect
           v-model:value="selectedPlan"
@@ -87,50 +80,9 @@ const ACTION_TEXT: Record<string, string> = {
         <AButton type="primary" @click="goExport">导出方案</AButton>
 
       </div>
-      <p class="mt-4 text-sm text-muted-foreground">
-        导出跳转将携带 export_format={{ exportFormat }}。
-      </p>
+
     </div>
 
-    <div class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
-        服务记录时间线（只读）
-      </h2>
-      <div v-if="props.progress">
-        <div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
-          当前状态：<ATag color="blue">{{ props.progress.status_display ?? props.progress.status }}</ATag>
-          <span v-if="props.progress.last_contact" class="text-muted-foreground">
-            最后联系 {{ props.progress.last_contact }}
-          </span>
-          <span v-if="props.progress.next_step" class="text-muted-foreground">
-            下一步 {{ props.progress.next_step }}
-          </span>
-        </div>
-        <div
-          v-for="(h, i) in timeline"
-          :key="i"
-          class="flex gap-3 border-b border-dashed border-border py-3 text-sm"
-        >
-          <span class="w-[180px] shrink-0 text-muted-foreground">{{ h.timestamp }}</span>
-          <span class="flex items-center gap-2">
-            {{ ACTION_TEXT[h.action] ?? h.action }}
-            <template v-if="h.from_status || h.to_status">
-              {{ h.from_status ?? '—' }} → {{ h.to_status ?? '—' }}
-            </template>
-            <ATag v-if="h.status_display" size="small">{{ h.status_display }}</ATag>
-          </span>
-        </div>
-        <AEmpty
-          v-if="timeline.length === 0"
-          :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
-          description="暂无状态变更记录"
-        />
-      </div>
-      <AEmpty
-        v-else
-        :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
-        description="尚未创建服务进度记录（状态推进请在「服务进度」页操作）"
-      />
-    </div>
+
   </div>
 </template>
