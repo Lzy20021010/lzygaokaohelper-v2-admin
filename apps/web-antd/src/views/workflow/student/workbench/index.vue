@@ -27,6 +27,7 @@ import DemandTab from './tabs/demand.vue';
 import OverviewTab from './tabs/overview.vue';
 import PlanTab from './tabs/plan.vue';
 import DeliveryTab from './tabs/delivery.vue';
+import ReportTab from './tabs/report.vue';
 
 interface StageItem {
   done: boolean;
@@ -131,7 +132,7 @@ onMounted(loadAll);
       </AButton>
     </template>
     <!-- FE-W9：顶部一张卡（考生条横排 + 右侧版本占位与两个入口 + 下方六阶段条） -->
-    <div class="mb-4 rounded-lg border border-border bg-card p-4">
+    <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <ProfileCard :student="student" />
 
@@ -160,6 +161,9 @@ onMounted(loadAll);
         </ATabPane>
         <ATabPane key="plan" tab="方案">
           <PlanTab :student-id="studentId" :profile="profile" />
+        </ATabPane>
+        <ATabPane key="report" tab="报告">
+          <ReportTab :plans="plans" :student-id="studentId" />
         </ATabPane>
         <ATabPane key="delivery" tab="交付">
           <DeliveryTab :plans="plans" :progress="progress" :student-id="studentId" />
