@@ -274,11 +274,9 @@ onMounted(() => {
                 v-model:value="manualEqDraft"
                 :disabled="savingManualEq"
                 placeholder="系统外换算"
-                style="width: 140px"
+                style="width: 90px"
               />
               <AButton
-                type="link"
-                size="small"
                 :loading="savingManualEq"
                 :disabled="!manualEqDirty"
                 @click="saveManualEq"

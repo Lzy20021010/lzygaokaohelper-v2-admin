@@ -441,7 +441,6 @@ onMounted(async () => {
 <template>
   <Page
     content-class="p-6"
-    description="管理名下考生，支持条件筛选与详情跳转"
     title="考生管理"
   >
     <!-- 搜索过滤 -->
