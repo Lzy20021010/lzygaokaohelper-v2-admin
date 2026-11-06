@@ -89,7 +89,7 @@ const routes: RouteRecordRaw[] = [
         },
       },
       // ===== FE-A1（QA-1 方案 B）：考生中心化路由 =====
-      // 订单/进度/方案 6 条业务路由全部平级挂在 /workflow 的 children 下，
+      // 订单/进度 3 条业务路由全部平级挂在 /workflow 的 children 下，
       // 不再使用「父路由带 component + children」形式（消除 P-5：父组件模板
       // 无 <router-view /> 导致 :id/detail 子路由渲染不出来）。
       // 参数名固定 studentId / orderId / planId，与后端 /students/{student_pk}/... 对齐（消除 P-2）。
@@ -122,39 +122,6 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'lucide:trending-up',
           title: '服务进度',
-          hideInMenu: true,
-          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
-        },
-      },
-      {
-        name: 'StudentPlans',
-        path: 'students/:studentId/plans',
-        component: () => import('#/views/workflow/plan/list.vue'),
-        meta: {
-          icon: 'lucide:file-check',
-          title: '志愿方案',
-          hideInMenu: true,
-          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
-        },
-      },
-      {
-        name: 'StudentPlanDetail',
-        path: 'students/:studentId/plans/:planId/detail',
-        component: () => import('#/views/workflow/plan/detail.vue'),
-        meta: {
-          icon: 'lucide:file-spreadsheet',
-          title: '方案详情',
-          hideInMenu: true,
-          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
-        },
-      },
-      {
-        name: 'StudentPlanExport',
-        path: 'students/:studentId/plans/:planId/export',
-        component: () => import('#/views/workflow/plan/export.vue'),
-        meta: {
-          icon: 'lucide:download',
-          title: '方案导出',
           hideInMenu: true,
           activePath: '/workflow/students', // 高亮"考生管理"菜单路径
         },
