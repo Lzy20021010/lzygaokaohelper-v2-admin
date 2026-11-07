@@ -644,6 +644,7 @@ function favoriteToPlan(item: RankRecommendItem) {
       v-model:open="poolOpen"
       :band-counts="bandCounts"
       :candidate-type="resp?.student_context?.candidate_type"
+      :data-year="dataYear"
       :exam-type="resp?.student_context?.exam_type"
       :items="resp?.items ?? []"
       @commit="onPoolCommit"

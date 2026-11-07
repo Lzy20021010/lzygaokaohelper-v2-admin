@@ -27,6 +27,7 @@ import { ragSearch } from '#/api/rag/search';
 const props = defineProps<{
   bandCounts?: { pillow?: number; rush?: number; safe?: number; stable?: number };
   candidateType?: string;
+  dataYear?: number;
   examType?: string;
   items: RankRecommendItem[];
   open: boolean;
@@ -36,6 +37,8 @@ const emit = defineEmits<{
   (e: 'commit', picked: RankRecommendItem[]): void;
   (e: 'update:open', v: boolean): void;
 }>();
+
+const dataYear = computed(() => props.dataYear ?? new Date().getFullYear() - 1);
 
 const [Modal, modalApi] = useVbenModal({
   footer: false,
@@ -75,10 +78,19 @@ interface CandRow {
   band: string;
   key: number;
   major: string;
+  majorCode: string;
   plan: null | string;
+  planPrev: null | string;
+  prevAvg: null | string;
+  prevHigh: null | string;
   prevLow: null | string;
   prevRank: null | string;
+  projectCode: string;
+  projectName: string;
   raw: RankRecommendItem;
+  refRank: null | number;
+  /** rag=关键词通道（列降级显示—）；rank=位次通道 */
+  src: 'rag' | 'rank';
   tuition: null | string;
   uni: string;
 }
@@ -104,31 +116,57 @@ function fromRagItem(r: RagSearchItem): RankRecommendItem {
 
 const allCands = computed<CandRow[]>(() => {
   const rows: CandRow[] = [];
-  const seen = new Set<number>();
-  for (const it of [...props.items, ...ragExtra.value.map(fromRagItem)]) {
+  const seen = new Set<number>(); // 去重集跨「位次通道 / 关键词通道」两段共用
+
+  const pushRow = (it: RankRecommendItem, src: 'rag' | 'rank') => {
     const k = it.admission_data_id ?? it.admission_major_id;
-    if (seen.has(k)) continue; // 按 admission_data_id 与位次通道去重后并入
+    if (seen.has(k)) {
+      return; // 按 admission_data_id 与位次通道去重后并入
+    }
     seen.add(k);
     rows.push({
       key: k,
       uni: it.university?.name ?? '—',
       major: it.major?.name ?? '—',
+      majorCode: it.major_code ?? '',
+      projectCode: it.project_code ?? '',
+      projectName: it.project_name ?? '',
       plan: it.latest?.planned_enrollment ?? null,
-      tuition: it.latest?.tuition_fee ?? null,
+      planPrev: it.prev_year?.planned_enrollment ?? null,
+      prevHigh: it.prev_year?.highest_score ?? null,
       prevLow: it.prev_year?.lowest_score ?? null,
+      prevAvg: it.prev_year?.average_score ?? null,
       prevRank: it.prev_year?.admission_rank ?? null,
+      refRank: it.ref_rank ?? null,
+      tuition: it.latest?.tuition_fee ?? null,
       band: it.suggest_band ?? '',
+      src,
       raw: it,
     });
+  };
+
+  // 第一段：位次通道（父级 items）
+  for (const it of props.items) {
+    pushRow(it, 'rank');
   }
+  // 第二段：关键词通道（RAG 检索补充）
+  for (const r of ragExtra.value) {
+    pushRow(fromRagItem(r), 'rag');
+  }
+
   return rows;
 });
 
-const filtered = computed(() =>
-  activeBand.value === 'all'
-    ? allCands.value
-    : allCands.value.filter((c) => c.band === activeBand.value),
-);
+const filtered = computed(() => {
+  const q = keyword.value.trim().toLowerCase();
+  return allCands.value.filter((c) => {
+    if (activeBand.value !== 'all' && c.band !== activeBand.value) return false;
+    if (!q) return c.src === 'rank';
+    if (c.src === 'rag') return true; // 语义检索未必含字面词，关键词通道结果始终保留
+    const hay = `${c.uni}|${c.major}|${c.projectName}|${c.projectCode}|${c.majorCode}`.toLowerCase();
+    return hay.includes(q);
+  });
+});
 
 function bandTotal() {
   const b = props.bandCounts;
@@ -215,35 +253,48 @@ function afterOpenChange(v: boolean) {
       <ATabPane key="pillow" :tab="bandLabel('pillow')" />
     </ATabs>
     <div class="max-h-[52vh] overflow-auto rounded-md border border-border">
-      <div class="grid grid-cols-[1.4fr_1.2fr_0.6fr_0.7fr_0.8fr_0.9fr_0.5fr_0.8fr] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-sm font-semibold">
-        <span>院校</span><span>专业</span><span>计划数</span><span>学费</span>
-        <span>去年最低分</span><span>去年最低位次</span><span>档位</span><span>操作</span>
-      </div>
-      <div v-for="c in filtered" :key="c.key" class="grid grid-cols-[1.4fr_1.2fr_0.6fr_0.7fr_0.8fr_0.9fr_0.5fr_0.8fr] items-center gap-1.5 border-b border-border px-2 py-1 text-sm">
-        <span :title="c.uni">{{ c.uni }}</span>
-        <span :title="c.major">{{ c.major }}</span>
-        <span>{{ c.plan ?? '—' }}</span>
-        <span>{{ c.tuition ?? '—' }}</span>
-        <span>{{ c.prevLow ?? '—' }}</span>
-        <span>{{ c.prevRank ?? '—' }}</span>
-        <span>
-          <ATag v-if="BAND_META[c.band]" :color="BAND_META[c.band].color" class="m-0 text-white">
-            {{ BAND_META[c.band].text }}
-          </ATag>
-          <template v-else>—</template>
-        </span>
-        <span>
-          <AButton
-            :type="isPicked(c.key) ? 'default' : 'primary'"
-            size="small"
-            @click="togglePick(c)"
-          >
-            {{ isPicked(c.key) ? '已加' : '加入' }}
-          </AButton>
-        </span>
-      </div>
-      <div v-if="filtered.length === 0" class="p-6 text-center text-muted-foreground">
-        当前档位暂无候选——调整上方筛选条件后点「打开候选池」重新拉取。
+      <div class="min-w-[1280px]">
+        <div class="grid grid-cols-[90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_80px_50px_70px_60px] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-sm font-semibold">
+          <span>招生代码</span><span>招生项目名称</span><span>专业代码</span><span>专业名称</span>
+          <span>{{ dataYear }}计划</span><span>{{ dataYear - 1 }}计划</span>
+          <span>最高分</span><span>最低分</span><span>平均分</span><span>投档位次</span>
+          <span>{{ dataYear }}参考位次</span><span>档位</span><span>学费</span><span>操作</span>
+        </div>
+        <div v-for="c in filtered" :key="c.key" class="grid grid-cols-[90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_80px_50px_70px_60px] items-center gap-1.5 border-b border-border px-2 py-1 text-sm">
+          <span>{{ c.projectCode || '—' }}</span>
+          <span :title="c.projectName">
+            {{ c.projectName || '—' }}
+            <ATag v-if="c.src === 'rag'" class="ml-1" color="purple">RAG</ATag>
+          </span>
+          <span>{{ c.majorCode || '—' }}</span>
+          <span :title="c.major">{{ c.major }}</span>
+          <span>{{ c.plan ?? '—' }}</span>
+          <span>{{ c.planPrev ?? '—' }}</span>
+          <span>{{ c.prevHigh ?? '—' }}</span>
+          <span>{{ c.prevLow ?? '—' }}</span>
+          <span>{{ c.prevAvg ?? '—' }}</span>
+          <span>{{ c.prevRank ?? '—' }}</span>
+          <span>{{ c.refRank ?? '—' }}</span>
+          <span>
+            <ATag v-if="BAND_META[c.band]" :color="BAND_META[c.band].color" class="m-0 text-white">
+              {{ BAND_META[c.band].text }}
+            </ATag>
+            <template v-else>—</template>
+          </span>
+          <span>{{ c.tuition ?? '—' }}</span>
+          <span>
+            <AButton
+              :type="isPicked(c.key) ? 'default' : 'primary'"
+              size="small"
+              @click="togglePick(c)"
+            >
+              {{ isPicked(c.key) ? '已加' : '加入' }}
+            </AButton>
+          </span>
+        </div>
+        <div v-if="filtered.length === 0" class="p-6 text-center text-muted-foreground">
+          当前档位暂无候选——调整上方筛选条件后点「打开候选池」重新拉取。
+        </div>
       </div>
     </div>
   </Modal>
