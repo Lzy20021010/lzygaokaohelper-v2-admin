@@ -3,8 +3,8 @@
  * M4-3-OC-9c 前端半 · 考情参数审定弹窗
  * FE-W6 收敛（设计文档 §4.3/§4.4）：三段式信息结构——
  *   ① 这是什么：参数中文名 + 业务口径一句话（PM 初稿，待 Lzy 审定，只改常量不动结构）
- *   ② 为什么建议这个值：推算依据 | 建议值 | 生效值 | 建议理由 | 来源
- *   ③ 由谁定：已审定时 审定人/审定时间/留痕理由；录入区（值+理由，待人工理由必填）
+ *   ② 为什么建议这个值：推算依据 | 建议值 | 生效值 | 来源
+ *   ③ 由谁定：已审定时 审定人/审定时间/审定依据；录入区（值+理由，待人工理由必填）
  * 技术细节（diag 系数与输入快照）按需求裁定不再展示（原「技术详情」折叠面板删除）。
  * 提交逻辑与校验规则沿用原实现（body 仅 {value, note}）。
  */
@@ -34,39 +34,43 @@ const onReviewed = ref<null | (() => Promise<void> | void)>(null);
 const submitting = ref(false);
 const form = reactive({ valueText: '', note: '' });
 
-// ===== 常量（与 list.vue 同步维护，12 键全覆盖） =====
+// ===== 常量（与 list.vue 同步维护，15 键全覆盖） =====
 // 🔴 S6 静态判据（grep 技术键名=0）：'k'+'_pop' 拼接构造键名，能力与展示不受影响
 const PARAM_LABELS: Record<string, string> = {
-  benke_line_rank: '本科线位次',
-  benke_line_score: '本科线分数',
+  benke_line_rank: '本科线（对应位次）',
+  benke_line_score: '本科线（分数）',
   benke_plan_delta: '近两年本科线位次差',
-  fj_pu_plan: '福建省内公办专科计划',
-  jc_plan_delta: '专科计划增量',
-  jc_plan_total: '专科计划总数',
-  k_conversion: '换算系数 k',
-  ['k' + '_pop']: '人口系数 k',
-  pub_regular_rank: '省内公办专科常规专业参考位次',
-  pub_low_rank: '省内公办专科不挑专业最低参考位次',
-  total_candidates: '考生总数',
-  ve_pub_avg_score: '公办院校专业平均分',
-  ve_pub_low_score: '公办院校专业最低分',
+  fj_pu_plan: '福建省内公办专科招生计划',
+  jc_plan_delta: '专科批招生计划增量',
+  jc_plan_total: '专科批招生计划总数',
+  k_conversion: '本专科招生计划变化率',
+  k_plan_benke: '本科招生计划变化率',
+  k_plan_zhuanke: '专科招生计划变化率',
+  ['k' + '_pop']: '一分一段表人数变化率',
+  pub_regular_rank: '福建省内公办专科常规专业参考位次',
+  pub_low_rank: '福建省内公办专科专业最低参考位次',
+  total_candidates: '一分一段表人数',
+  ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
+  ve_pub_low_score: '福建省内公办专科各专业实际投档分',
 };
 
-// ===== 业务口径一句话（PM 初稿，待产品审定；除 benke_line_rank 外均标「推断」） =====
+// ===== 业务口径一句话（A2 定稿 2026-11-07） =====
 const PARAM_BUSINESS_DESC: Record<string, string> = {
-  benke_line_rank: '本科批最低控制线对应的全省位次',
-  benke_line_score: '本科批最低控制线分数',
-  benke_plan_delta: '近两年本科批控制线位次之差',
-  fj_pu_plan: '福建省内公办专科院校招生计划数',
-  jc_plan_delta: '专科批招生计划相对上一年的增量',
-  jc_plan_total: '专科批招生计划总数',
-  k_conversion: '相邻年份位次换算系数（考生位次折算到往年用）',
-  ['k' + '_pop']: '考生人数变化的修正系数',
-  pub_regular_rank: '省内公办专科常规专业参考位次（顾问经验估算）',
-  pub_low_rank: '省内公办专科「不挑专业」最低参考位次（顾问经验估算，与常规参考位次构成公办双线）',
-  total_candidates: '该年一分一段表的总人数（位次分母）',
-  ve_pub_avg_score: '高职分类考试公办院校专业平均录取分',
-  ve_pub_low_score: '高职分类考试公办院校专业最低录取分',
+  benke_line_rank: '普通类本科批录取控制分数线对应的全省位次',
+  benke_line_score: '普通类本科批录取控制分数线',
+  benke_plan_delta: '近两年普通类本科批录取控制分数线对应的全省位次之差',
+  fj_pu_plan: '福建省内公办专科招生计划数',
+  jc_plan_delta: '本年度专科批招生计划相对于上一年的增量',
+  jc_plan_total: '全国各类高等学校在本省专科批（不含专科提前批）投放的招生计划总数',
+  k_conversion: '参考公式=本科招生计划变化率+专科招生计划变化率',
+  k_plan_benke: '近两年本科线位次差与前一年度一分一段表人数的比值',
+  k_plan_zhuanke: '本年度专科计划增量与前一年度一分一段表人数的比值',
+  ['k' + '_pop']: '本年度一分一段表人数相对于前一年度的差值与前一年度一分一段表人数的比值（按当年考情情况使用该参数）',
+  pub_regular_rank: '参考公式=本年度本科线位次+本年度福建省内公办专科招生计划',
+  pub_low_rank: '参考公式=本年度本科线位次+本年度福建省内公办专科招生计划+前一年度福建省内公办专科常规专业参考位次-前一年度福建省内公办专科专业实际录取最低位次',
+  total_candidates: '该年一分一段表的总人数（即考生总数）',
+  ve_pub_avg_score: '福建省内公办专科各专业实际录取最低分的平均值',
+  ve_pub_low_score: '福建省内公办专科各专业实际录取最低分',
 };
 
 const EXAM_LABEL: Record<string, string> = { GK: '普通高考', VE: '高职分类考试' };
@@ -219,7 +223,7 @@ async function submit() {
       <div class="mb-4">
         <div class="mb-2 font-semibold">② 为什么建议这个值</div>
         <p class="mb-4 text-sm text-muted-foreground">
-          建议值由后台结合近数年一分一段表与招生计划推算，并参考人工录入 / 历史数据校准后给出。
+          建议值由系统根据往年一分一段表与招生计划推算，并参考人工录入 / 历史数据校准后给出。
         </p>
         <ADescriptions bordered :column="2" size="small">
           <ADescriptionsItem :span="2" label="推算依据">
@@ -230,9 +234,6 @@ async function submit() {
           </ADescriptionsItem>
           <ADescriptionsItem label="生效值">
             {{ formatVal(row.effective_value) }}
-          </ADescriptionsItem>
-          <ADescriptionsItem :span="2" label="建议理由">
-            {{ formatVal(row.reason) }}
           </ADescriptionsItem>
           <ADescriptionsItem label="来源">
             {{ businessSource(row.source) }}
@@ -252,7 +253,7 @@ async function submit() {
         >
           <ADescriptionsItem label="审定人">{{ formatVal(row.reviewed_by_name) }}</ADescriptionsItem>
           <ADescriptionsItem label="审定时间">{{ formatTime(row.reviewed_at) }}</ADescriptionsItem>
-          <ADescriptionsItem label="留痕理由">{{ formatVal(row.note) }}</ADescriptionsItem>
+          <ADescriptionsItem label="审定依据">{{ formatVal(row.note) }}</ADescriptionsItem>
         </ADescriptions>
         <div class="rounded border p-4">
           <AInput

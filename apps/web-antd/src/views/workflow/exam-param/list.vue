@@ -13,7 +13,7 @@ import type { ComboStat, ExamYearParam, ParamStatus } from '#/api/workflow/exam-
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { Page, useVbenModal } from '@vben/common-ui';
-import { ClipboardCheck, SlidersHorizontal } from '@vben/icons';
+import { SlidersHorizontal } from '@vben/icons';
 import { useUserStore } from '@vben/stores';
 
 import { Button as AButton, Select as ASelect, TabPane as ATabPane, Tabs as ATabs, Tag as ATag } from 'ant-design-vue';
@@ -32,21 +32,23 @@ interface ExamRow extends ExamYearParam {
 
 const userStore = useUserStore();
 
-// ===== 常量（必须齐 12 键，缺键回退原文；与 review-modal.vue 同步维护） =====
+// ===== 常量（必须齐 15 键，缺键回退原文；与 review-modal.vue 同步维护） =====
 const PARAM_LABELS: Record<string, string> = {
-  benke_line_rank: '本科线位次',
-  benke_line_score: '本科线分数',
+  benke_line_rank: '本科线（对应位次）',
+  benke_line_score: '本科线（分数）',
   benke_plan_delta: '近两年本科线位次差',
-  fj_pu_plan: '福建省内公办专科计划',
-  jc_plan_delta: '专科计划增量',
-  jc_plan_total: '专科计划总数',
-  k_conversion: '换算系数 k',
-  k_pop: '人口系数 k',
-  pub_regular_rank: '省内公办专科常规专业参考位次',
-  pub_low_rank: '省内公办专科不挑专业最低参考位次',
-  total_candidates: '考生总数',
-  ve_pub_avg_score: '公办院校专业平均分',
-  ve_pub_low_score: '公办院校专业最低分',
+  fj_pu_plan: '福建省内公办专科招生计划',
+  jc_plan_delta: '专科批招生计划增量',
+  jc_plan_total: '专科批招生计划总数',
+  k_conversion: '本专科招生计划变化率',
+  k_plan_benke: '本科招生计划变化率',
+  k_plan_zhuanke: '专科招生计划变化率',
+  k_pop: '一分一段表人数变化率',
+  pub_regular_rank: '福建省内公办专科常规专业参考位次',
+  pub_low_rank: '福建省内公办专科专业最低参考位次',
+  total_candidates: '一分一段表人数',
+  ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
+  ve_pub_low_score: '福建省内公办专科各专业实际投档分',
 };
 const EXAM_LABEL: Record<string, string> = {
   GK: '普通高考',
@@ -103,22 +105,8 @@ async function loadCombos() {
     // 全局拦截器已提示；结论卡保持空态
   }
 }
-
-// ===== CS 只读明细：已审定参数（D1，只读，无任何操作按钮） =====
-const csReviewedRows = ref<ExamRow[]>([]);
-async function loadReviewedRows() {
-  try {
-    const res = await getExamParamList({});
-    csReviewedRows.value = (res.results ?? [])
-      .filter((r) => r.status === 'reviewed')
-      .map((r) => ({ ...r, param_label: labelOf(r) }));
-  } catch {
-    // 全局拦截器已提示；明细保持空态
-  }
-}
 onMounted(() => {
   void loadCombos();
-  void loadReviewedRows();
 });
 
 // ===== IA/SA 看板 =====
@@ -297,154 +285,76 @@ function formatValue(v: null | number | undefined) {
 <template>
   <Page
     content-class="p-6"
-    :description="canReview ? undefined : 'CS 结论态：仅展示各组合数据就绪度；参数审定由 IA / SA 完成'"
     title="考情参数审定"
   >
-    <!-- ===== CS：组合级结论卡（无明细、无数值、无操作） ===== -->
-    <template v-if="!canReview">
-      <div class="rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
-          <ClipboardCheck :size="16" />
-          数据就绪总览
+    <div class="rounded-lg border border-border bg-card">
+      <!-- 卡头：左标题 + 右状态 Segmented -->
+      <div
+        class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3"
+      >
+        <h2 class="flex items-center gap-2 text-base font-semibold">
+          <SlidersHorizontal :size="16" />
+          组合筛选
         </h2>
-        <table class="w-full border-collapse text-sm">
-          <thead>
-            <tr class="border-b border-border bg-muted text-left">
-              <th class="p-2">组合</th>
-              <th class="p-2">参数总数</th>
-              <th class="p-2">自动</th>
-              <th class="p-2">已审定</th>
-              <th class="p-2">待人工</th>
-              <th class="p-2">就绪度</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="c in combosStats"
-              :key="`${c.exam_type}-${c.candidate_type}-${c.admission_year}`"
-              class="border-b border-border"
-            >
-              <td class="p-2">{{ comboName(c) }}</td>
-              <td class="p-2">{{ c.total }}</td>
-              <td class="p-2">{{ c.n_auto }}</td>
-              <td class="p-2">{{ c.n_reviewed }}</td>
-              <td class="p-2">{{ c.n_needs_mark }}</td>
-              <td class="p-2">
-                <ATag v-if="c.n_needs_mark === 0" color="green">数据就绪</ATag>
-                <ATag v-else color="orange">{{ c.n_needs_mark }} 项待审定</ATag>
-              </td>
-            </tr>
-            <tr v-if="combosStats.length === 0">
-              <td class="p-4 text-center text-muted-foreground" colspan="6">暂无组合数据</td>
-            </tr>
-          </tbody>
-        </table>
+        <ASelect v-model:value="filter.year" :options="yearOptions" style="width: 140px" />
+      </div>
+
+      <!-- 组合 Tab（卡片式） -->
+      <div class="px-5 pt-3">
+        <ATabs
+          v-model:active-key="activeCombo"
+          type="card"
+          @change="onComboChange"
+        >
+          <ATabPane v-for="t in comboTabs" :key="t.key" :tab="t.label" />
+        </ATabs>
+      </div>
+
+      <!-- 表格（与筛选同卡，融为一体） -->
+      <div class="p-5">
         <div
           v-if="totalNeedsMark > 0"
-          class="mt-4 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
+          class="mb-4 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
         >
           {{ totalNeedsMark }} 项参数待审定，可能影响梯度测算准确性。
         </div>
+        <Grid>
+          <template #status="{ row }">
+            <ATag :color="STATUS_META[(row as ExamRow).status].color">
+              {{ STATUS_META[(row as ExamRow).status].text }}
+            </ATag>
+          </template>
+          <template #suggested="{ row }">
+            <span
+              :class="
+                (row as ExamRow).suggested_value == null
+                  ? 'text-muted-foreground'
+                  : ''
+              "
+            >
+              {{ formatValue((row as ExamRow).suggested_value) }}
+            </span>
+          </template>
+          <template #effective="{ row }">
+            <span class="font-medium">
+              {{ formatValue((row as ExamRow).effective_value) }}
+            </span>
+          </template>
+          <template #action="{ row }">
+            <AButton
+              v-if="canReview"
+              size="small"
+              :type="(row as ExamRow).status === 'reviewed' ? 'default' : 'primary'"
+              @click="openReview(row as ExamRow)"
+            >
+              {{
+                (row as ExamRow).status === 'reviewed' ? '重审' : '审定'
+              }}
+            </AButton>
+          </template>
+        </Grid>
       </div>
-
-      <!-- D1：CS 已审定参数只读明细（无任何操作按钮） -->
-      <div class="mt-4 rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-4 flex items-center gap-2 text-base font-semibold">
-          <ClipboardCheck :size="16" />
-          已审定参数明细
-        </h2>
-        <table class="w-full border-collapse text-sm">
-          <thead>
-            <tr class="border-b border-border bg-muted text-left">
-              <th class="p-2">组合</th>
-              <th class="p-2">参数</th>
-              <th class="p-2">建议值</th>
-              <th class="p-2">生效值</th>
-              <th class="p-2">审定人</th>
-              <th class="p-2">审定时间</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in csReviewedRows" :key="r.id" class="border-b border-border">
-              <td class="p-2">{{ comboName(r) }}</td>
-              <td class="p-2">{{ r.param_label }}</td>
-              <td class="p-2">{{ formatValue(r.suggested_value) }}</td>
-              <td class="p-2">{{ formatValue(r.effective_value) }}</td>
-              <td class="p-2">{{ formatValue(r.reviewed_by_name) }}</td>
-              <td class="p-2">{{ formatValue(r.reviewed_at) }}</td>
-            </tr>
-            <tr v-if="csReviewedRows.length === 0">
-              <td class="p-4 text-center text-muted-foreground" colspan="6">暂无已审定参数</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
-
-    <!-- ===== IA/SA：待办看板（组合筛选 / 状态 / 表格 同一卡片） ===== -->
-    <template v-else>
-      <div class="rounded-lg border border-border bg-card">
-        <!-- 卡头：左标题 + 右状态 Segmented -->
-        <div
-          class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3"
-        >
-          <h2 class="flex items-center gap-2 text-base font-semibold">
-            <SlidersHorizontal :size="16" />
-            组合筛选
-          </h2>
-          <ASelect v-model:value="filter.year" :options="yearOptions" style="width: 140px" />
-        </div>
-
-        <!-- 组合 Tab（卡片式） -->
-        <div class="px-5 pt-3">
-          <ATabs
-            v-model:active-key="activeCombo"
-            type="card"
-            @change="onComboChange"
-          >
-            <ATabPane v-for="t in comboTabs" :key="t.key" :tab="t.label" />
-          </ATabs>
-        </div>
-
-        <!-- 表格（与筛选同卡，融为一体） -->
-        <div class="p-5">
-          <Grid>
-            <template #status="{ row }">
-              <ATag :color="STATUS_META[(row as ExamRow).status].color">
-                {{ STATUS_META[(row as ExamRow).status].text }}
-              </ATag>
-            </template>
-            <template #suggested="{ row }">
-              <span
-                :class="
-                  (row as ExamRow).suggested_value == null
-                    ? 'text-muted-foreground'
-                    : ''
-                "
-              >
-                {{ formatValue((row as ExamRow).suggested_value) }}
-              </span>
-            </template>
-            <template #effective="{ row }">
-              <span class="font-medium">
-                {{ formatValue((row as ExamRow).effective_value) }}
-              </span>
-            </template>
-            <template #action="{ row }">
-              <AButton
-                size="small"
-                :type="(row as ExamRow).status === 'reviewed' ? 'default' : 'primary'"
-                @click="openReview(row as ExamRow)"
-              >
-                {{
-                  (row as ExamRow).status === 'reviewed' ? '重审' : '审定'
-                }}
-              </AButton>
-            </template>
-          </Grid>
-        </div>
-      </div>
-    </template>
+    </div>
     <ReviewModal />
   </Page>
 </template>
