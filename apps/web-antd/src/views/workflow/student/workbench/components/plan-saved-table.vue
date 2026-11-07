@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A7-IMPL · 已存方案表格（UAT-R5 方案表格化）。
- * 数据只读 props.plans，组件内零请求；五动作全部 emit 给方案 Tab 复用既有处理函数。
+ * 数据只读 props.plans，组件内零请求；六动作全部 emit 给方案 Tab 复用既有处理函数。
  */
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { Plan, PlanType } from '#/api/workflow/plan';
@@ -21,6 +21,7 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 const props = defineProps<{ plans: Plan[] }>();
 
 const emit = defineEmits<{
+  (e: 'edit', plan: Plan): void;
   (e: 'copy', plan: Plan): void;
   (e: 'final', plan: Plan): void;
   (e: 'remove', plan: Plan): void;
@@ -74,7 +75,7 @@ const gridOptions: VxeTableGridOptions<Plan> = {
       fixed: 'right',
       slots: { default: 'action' },
       title: '操作',
-      width: 430,
+      width: 500,
     },
   ],
   data: [],
@@ -107,12 +108,19 @@ watch(
     <template #createdAt="{ row }">
       {{ formatTime((row as Plan).created_at) }}
     </template>
-    <!-- 行操作：查看 / 版本回滚 / 复制CS（仅 AI）/ 设终稿（非终稿）/ 删除（二次确认） -->
+    <!-- 行操作：查看 / 编辑（仅 CS/SD）/ 版本回滚 / 复制CS（仅 AI）/ 设终稿（非终稿）/ 删除（二次确认） -->
     <template #action="{ row }">
       <div class="flex flex-wrap items-center gap-2">
         <AButton size="small" type="primary" @click="emit('view', row as Plan)">
           <Eye :size="14" />
           查看
+        </AButton>
+        <AButton
+          v-if="(row as Plan).type !== 'AI'"
+          size="small"
+          @click="emit('edit', row as Plan)"
+        >
+          编辑
         </AButton>
         <AButton size="small" @click="emit('versions', row as Plan)">
           <RotateCw :size="14" />

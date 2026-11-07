@@ -77,6 +77,44 @@ function viewPlan(p: Plan) {
   detailOpen.value = true;
 }
 
+/** UAT-D6：编辑历史方案——载入编辑区（替换语义），保存走既有「回读＋合并 PATCH」；
+ *  AI 方案守只读红线（复制CS 后编辑副本），载入由快照机制兜底历史可回滚 */
+async function editPlan(p: Plan) {
+  if (p.type === 'AI') {
+    message.warning('AI 方案只读，请用「复制CS」后编辑副本');
+    return;
+  }
+  const doLoad = async () => {
+    try {
+      const detail = await getPlanDetail(p.id);
+      const rows = (detail?.content?.optimal_plan ?? []) as Record<string, unknown>[];
+      const favRows = (detail?.content?.favorites ?? []) as Record<string, unknown>[];
+      if (rows.length === 0) {
+        message.warning(`方案「${p.name}」无可编辑志愿行`);
+        return;
+      }
+      volunteers.value = rows.map(savedRowToItem);
+      favorites.value = favRows.map(savedRowToItem);
+      planId.value = p.id;
+      draftDirty.value = false;
+      message.success(`已载入「${p.name}」，编辑后点「保存方案草稿」落库`);
+    } catch {
+      // 错误 toast 已由 request.ts 全局弹出
+    }
+  };
+  if (volunteers.value.length > 0 || favorites.value.length > 0) {
+    Modal.confirm({
+      cancelText: '取消',
+      content: `编辑区当前内容（志愿 ${volunteers.value.length} 行 / 收藏 ${favorites.value.length} 条）将被方案「${p.name}」替换，未保存的修改会丢失。继续？`,
+      okText: '替换载入',
+      onOk: doLoad,
+      title: '载入历史方案',
+    });
+  } else {
+    await doLoad();
+  }
+}
+
 function openVersions(p: Plan) {
   versionsPlan.value = p;
   versionsOpen.value = true;
@@ -350,6 +388,39 @@ function toSavedRow(item: RankRecommendItem, i: number) {
   };
 }
 
+/** UAT-D6：已存扁平行 → 编辑器行（toSavedRow 逆映射）。university.name 与
+ *  admission_major_id 存库时未保存：后者用负哨兵 -(1000+idx) 占位（与 aiRowToItem
+ *  同范式），展示列不依赖院校名；再保存时 toSavedRow 不读这两者，内容零失真 */
+function savedRowToItem(r: Record<string, unknown>, idx: number): RankRecommendItem {
+  const amaj =
+    typeof r.admission_major_id === 'number' ? r.admission_major_id : -(1000 + idx);
+  const adat =
+    typeof r.admission_data_id === 'number' ? r.admission_data_id : -(1000 + idx);
+  return {
+    admission_data_id: adat,
+    admission_major_id: amaj,
+    latest: {
+      planned_enrollment: (r.plan_y as string) ?? null,
+      // 实库存键为 tuition（toSavedRow 写入「tuition」），兼容旧键 tuition_fee
+      tuition_fee: ((r.tuition ?? r.tuition_fee) as string) ?? null,
+    },
+    major: { name: (r.major_name as string) ?? undefined },
+    major_code: (r.major_code as string) ?? null,
+    prev_year: {
+      admission_rank: (r.prev_rank as string) ?? null,
+      average_score: (r.prev_average as string) ?? null,
+      highest_score: (r.prev_highest as string) ?? null,
+      lowest_score: (r.prev_lowest as string) ?? null,
+      planned_enrollment: (r.plan_prev as string) ?? null,
+    },
+    project_code: (r.project_code as string) ?? null,
+    project_name: (r.project_name as string) ?? undefined,
+    ref_rank: typeof r.ref_rank === 'number' ? r.ref_rank : null,
+    suggest_band: typeof r.band === 'string' ? r.band : '',
+    university: { name: undefined },
+  } as RankRecommendItem;
+}
+
 // ===== 草稿自动保存（每 10 s 写 wb_draft_${studentId}） =====
 function writeDraft() {
   // 🔴 无未保存变更不写（保存后防写回；恢复草稿后的编辑仍会重新置脏）
@@ -585,6 +656,7 @@ function favoriteToPlan(item: RankRecommendItem) {
         @copy="copyToCs"
         @final="setFinal"
         @remove="removePlan"
+        @edit="editPlan"
       />
     </div>
 
