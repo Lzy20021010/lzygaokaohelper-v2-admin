@@ -11,6 +11,7 @@ import { ref, watch } from 'vue';
 import {
   Button as AButton,
   Modal,
+  Modal as AModal,
   Spin as ASpin,
   Tag as ATag,
   message,
