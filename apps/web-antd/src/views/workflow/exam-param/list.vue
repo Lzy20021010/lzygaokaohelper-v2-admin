@@ -93,9 +93,6 @@ const canReview = computed(() => {
 
 // ===== 组合统计（CS 结论卡 + IA/SA「待处理 N 项」；恒全表口径） =====
 const combosStats = ref<ComboStat[]>([]);
-const totalNeedsMark = computed(() =>
-  combosStats.value.reduce((s, c) => s + (c.n_needs_mark ?? 0), 0),
-);
 
 async function loadCombos() {
   try {
@@ -312,12 +309,6 @@ function formatValue(v: null | number | undefined) {
 
       <!-- 表格（与筛选同卡，融为一体） -->
       <div class="p-5">
-        <div
-          v-if="totalNeedsMark > 0"
-          class="mb-4 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning"
-        >
-          {{ totalNeedsMark }} 项参数待审定，可能影响梯度测算准确性。
-        </div>
         <Grid>
           <template #status="{ row }">
             <ATag :color="STATUS_META[(row as ExamRow).status].color">
