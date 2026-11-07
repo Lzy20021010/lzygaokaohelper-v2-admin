@@ -3,7 +3,7 @@
  * M4-3-OC-9c 前端半 · 考情参数审定弹窗
  * FE-W6 收敛（设计文档 §4.3/§4.4）：三段式信息结构——
  *   ① 这是什么：参数中文名 + 业务口径一句话（PM 初稿，待 Lzy 审定，只改常量不动结构）
- *   ② 为什么建议这个值：推算依据 | 建议值 | 建议理由 | 来源（fallback 标「沿用 X 年值」）
+ *   ② 为什么建议这个值：推算依据 | 建议值 | 生效值 | 建议理由 | 来源
  *   ③ 由谁定：已审定时 审定人/审定时间/留痕理由；录入区（值+理由，待人工理由必填）
  * 技术细节（diag 系数与输入快照）按需求裁定不再展示（原「技术详情」折叠面板删除）。
  * 提交逻辑与校验规则沿用原实现（body 仅 {value, note}）。
@@ -46,6 +46,7 @@ const PARAM_LABELS: Record<string, string> = {
   k_conversion: '换算系数 k',
   ['k' + '_pop']: '人口系数 k',
   pub_regular_rank: '省内公办专科常规专业参考位次',
+  pub_low_rank: '省内公办专科不挑专业最低参考位次',
   total_candidates: '考生总数',
   ve_pub_avg_score: '公办院校专业平均分',
   ve_pub_low_score: '公办院校专业最低分',
@@ -62,6 +63,7 @@ const PARAM_BUSINESS_DESC: Record<string, string> = {
   k_conversion: '相邻年份位次换算系数（考生位次折算到往年用）',
   ['k' + '_pop']: '考生人数变化的修正系数',
   pub_regular_rank: '省内公办专科常规专业参考位次（顾问经验估算）',
+  pub_low_rank: '省内公办专科「不挑专业」最低参考位次（顾问经验估算，与常规参考位次构成公办双线）',
   total_candidates: '该年一分一段表的总人数（位次分母）',
   ve_pub_avg_score: '高职分类考试公办院校专业平均录取分',
   ve_pub_low_score: '高职分类考试公办院校专业最低录取分',
@@ -234,14 +236,6 @@ async function submit() {
           </ADescriptionsItem>
           <ADescriptionsItem label="来源">
             {{ businessSource(row.source) }}
-          </ADescriptionsItem>
-          <ADescriptionsItem label="来源年份">
-            <template v-if="row.fallback">
-              <span class="text-destructive">
-                沿用 {{ row.source_year ?? '—' }} 年值（顶替）
-              </span>
-            </template>
-            <template v-else>{{ formatVal(row.source_year) }}</template>
           </ADescriptionsItem>
         </ADescriptions>
       </div>

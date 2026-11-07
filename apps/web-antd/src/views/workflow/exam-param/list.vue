@@ -43,6 +43,7 @@ const PARAM_LABELS: Record<string, string> = {
   k_conversion: '换算系数 k',
   k_pop: '人口系数 k',
   pub_regular_rank: '省内公办专科常规专业参考位次',
+  pub_low_rank: '省内公办专科不挑专业最低参考位次',
   total_candidates: '考生总数',
   ve_pub_avg_score: '公办院校专业平均分',
   ve_pub_low_score: '公办院校专业最低分',
@@ -432,6 +433,7 @@ function formatValue(v: null | number | undefined) {
             <template #action="{ row }">
               <AButton
                 size="small"
+                :type="(row as ExamRow).status === 'reviewed' ? 'default' : 'primary'"
                 @click="openReview(row as ExamRow)"
               >
                 {{
