@@ -182,6 +182,12 @@ onMounted(() => {
     description="跟踪考生服务进度与阶段流转"
     title="服务进度"
   >
+    <template #extra>
+      <AButton @click="handleBackToStudent">
+        <ArrowLeft :size="14" />
+        返回考生详情
+      </AButton>
+    </template>
     <!-- ① 考生信息条 -->
     <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -196,10 +202,6 @@ onMounted(() => {
             </span>
           </div>
         </div>
-        <AButton @click="handleBackToStudent">
-          <ArrowLeft :size="14" />
-          返回考生详情
-        </AButton>
       </div>
     </div>
 

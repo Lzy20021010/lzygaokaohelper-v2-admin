@@ -195,11 +195,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <Page
-    content-class="p-6"
-    description="查看名下订单与支付状态"
-    title="订单管理"
-  >
+  <Page content-class="p-6" title="订单管理">
+    <template #extra>
+      <AButton @click="handleBackToStudent">
+        <ArrowLeft :size="14" />
+        返回考生详情
+      </AButton>
+    </template>
     <!-- ① 考生信息条（替代旧版考生选择器，QA-1 方案 B） -->
     <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -214,10 +216,6 @@ onMounted(() => {
             </span>
           </div>
         </div>
-        <AButton @click="handleBackToStudent">
-          <ArrowLeft :size="14" />
-          返回考生详情
-        </AButton>
       </div>
     </div>
 

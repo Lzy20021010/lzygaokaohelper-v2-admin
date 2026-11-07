@@ -159,16 +159,7 @@ onMounted(loadAll);
       </div>
       <div class="mt-3 border-t border-border pt-3">
         <StageBar :stages="stages" />
-        <!-- UAT-R5[(一)<1>]：时间线与六阶段条融为一体——状态摘要紧贴阶段条，逐条记录走左轴竖线 -->
-        <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
-          <ATag color="blue">{{ progress?.status_display ?? progress?.status ?? '—' }}</ATag>
-          <span v-if="progress?.last_contact" class="text-muted-foreground">
-            最后联系 {{ progress.last_contact }}
-          </span>
-          <span v-if="progress?.next_step" class="text-muted-foreground">
-            下一步 {{ progress.next_step }}
-          </span>
-        </div>
+        <!-- UAT-R5[(一)<1>]：时间线与六阶段条融为一体，逐条记录走左轴竖线 -->
         <div v-if="timeline.length > 0" class="mt-2 border-l-2 border-border pl-4">
           <div
             v-for="(h, i) in timeline"

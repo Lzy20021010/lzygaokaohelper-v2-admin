@@ -348,6 +348,20 @@ const [BaseForm, formApi] = useVbenForm({
       label: '考试类型',
       defaultValue: 'GK', // 默认设置为普通高考
       rules: z.any().refine((val) => !!val, { message: '请选择考试类型' }),
+      // UAT-A批：江苏只考普通高考 ⇒ 切换高考省份时「高职分类考试」选项不渲染（非置灰禁用）
+      // 🔴 仅过滤下拉选项，不改写已有 exam_type 值（编辑模式存量 VE 记录原样保留）
+      dependencies: {
+        triggerFields: ['exam_province'],
+        componentProps(values: any) {
+          const province = values.exam_province as string | undefined;
+          return {
+            options:
+              province === '江苏'
+                ? EXAM_TYPE_OPTIONS.filter((item) => item.value !== 'VE')
+                : EXAM_TYPE_OPTIONS,
+          };
+        },
+      },
     },
     {
       component: 'Select',
@@ -574,10 +588,13 @@ const [BaseForm, formApi] = useVbenForm({
       label: '来源平台',
     },
     {
-      component: 'Input',
+      component: 'Select',
       componentProps: {
-        maxlength: 50,
-        placeholder: '如：江苏 / 福建',
+        options: [
+          { label: '江苏', value: '江苏' },
+          { label: '福建', value: '福建' },
+        ],
+        placeholder: '请选择高考省份',
       },
       fieldName: 'exam_province',
       label: '高考省份',
@@ -1020,8 +1037,8 @@ watch(
       <!-- 右上角返回按钮（仅编辑模式显示） -->
       <div v-if="isEdit" class="flex gap-2">
         <AButton @click="handleBackToDetail">
-          <ArrowLeft />
-          考生详情
+          <ArrowLeft :size="14" />
+          返回考生详情
         </AButton>
       </div>
     </template>

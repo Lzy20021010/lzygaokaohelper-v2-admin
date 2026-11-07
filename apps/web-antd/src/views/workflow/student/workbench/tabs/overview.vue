@@ -192,10 +192,6 @@ function runNext() {
             去交付
           </AButton>
         </div>
-        <div class="mt-3 flex flex-wrap gap-2">
-          <AButton @click="emit('go-route', `/workflow/students/${sid}/orders`)">订单管理</AButton>
-          <AButton @click="emit('go-route', `/workflow/students/${sid}/progress`)">服务进度</AButton>
-        </div>
         <div class="mt-3 text-sm text-muted-foreground">
           🔒 阶段状态由咨询师在「服务进度」页推进，工作台内动作不会自动改状态。
         </div>

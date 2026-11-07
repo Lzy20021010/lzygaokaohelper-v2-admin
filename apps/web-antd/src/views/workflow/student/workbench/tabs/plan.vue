@@ -6,6 +6,7 @@
  * 🔴 草稿键名 wb_draft_${studentId}；保存成功清草稿。
  * 🔴 保存后禁止自动 PATCH 服务进度（W1 红线沿用）。
  */
+import { Files } from '@vben/icons';
 import type {
   RankRecommendFilters,
   RankRecommendItem,
@@ -574,7 +575,9 @@ function favoriteToPlan(item: RankRecommendItem) {
 <template>
   <div class="flex flex-col gap-6">
     <div class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 text-base font-semibold">已存方案</h2>
+      <h2 class="mb-4 flex items-center text-base font-semibold">
+        <Files :size="16" class="mr-2" />考生方案
+      </h2>
       <PlanSavedTable
         :plans="plans"
         @view="viewPlan"
@@ -597,8 +600,8 @@ function favoriteToPlan(item: RankRecommendItem) {
 
     <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-5 py-3">
       <span class="flex gap-1">
-        <AButton size="small" type="primary">专科批</AButton>
-        <AButton disabled size="small">本科批（待接入）</AButton>
+        <AButton type="primary">专科批</AButton>
+        <AButton disabled>本科批（待接入）</AButton>
       </span>
       <span class="font-semibold">已填 {{ volunteers.length }}/40</span>
       <span class="text-sm text-muted-foreground">
@@ -608,14 +611,13 @@ function favoriteToPlan(item: RankRecommendItem) {
       <ASelect
         v-model:value="sortMode"
         :options="sortOptions"
-        size="small"
         style="width: 150px"
         @change="applySort"
       />
-      <AButton :loading="importing" size="small" @click="importAiDraft">导入 AI 初稿</AButton>
-      <AButton size="small" @click="favoriteSelected">收藏选中行</AButton>
+      <AButton :loading="importing" @click="importAiDraft">导入 AI 初稿</AButton>
+      <AButton @click="favoriteSelected">收藏选中行</AButton>
       <ATooltip :title="planId ? `更新已有方案 #${planId}` : '新建 CS 方案'">
-        <AButton :loading="saving" size="small" type="primary" @click="savePlan">
+        <AButton :loading="saving" type="primary" @click="savePlan">
           保存方案草稿
         </AButton>
       </ATooltip>

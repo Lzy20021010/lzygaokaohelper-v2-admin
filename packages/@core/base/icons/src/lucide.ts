@@ -29,6 +29,7 @@ export {
   Eye,
   EyeOff,
   FileText,
+  Files,
   FoldHorizontal,
   Fullscreen,
   Github,

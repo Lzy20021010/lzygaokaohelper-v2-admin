@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp, CircleAlert, Grip, Inbox, SquareCheckBig, UserRoundPen } from '@vben/icons';
+import { ArrowUp, CircleAlert, Grip, Inbox, UserRoundPen } from '@vben/icons';
 import type { Student } from '#/api/workflow/student';
 
 import { computed, onMounted, ref } from 'vue';
@@ -152,11 +152,6 @@ function navigateToProgress() {
   router.push(`/workflow/students/${studentId.value}/progress`);
 }
 
-// 导航到志愿方案
-function navigateToPlan() {
-  router.push(`/workflow/students/${studentId.value}/plans`);
-}
-
 const isVeGs = computed(
   () => student.value?.exam_type === 'VE' && student.value?.candidate_type_code === 'GS',
 );
@@ -200,25 +195,21 @@ onMounted(() => {
   <Page content-class="p-6" title="考生详情">
     <template #extra>
       <div class="flex gap-2">
-        <AButton type="primary" @click="handleGoWorkbench">
-          <Grip :size="14" />
-          进入工作台
-        </AButton>
         <AButton @click="handleEdit">
           <UserRoundPen :size="14" />
           编辑
         </AButton>
-        <AButton @click="navigateToOrder">
+        <AButton type="dashed" @click="navigateToOrder">
           <Inbox :size="14" />
           订单
         </AButton>
-        <AButton @click="navigateToProgress">
+        <AButton type="text" @click="navigateToProgress">
           <ArrowUp :size="14" />
           进度
         </AButton>
-        <AButton @click="navigateToPlan">
-          <SquareCheckBig :size="14" />
-          方案
+        <AButton type="primary" @click="handleGoWorkbench">
+          <Grip :size="14" />
+          工作台
         </AButton>
       </div>
     </template>
