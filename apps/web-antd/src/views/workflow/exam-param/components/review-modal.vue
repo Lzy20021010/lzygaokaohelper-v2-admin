@@ -67,7 +67,7 @@ const PARAM_BUSINESS_DESC: Record<string, string> = {
   k_plan_zhuanke: '本年度专科计划增量与前一年度一分一段表人数的比值',
   ['k' + '_pop']: '本年度一分一段表人数相对于前一年度的差值与前一年度一分一段表人数的比值（按当年考情情况使用该参数）',
   pub_regular_rank: '参考公式=本年度本科线位次+本年度福建省内公办专科招生计划',
-  pub_low_rank: '参考公式=本年度本科线位次+本年度福建省内公办专科招生计划+前一年度福建省内公办专科常规专业参考位次-前一年度福建省内公办专科专业实际录取最低位次',
+  pub_low_rank: '普通高考参考公式=本年度本科线位次+本年度福建省内公办专科招生计划+前一年度福建省内公办专科常规专业参考位次-前一年度福建省内公办专科专业实际录取最低位次\n高职分类考试参考公式=本年度福建省内公办专科招生计划+前一年度福建省内公办专科常规专业参考位次-前一年度福建省内公办专科专业实际录取最低位次',
   total_candidates: '该年一分一段表的总人数（即考生总数）',
   ve_pub_avg_score: '福建省内公办专科各专业实际录取最低分的平均值',
   ve_pub_low_score: '福建省内公办专科各专业实际录取最低分',
@@ -214,7 +214,7 @@ async function submit() {
             {{ row.admission_year }}
           </ADescriptionsItem>
           <ADescriptionsItem :span="2" label="业务口径">
-            {{ paramDesc }}
+            <span class="whitespace-pre-line">{{ paramDesc }}</span>
           </ADescriptionsItem>
         </ADescriptions>
       </div>
