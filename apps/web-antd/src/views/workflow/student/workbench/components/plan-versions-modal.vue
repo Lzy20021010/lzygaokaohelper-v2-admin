@@ -51,8 +51,13 @@ watch(
   { immediate: true },
 );
 
+/** UAT-E3：快照 created_at 为 UTC ISO 串，Date 解析后转本地时区；解析失败回退原文 */
 function fmt(ts?: string) {
-  return ts ? ts.slice(0, 19).replace('T', ' ') : '—';
+  if (!ts) return '—';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts.slice(0, 19).replace('T', ' ');
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function slotCount(s: PlanSnapshot) {

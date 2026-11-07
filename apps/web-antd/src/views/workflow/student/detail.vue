@@ -199,11 +199,11 @@ onMounted(() => {
           <UserRoundPen :size="14" />
           编辑
         </AButton>
-        <AButton type="dashed" @click="navigateToOrder">
+        <AButton @click="navigateToOrder">
           <Inbox :size="14" />
           订单
         </AButton>
-        <AButton type="text" @click="navigateToProgress">
+        <AButton @click="navigateToProgress">
           <ArrowUp :size="14" />
           进度
         </AButton>

@@ -15,7 +15,6 @@ import {
   Spin as ASpin,
   TabPane as ATabPane,
   Tabs as ATabs,
-  Tag as ATag,
 } from 'ant-design-vue';
 
 import { getStudentPlans } from '#/api/workflow/plan';
@@ -23,7 +22,6 @@ import { getStudentProgress } from '#/api/workflow/progress';
 import { getStudentDetail, getStudentProfile } from '#/api/workflow/student';
 import { unwrap } from '#/api/workflow/unwrap';
 
-import { STATUS_LABELS } from '../../progress/status';
 import ProfileCard from './components/profile-card.vue';
 import StageBar from './components/stage-bar.vue';
 import DemandTab from './tabs/demand.vue';
@@ -123,23 +121,6 @@ const stages = computed<StageItem[]>(() => {
   ];
 });
 
-/** UAT-R3[一5]：服务记录时间线（自交付 Tab 迁入，与进度条同卡；只读，用壳已加载的 progress） */
-const timeline = computed(() => [...(progress.value?.history ?? [])].reverse());
-const ACTION_TEXT: Record<string, string> = {
-  create: '创建',
-  status_change: '状态变更',
-  update: '更新',
-};
-const statusText = (s?: string | null): string =>
-  s ? (STATUS_LABELS[s as ProgressStatus] ?? s) : '—';
-/** UAT-D1：history.timestamp 为 UTC ISO 串，须 Date 解析后转本地时区；解析失败回退原文 */
-const fmtTime = (iso: string): string => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-};
-
 onMounted(loadAll);
 </script>
 
@@ -159,26 +140,6 @@ onMounted(loadAll);
       </div>
       <div class="mt-3 border-t border-border pt-3">
         <StageBar :stages="stages" />
-        <!-- UAT-R5[(一)<1>]：时间线与六阶段条融为一体，逐条记录走左轴竖线 -->
-        <div v-if="timeline.length > 0" class="mt-2 border-l-2 border-border pl-4">
-          <div
-            v-for="(h, i) in timeline"
-            :key="i"
-            class="flex gap-3 py-1.5 text-sm"
-          >
-            <span class="w-[180px] shrink-0 text-muted-foreground">{{ fmtTime(h.timestamp) }}</span>
-            <span class="flex items-center gap-2">
-              {{ ACTION_TEXT[h.action] ?? h.action }}
-              <template v-if="h.from_status || h.to_status">
-                {{ statusText(h.from_status) }} → {{ statusText(h.to_status) }}
-              </template>
-              <ATag v-if="h.status_display && !h.from_status && !h.to_status">{{ h.status_display }}</ATag>
-            </span>
-          </div>
-        </div>
-        <div v-if="!progress" class="text-sm text-muted-foreground">
-          尚未创建服务进度记录（状态推进请在「服务进度」页操作）
-        </div>
       </div>
     </div>
     <ASpin :spinning="loading">
