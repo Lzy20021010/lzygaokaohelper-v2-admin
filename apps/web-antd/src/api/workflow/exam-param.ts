@@ -10,16 +10,10 @@ export interface ExamYearParam {
   admission_year: number;
   param_key: string;
   status: ParamStatus;
-  suggested_value: null | number;      // 🔴 后端 JSONField，实测仅 int/float/null
-  reviewed_value: null | number;
-  effective_value: null | number;      // 后端 @property，只读
+  suggested_value: null | number | string;
+  reviewed_value: null | number | string;
+  effective_value: null | number | string;
   source: null | string;
-  formula: null | string;
-  reason: null | string;
-  source_year: null | number;
-  fallback: boolean;
-  alt: null | Record<string, any>;
-  calc_snapshot: null | Record<string, any>;
   reviewed_by: null | number;
   reviewed_by_name: null | string;
   reviewed_at: null | string;

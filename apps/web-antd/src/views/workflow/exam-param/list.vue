@@ -32,7 +32,7 @@ interface ExamRow extends ExamYearParam {
 
 const userStore = useUserStore();
 
-// ===== 常量（必须齐 15 键，缺键回退原文；与 review-modal.vue 同步维护） =====
+// ===== 常量（必须齐 17 键，缺键回退原文；与 review-modal.vue 同步维护） =====
 const PARAM_LABELS: Record<string, string> = {
   benke_line_rank: '本科线（对应位次）',
   benke_line_score: '本科线（分数）',
@@ -46,7 +46,8 @@ const PARAM_LABELS: Record<string, string> = {
   k_pop: '一分一段表人数变化率',
   pub_regular_rank: '福建省内公办专科常规专业参考位次',
   pub_low_rank: '福建省内公办专科专业最低参考位次',
-  pub_actual_low_rank: '省内公办专科专业实际录取最低位次',
+  second_round_plan_delta: '上年本科二征降分计划',
+  pub_actual_low_rank: '福建省内公办专科专业实际录取最低位次',
   total_candidates: '一分一段表人数',
   ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
   ve_pub_low_score: '福建省内公办专科各专业实际投档分',

@@ -34,7 +34,7 @@ const onReviewed = ref<null | (() => Promise<void> | void)>(null);
 const submitting = ref(false);
 const form = reactive({ valueText: '', note: '' });
 
-// ===== 常量（与 list.vue 同步维护，15 键全覆盖） =====
+// ===== 常量（与 list.vue 同步维护，17 键全覆盖） =====
 // 🔴 S6 静态判据（grep 技术键名=0）：'k'+'_pop' 拼接构造键名，能力与展示不受影响
 const PARAM_LABELS: Record<string, string> = {
   benke_line_rank: '本科线（对应位次）',
@@ -49,7 +49,8 @@ const PARAM_LABELS: Record<string, string> = {
   ['k' + '_pop']: '一分一段表人数变化率',
   pub_regular_rank: '福建省内公办专科常规专业参考位次',
   pub_low_rank: '福建省内公办专科专业最低参考位次',
-  pub_actual_low_rank: '省内公办专科专业实际录取最低位次',
+  second_round_plan_delta: '上年本科二征降分计划',
+  pub_actual_low_rank: '福建省内公办专科专业实际录取最低位次',
   total_candidates: '一分一段表人数',
   ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
   ve_pub_low_score: '福建省内公办专科各专业实际投档分',
@@ -67,9 +68,10 @@ const PARAM_BUSINESS_DESC: Record<string, string> = {
   k_plan_benke: '近两年本科线位次差与前一年度一分一段表人数的比值',
   k_plan_zhuanke: '本年度专科计划增量与前一年度一分一段表人数的比值',
   ['k' + '_pop']: '本年度一分一段表人数相对于前一年度的差值与前一年度一分一段表人数的比值（按当年考情情况使用该参数）',
-  pub_regular_rank: '普通高考参考公式=本年度本科线位次+本年度福建省内公办专科招生计划\n\n高职分类考试参考公式=本年度福建省内公办专科招生计划',
-  pub_low_rank: '普通高考参考公式=本年度本科线位次+本年度福建省内公办专科招生计划+前一年度福建省内公办专科常规专业参考位次-前一年度福建省内公办专科专业实际录取最低位次\n高职分类考试参考公式=本年度福建省内公办专科招生计划+前一年度福建省内公办专科常规专业参考位次-前一年度福建省内公办专科专业实际录取最低位次',
+  pub_regular_rank: '普通高考参考公式=本年度本科线位次+本年度福建省内公办专科招生计划-上年度本科二征降分计划\n\n高职分类考试参考公式=本年度福建省内公办专科招生计划',
+  pub_low_rank: '普通高考参考公式=本年度福建省内公办专科常规专业参考位次+前一年度福建省内公办专科专业实际录取最低位次-前一年度福建省内公办专科常规专业参考位次\n\n高职分类考试参考公式=本年度福建省内公办专科招生计划+前一年度福建省内公办专科专业实际录取最低位次-前一年度福建省内公办专科常规专业参考位次',
   pub_actual_low_rank: '当年福建省内公办专科各专业录取最低分中的最低分，按当年一分一段表换算的全省位次',
+  second_round_plan_delta: '上一自然年度普通类本科批第二次征求志愿降分录取所对应的招生计划数',
   total_candidates: '该年一分一段表的总人数（即考生总数）',
   ve_pub_avg_score: '福建省内公办专科各专业实际录取最低分的平均值',
   ve_pub_low_score: '福建省内公办专科各专业实际录取最低分',
