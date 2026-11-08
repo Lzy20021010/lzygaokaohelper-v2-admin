@@ -73,3 +73,12 @@ export async function reviewExamParam(
     payload,
   );
 }
+
+export async function recalculateExamParams(
+  payload: { candidate_type?: string; exam_type?: string; year?: number } = {},
+): Promise<{ summary: string[]; updated: number }> {
+  return requestClient.post<{ summary: string[]; updated: number }>(
+    '/workflow/api/exam-params/recalculate/',
+    payload,
+  );
+}

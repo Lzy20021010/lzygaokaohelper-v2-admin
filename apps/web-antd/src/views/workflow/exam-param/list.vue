@@ -16,10 +16,10 @@ import { Page, useVbenModal } from '@vben/common-ui';
 import { SlidersHorizontal } from '@vben/icons';
 import { useUserStore } from '@vben/stores';
 
-import { Button as AButton, Select as ASelect, TabPane as ATabPane, Tabs as ATabs, Tag as ATag } from 'ant-design-vue';
+import { Button as AButton, Select as ASelect, TabPane as ATabPane, Tabs as ATabs, Tag as ATag, message } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
-import { getExamParamList } from '#/api/workflow/exam-param';
+import { getExamParamList, recalculateExamParams } from '#/api/workflow/exam-param';
 
 import ReviewModalChild from './components/review-modal.vue';
 
@@ -46,6 +46,7 @@ const PARAM_LABELS: Record<string, string> = {
   k_pop: '一分一段表人数变化率',
   pub_regular_rank: '福建省内公办专科常规专业参考位次',
   pub_low_rank: '福建省内公办专科专业最低参考位次',
+  pub_actual_low_rank: '省内公办专科专业实际录取最低位次',
   total_candidates: '一分一段表人数',
   ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
   ve_pub_low_score: '福建省内公办专科各专业实际投档分',
@@ -217,6 +218,22 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
 };
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
+const recalculating = ref(false);
+async function doRecalc() {
+  if (recalculating.value) return;
+  recalculating.value = true;
+  try {
+    const res = await recalculateExamParams();
+    message.success(`重算完成（${res.updated} 个组合）`);
+    await gridApi.reload();
+    await loadCombos();
+  } catch {
+    // 失败提示由全局拦截器弹
+  } finally {
+    recalculating.value = false;
+  }
+}
+
 // ===== 组合分组（IA/SA：顶部 Tab 分治；无跨组合视图，恒落具体组合） =====
 const comboTabs = computed(() =>
   combosOptions.value
@@ -293,7 +310,12 @@ function formatValue(v: null | number | undefined) {
           <SlidersHorizontal :size="16" />
           组合筛选
         </h2>
-        <ASelect v-model:value="filter.year" :options="yearOptions" style="width: 140px" />
+        <div class="flex items-center gap-2">
+          <AButton v-if="canReview" :loading="recalculating" @click="doRecalc">
+            重算
+          </AButton>
+          <ASelect v-model:value="filter.year" :options="yearOptions" style="width: 140px" />
+        </div>
       </div>
 
       <!-- 组合 Tab（卡片式） -->

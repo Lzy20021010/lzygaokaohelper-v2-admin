@@ -3,7 +3,7 @@
  * M4-3-OC-9c 前端半 · 考情参数审定弹窗
  * FE-W6 收敛（设计文档 §4.3/§4.4）：三段式信息结构——
  *   ① 这是什么：参数中文名 + 业务口径一句话（PM 初稿，待 Lzy 审定，只改常量不动结构）
- *   ② 为什么建议这个值：推算依据 | 建议值 | 生效值 | 来源
+ *   ② 为什么建议这个值：建议值 | 生效值 | 来源
  *   ③ 由谁定：已审定时 审定人/审定时间/审定依据；录入区（值+理由，待人工理由必填）
  * 技术细节（diag 系数与输入快照）按需求裁定不再展示（原「技术详情」折叠面板删除）。
  * 提交逻辑与校验规则沿用原实现（body 仅 {value, note}）。
@@ -49,6 +49,7 @@ const PARAM_LABELS: Record<string, string> = {
   ['k' + '_pop']: '一分一段表人数变化率',
   pub_regular_rank: '福建省内公办专科常规专业参考位次',
   pub_low_rank: '福建省内公办专科专业最低参考位次',
+  pub_actual_low_rank: '省内公办专科专业实际录取最低位次',
   total_candidates: '一分一段表人数',
   ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
   ve_pub_low_score: '福建省内公办专科各专业实际投档分',
@@ -66,8 +67,9 @@ const PARAM_BUSINESS_DESC: Record<string, string> = {
   k_plan_benke: '近两年本科线位次差与前一年度一分一段表人数的比值',
   k_plan_zhuanke: '本年度专科计划增量与前一年度一分一段表人数的比值',
   ['k' + '_pop']: '本年度一分一段表人数相对于前一年度的差值与前一年度一分一段表人数的比值（按当年考情情况使用该参数）',
-  pub_regular_rank: '参考公式=本年度本科线位次+本年度福建省内公办专科招生计划',
+  pub_regular_rank: '普通高考参考公式=本年度本科线位次+本年度福建省内公办专科招生计划\n\n高职分类考试参考公式=本年度福建省内公办专科招生计划',
   pub_low_rank: '普通高考参考公式=本年度本科线位次+本年度福建省内公办专科招生计划+前一年度福建省内公办专科常规专业参考位次-前一年度福建省内公办专科专业实际录取最低位次\n高职分类考试参考公式=本年度福建省内公办专科招生计划+前一年度福建省内公办专科常规专业参考位次-前一年度福建省内公办专科专业实际录取最低位次',
+  pub_actual_low_rank: '当年福建省内公办专科各专业录取最低分中的最低分，按当年一分一段表换算的全省位次',
   total_candidates: '该年一分一段表的总人数（即考生总数）',
   ve_pub_avg_score: '福建省内公办专科各专业实际录取最低分的平均值',
   ve_pub_low_score: '福建省内公办专科各专业实际录取最低分',
@@ -115,14 +117,6 @@ function formatTime(v: unknown) {
   return String(v).replace('T', ' ').slice(0, 16);
 }
 
-/** D4：依据/来源业务化措辞（不再直显裸算式与内部标识） */
-function businessFormula(f: unknown): string {
-  if (f == null || f === '') return '—';
-  const s = String(f).toLowerCase();
-  if (s.includes('min')) return '按最低分口径推算（参考近数年一分一段表与招生计划）';
-  if (s.includes('avg')) return '按平均分口径推算（参考近数年一分一段表与招生计划）';
-  return '根据近数年一分一段表与招生计划推算';
-}
 function businessSource(src: unknown): string {
   if (src == null || src === '') return '—';
   const s = String(src).toLowerCase();
@@ -226,9 +220,6 @@ async function submit() {
           建议值由系统根据往年一分一段表与招生计划推算，并参考人工录入 / 历史数据校准后给出。
         </p>
         <ADescriptions bordered :column="2" size="small">
-          <ADescriptionsItem :span="2" label="推算依据">
-            {{ businessFormula(row.formula) }}
-          </ADescriptionsItem>
           <ADescriptionsItem label="建议值">
             {{ formatVal(row.suggested_value) }}
           </ADescriptionsItem>
