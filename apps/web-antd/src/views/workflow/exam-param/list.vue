@@ -149,6 +149,7 @@ function buildColumns(withAction: boolean): any[] {
   ];
   if (withAction) {
     cols.push({
+      align: 'center',
       field: 'action',
       fixed: 'right',
       slots: { default: 'action' },
@@ -355,7 +356,7 @@ function formatValue(v: null | number | undefined) {
             </span>
           </template>
           <template #action="{ row }">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center justify-center gap-2">
               <AButton
                 v-if="!MANUAL_KEYS.has((row as ExamRow).param_key)"
                 danger
