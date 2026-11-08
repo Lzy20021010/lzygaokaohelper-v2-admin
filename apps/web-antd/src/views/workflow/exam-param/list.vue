@@ -46,7 +46,7 @@ const PARAM_LABELS: Record<string, string> = {
   k_pop: '一分一段表人数变化率',
   pub_regular_rank: '福建省内公办专科常规专业参考位次',
   pub_low_rank: '福建省内公办专科专业最低参考位次',
-  second_round_plan_delta: '上年本科二征降分计划',
+  second_round_plan_delta: '本科批第二次征求志愿计划',
   pub_actual_low_rank: '福建省内公办专科专业实际录取最低位次',
   total_candidates: '一分一段表人数',
   ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
@@ -136,40 +136,31 @@ function parseCombo(v?: string) {
 }
 
 // ===== 表格（无服务端分页，后端一次返全量；FE-W6 收敛为 5 列） =====
-const gridOptions: VxeTableGridOptions<ExamRow> = {
-  border: true,
-  columns: [
-    {
-      field: 'param_label',
-      minWidth: 200,
-      title: '参数',
-    },
-    {
-      field: 'status',
-      width: 110,
-      title: '状态',
-      slots: { default: 'status' },
-    },
-    {
-      field: 'suggested_value',
-      width: 130,
-      title: '建议值',
-      slots: { default: 'suggested' },
-    },
-    {
-      field: 'effective_value',
-      width: 130,
-      title: '生效值',
-      slots: { default: 'effective' },
-    },
-    {
+/**
+ * UAT-N[8]：CS 只读 ⇒ 不渲染「操作」列（无审定、无重算入口）。
+ * 返回 any[] 规避 VxeGrid 列类型泛型差异，避免 typecheck 新增错误。
+ */
+function buildColumns(withAction: boolean): any[] {
+  const cols: any[] = [
+    { field: 'param_label', minWidth: 200, title: '参数' },
+    { field: 'status', slots: { default: 'status' }, title: '状态', width: 110 },
+    { field: 'suggested_value', slots: { default: 'suggested' }, title: '建议值', width: 130 },
+    { field: 'effective_value', slots: { default: 'effective' }, title: '生效值', width: 130 },
+  ];
+  if (withAction) {
+    cols.push({
       field: 'action',
       fixed: 'right',
-      width: 130,
-      title: '操作',
       slots: { default: 'action' },
-    },
-  ],
+      title: '操作',
+      width: 200,
+    });
+  }
+  return cols;
+}
+const gridOptions: VxeTableGridOptions<ExamRow> = {
+  border: true,
+  columns: buildColumns(canReview.value),
   emptyText: '暂无待处理参数',
   // 🔴 后端一次返全量（15 行），无分页参数
   pagerConfig: { enabled: false },
@@ -219,19 +210,31 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
 };
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
-const recalculating = ref(false);
-async function doRecalc() {
-  if (recalculating.value) return;
-  recalculating.value = true;
+// UAT-N[8]：角色信息异步就绪时重建列（CS ⇒ 收起操作列）
+watch(canReview, (v) => {
+  gridApi.setGridOptions({ columns: buildColumns(v) });
+});
+
+// ===== UAT-N[6]：重算下沉到行（人工录入键无算法，不给重算入口） =====
+const MANUAL_KEYS = new Set(['second_round_plan_delta']);
+const recalcId = ref<null | number>(null);
+async function doRecalcRow(row: ExamRow) {
+  if (recalcId.value != null) return;
+  recalcId.value = row.id;
   try {
-    const res = await recalculateExamParams();
-    message.success(`重算完成（${res.updated} 个组合）`);
+    const res = await recalculateExamParams({
+      candidate_type: row.candidate_type,
+      exam_type: row.exam_type,
+      param_key: row.param_key,
+      year: row.admission_year,
+    });
+    message.success(`已重算：${res.updated} 项`);
     await gridApi.reload();
     await loadCombos();
   } catch {
     // 失败提示由全局拦截器弹
   } finally {
-    recalculating.value = false;
+    recalcId.value = null;
   }
 }
 
@@ -312,9 +315,6 @@ function formatValue(v: null | number | undefined) {
           组合筛选
         </h2>
         <div class="flex items-center gap-2">
-          <AButton v-if="canReview" :loading="recalculating" @click="doRecalc">
-            重算
-          </AButton>
           <ASelect v-model:value="filter.year" :options="yearOptions" style="width: 140px" />
         </div>
       </div>
@@ -355,16 +355,25 @@ function formatValue(v: null | number | undefined) {
             </span>
           </template>
           <template #action="{ row }">
-            <AButton
-              v-if="canReview"
-              size="small"
-              :type="(row as ExamRow).status === 'reviewed' ? 'default' : 'primary'"
-              @click="openReview(row as ExamRow)"
-            >
-              {{
-                (row as ExamRow).status === 'reviewed' ? '重审' : '审定'
-              }}
-            </AButton>
+            <div class="flex items-center gap-2">
+              <AButton
+                v-if="!MANUAL_KEYS.has((row as ExamRow).param_key)"
+                danger
+                ghost
+                size="small"
+                :loading="recalcId === (row as ExamRow).id"
+                @click="doRecalcRow(row as ExamRow)"
+              >
+                重算
+              </AButton>
+              <AButton
+                size="small"
+                :type="(row as ExamRow).status === 'reviewed' ? 'default' : 'primary'"
+                @click="openReview(row as ExamRow)"
+              >
+                {{ (row as ExamRow).status === 'reviewed' ? '重审' : '审定' }}
+              </AButton>
+            </div>
           </template>
         </Grid>
       </div>
