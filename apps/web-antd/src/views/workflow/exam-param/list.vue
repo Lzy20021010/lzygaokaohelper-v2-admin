@@ -50,8 +50,35 @@ const PARAM_LABELS: Record<string, string> = {
   pub_actual_low_rank: '福建省内公办专科专业实际录取最低位次',
   total_candidates: '一分一段表人数',
   ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
-  ve_pub_low_score: '福建省内公办专科各专业实际投档分',
+  ve_pub_low_score: '福建省内公办专科各专业实际最低投档分',
 };
+/**
+ * UAT-P[2]（Lzy 2026-11-08）：列表业务顺序。
+ * 后端按 param_key 字母序返回，这里按「普通高考 15 项 → 高职分类 4 项」重排；
+ * 缺键回退 99（排末尾，保证稳定）。
+ */
+const PARAM_ORDER: Record<string, number> = {
+  // —— 普通高考（15）——
+  benke_line_score: 1,
+  benke_line_rank: 2,
+  benke_plan_delta: 3,
+  jc_plan_total: 4,
+  fj_pu_plan: 5,
+  jc_plan_delta: 6,
+  k_plan_benke: 7,
+  k_plan_zhuanke: 8,
+  k_conversion: 9,
+  total_candidates: 10,
+  k_pop: 11,
+  second_round_plan_delta: 12,
+  pub_regular_rank: 13,
+  pub_low_rank: 14,
+  pub_actual_low_rank: 15,
+  // —— 高职分类考试（4；沿用同一序号空间，保证组内顺序）——
+  ve_pub_avg_score: 16,
+  ve_pub_low_score: 17,
+};
+
 const EXAM_LABEL: Record<string, string> = {
   GK: '普通高考',
   VE: '高职分类考试',
@@ -196,8 +223,12 @@ const gridOptions: VxeTableGridOptions<ExamRow> = {
               value: `${c.exam_type}|${c.candidate_type}|${c.admission_year}`,
             }));
           }
+          // 🔴 UAT-P[2]：按业务顺序排列（后端 Meta.ordering 是 param_key 字母序，不能直接用）
+          const ordered = [...(res.results ?? [])].sort(
+            (a, b) => (PARAM_ORDER[a.param_key] ?? 99) - (PARAM_ORDER[b.param_key] ?? 99),
+          );
           return {
-            items: (res.results ?? []).map((r) => ({ ...r, param_label: labelOf(r) })),
+            items: ordered.map((r) => ({ ...r, param_label: labelOf(r) })),
             total: res.count ?? 0,
           };
         } catch {

@@ -53,7 +53,7 @@ const PARAM_LABELS: Record<string, string> = {
   pub_actual_low_rank: '福建省内公办专科专业实际录取最低位次',
   total_candidates: '一分一段表人数',
   ve_pub_avg_score: '福建省内公办专科各专业实际平均投档分',
-  ve_pub_low_score: '福建省内公办专科各专业实际投档分',
+  ve_pub_low_score: '福建省内公办专科各专业实际最低投档分',
 };
 
 // ===== 业务口径一句话（A2 定稿 2026-11-07） =====
@@ -74,7 +74,7 @@ const PARAM_BUSINESS_DESC: Record<string, string> = {
   second_round_plan_delta: '普通类本科批第二次征求志愿计划中符合降分录取基本条件的计划数（按下一年度考情情况使用该参数，一般取建议值0）',
   total_candidates: '该年一分一段表的总人数（即考生总数）',
   ve_pub_avg_score: '福建省内公办专科各专业实际录取最低分的平均值',
-  ve_pub_low_score: '福建省内公办专科各专业实际录取最低分',
+  ve_pub_low_score: '福建省内公办专科各专业实际最低投档分',
 };
 
 const EXAM_LABEL: Record<string, string> = { GK: '普通高考', VE: '高职分类考试' };
@@ -99,10 +99,14 @@ const paramDesc = computed(() =>
   row.value ? PARAM_BUSINESS_DESC[row.value.param_key] ?? '（口径待补）' : '—',
 );
 
-/** 🔴 实测：全库取值只有 int / float / null ⇒ 文本解析，禁 AInputNumber */
-function parseValue(text: string): { ok: boolean; value: null | number } {
+/** 🔴 实测：全库取值只有 int / float ⇒ 文本解析，禁 AInputNumber
+ *  🔴 UAT-P[3]：空串不再合法（禁止审定为空）；只接受整数/小数，可负、可为 0。
+ */
+type ParsedValue = { ok: true; value: number } | { ok: false; value: null };
+
+function parseValue(text: string): ParsedValue {
   const t = text.trim();
-  if (!t) return { ok: true, value: null };
+  if (!t) return { ok: false, value: null };
   if (/^-?\d+$/.test(t)) return { ok: true, value: Number.parseInt(t, 10) };
   if (/^-?\d+\.\d+$/.test(t)) return { ok: true, value: Number.parseFloat(t) };
   return { ok: false, value: null };
@@ -160,11 +164,7 @@ async function submit() {
   if (!canReview.value || !row.value) return;
   const parsed = parseValue(form.valueText);
   if (!parsed.ok) {
-    message.warning('审定值只接受数字，或留空表示审定为空');
-    return;
-  }
-  if (parsed.value === null && !form.note.trim()) {
-    message.warning('审定值为空时必须填写理由');
+    message.warning('审定值必填：请输入数值（可正可负、可小数、可为零）；不使用的参数请填 0');
     return;
   }
   if (needNote.value && !form.note.trim()) {
@@ -253,7 +253,7 @@ async function submit() {
             v-model:value="form.valueText"
             :disabled="!canReview"
             addon-before="值"
-            placeholder="留空表示审定为空（须填理由）"
+            placeholder="必填数值，例：151698 / -0.033222 / 0（不使用的参数填 0）"
           />
           <ATextarea
             v-model:value="form.note"
