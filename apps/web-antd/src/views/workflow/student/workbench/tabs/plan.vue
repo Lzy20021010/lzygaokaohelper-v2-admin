@@ -366,6 +366,15 @@ const volunteerCounts = computed(() => {
 
 // ===== 持久化行结构（与 volunteer-table 的 toRow 同构；W3 词预告「W4 给统一抽取口径」，
 //       但本笔改动面仅 plan.vue + favorite-panel.vue，S1 恰好 2 行，无法就地统一——已回执上报） =====
+/** AI 初稿的 major_code 是 `project_code + major_code` 拼接串（PlanGenerator.py:1206 产出）；
+ *  schema 统一迁移前按前缀剥离取短码，避免「专业代码」列显示 7 位（如 8329004 → 004）。 */
+function pickMajorCode(raw: unknown, projectCode: unknown): null | string {
+  const mc = typeof raw === 'string' ? raw.trim() : '';
+  if (!mc) return null;
+  const pc = typeof projectCode === 'string' ? projectCode.trim() : '';
+  return pc && mc.length > pc.length && mc.startsWith(pc) ? mc.slice(pc.length) : mc;
+}
+
 function toSavedRow(item: RankRecommendItem, i: number) {
   const py = item.prev_year ?? null;
   const latest = item.latest ?? null;
@@ -382,10 +391,80 @@ function toSavedRow(item: RankRecommendItem, i: number) {
     prev_average: py?.average_score ?? null,
     prev_rank: py?.admission_rank ?? null,
     ref_rank: item.ref_rank ?? null,
+    ref_score: item.ref_score ?? null,
     band: item.suggest_band ?? '',
     tuition: latest?.tuition_fee ?? null,
     admission_data_id: item.admission_data_id,
+    university_name: item.university?.name ?? '',
   };
+}
+
+/** B 方案：保存时行级整行替换会抹掉 toSavedRow 白名单之外的快照字段
+ *  （citation / city / province / school_nature / remarks / score_gap / gradient 等）。
+ *  这里以旧行为基底补回「新行没有的键」：toSavedRow 产出的 17 键仍全量覆盖（含 null），
+ *  仅旧行独有的键原样保留。
+ *  🔴 匹配键只能用「内容键」：实测 A/B 类行（PlanGenerator / agent）**无** admission_data_id、
+ *     无 seq、无 project_code，只有 admission_code（4 位年编代码）＋ 7 位拼接 major_code；
+ *     C 类行（工作台）反之，有 admission_data_id / seq / project_code。
+ *  🔴 禁按行序 / volunteer_index 兜底：删行后重排会把旧行的 remarks 串到别校，错配比丢失更糟。 */
+
+/** project_code：C 类取 project_code，A/B 类取 admission_code（同为 4 位年编代码） */
+function pcOf(r: Record<string, unknown>) {
+  const v = r.project_code ?? r.admission_code;
+  return v === null || v === undefined || v === '' ? '' : String(v);
+}
+
+/** major_code 归一：A 类为 `project_code + 短码` 拼接串（如 8329004），
+ *  C 类与迁移后为短码（如 004 / 53）⇒ 必须剥离前缀才能同键比较 */
+function mcOf(r: Record<string, unknown>) {
+  const pc = pcOf(r);
+  let mc = r.major_code === null || r.major_code === undefined ? '' : String(r.major_code);
+  if (pc && mc.startsWith(pc)) mc = mc.slice(pc.length);
+  return mc;
+}
+
+function rowKeyOf(r: Record<string, unknown>) {
+  const pc = pcOf(r);
+  const mc = mcOf(r);
+  return pc && mc ? `${pc}|${mc}` : '';
+}
+
+function mergeSavedRows(
+  nextRows: Record<string, unknown>[],
+  prevRows: unknown,
+) {
+  const prev = (Array.isArray(prevRows) ? prevRows : []) as Record<string, unknown>[];
+  const byAdmit = new Map<number, Record<string, unknown>>();
+  const byCode = new Map<string, Record<string, unknown>>();
+  const byName = new Map<string, Record<string, unknown>>();
+  const nameCount = new Map<string, number>();
+  for (const p of prev) {
+    if (typeof p.admission_data_id === 'number' && p.admission_data_id > 0) {
+      byAdmit.set(p.admission_data_id, p);
+    }
+    const codeKey = rowKeyOf(p);
+    if (codeKey) byCode.set(codeKey, p);
+    if (p.university_name && p.major_name) {
+      const nameKey = `${String(p.university_name)}|${String(p.major_name)}`;
+      const c = (nameCount.get(nameKey) ?? 0) + 1;
+      nameCount.set(nameKey, c);
+      if (c === 1) byName.set(nameKey, p);
+      else byName.delete(nameKey); // 同校同名专业可重复 ⇒ 该键作废，宁可丢也不串
+    }
+  }
+  return nextRows.map((r) => {
+    const nameKey = `${String(r.university_name ?? '')}|${String(r.major_name ?? '')}`;
+    const p =
+      byAdmit.get(r.admission_data_id as number) ??
+      byCode.get(rowKeyOf(r)) ??
+      byName.get(nameKey);
+    if (!p) return r;
+    const out: Record<string, unknown> = { ...r };
+    for (const k of Object.keys(p)) {
+      if (!(k in out)) out[k] = p[k];
+    }
+    return out;
+  });
 }
 
 /** UAT-D6：已存扁平行 → 编辑器行（toSavedRow 逆映射）。university.name 与
@@ -396,16 +475,20 @@ function savedRowToItem(r: Record<string, unknown>, idx: number): RankRecommendI
     typeof r.admission_major_id === 'number' ? r.admission_major_id : -(1000 + idx);
   const adat =
     typeof r.admission_data_id === 'number' ? r.admission_data_id : -(1000 + idx);
+  // B 方案兼容层：库里存量的 AI 初稿（PlanGenerator / agent 两套产出）用旧键名，
+  // 迁移命令跑完前用 ?? 兜底读取，避免打开旧方案时整片读空。
+  const pc = (r.project_code ?? r.admission_code ?? null) as null | string;
+  const uniName = (r.university_name ?? null) as null | string;
   return {
     admission_data_id: adat,
     admission_major_id: amaj,
     latest: {
-      planned_enrollment: (r.plan_y as string) ?? null,
+      planned_enrollment: ((r.plan_y ?? r.planned_enrollment) as string) ?? null,
       // 实库存键为 tuition（toSavedRow 写入「tuition」），兼容旧键 tuition_fee
       tuition_fee: ((r.tuition ?? r.tuition_fee) as string) ?? null,
     },
     major: { name: (r.major_name as string) ?? undefined },
-    major_code: (r.major_code as string) ?? null,
+    major_code: pickMajorCode(r.major_code, pc),
     prev_year: {
       admission_rank: (r.prev_rank as string) ?? null,
       average_score: (r.prev_average as string) ?? null,
@@ -413,11 +496,12 @@ function savedRowToItem(r: Record<string, unknown>, idx: number): RankRecommendI
       lowest_score: (r.prev_lowest as string) ?? null,
       planned_enrollment: (r.plan_prev as string) ?? null,
     },
-    project_code: (r.project_code as string) ?? null,
-    project_name: (r.project_name as string) ?? undefined,
+    project_code: pc,
+    project_name: ((r.project_name ?? uniName) as string) ?? undefined,
     ref_rank: typeof r.ref_rank === 'number' ? r.ref_rank : null,
+    ref_score: typeof r.ref_score === 'number' ? r.ref_score : null,
     suggest_band: typeof r.band === 'string' ? r.band : '',
-    university: { name: undefined },
+    university: { name: uniName ?? undefined },
   } as RankRecommendItem;
 }
 
@@ -493,7 +577,7 @@ async function savePlan() {
     return;
   }
   saving.value = true;
-  const rows = volunteers.value.map(toSavedRow);
+  const nextRows = volunteers.value.map(toSavedRow);
   const favRows = favorites.value.map(toSavedRow);
   try {
     if (planId.value != null) {
@@ -504,16 +588,16 @@ async function savePlan() {
         content: {
           ...(current.content || {}),
           favorites: favRows,
-          optimal_plan: rows,
-          total_slots: rows.length,
+          optimal_plan: mergeSavedRows(nextRows, current.content?.optimal_plan),
+          total_slots: nextRows.length,
         },
       });
     } else {
       const created = await createPlan(props.studentId, {
         content: {
           favorites: favRows,
-          optimal_plan: rows,
-          total_slots: rows.length,
+          optimal_plan: nextRows,
+          total_slots: nextRows.length,
         },
         name: `工作台方案 ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
         type: 'CS',
@@ -553,19 +637,27 @@ function aiRowToItem(r: Record<string, unknown>, idx: number): RankRecommendItem
   const amaj = typeof r.admission_major_id === 'number' ? r.admission_major_id : -(1000 + idx);
   const adat = typeof r.admission_data_id === 'number' ? r.admission_data_id : -(1000 + idx);
   const label = String(r.gradient_label ?? '');
+  const pc = (r.project_code ?? r.admission_code ?? null) as null | string;
   return {
     admission_data_id: adat,
     admission_major_id: amaj,
     latest: {
-      planned_enrollment: (r.planned_enrollment as string) ?? null,
-      tuition_fee: (r.tuition_fee as string) ?? null,
+      planned_enrollment: ((r.plan_y ?? r.planned_enrollment) as string) ?? null,
+      tuition_fee: ((r.tuition ?? r.tuition_fee) as string) ?? null,
     },
     major: { name: majorName ?? undefined },
-    major_code: (r.major_code as string) ?? null,
-    prev_year: null,
-    project_code: (r.project_code as string) ?? null,
-    project_name: (r.project_name as string) ?? uniName ?? undefined,
+    major_code: pickMajorCode(r.major_code, pc),
+    prev_year: {
+      admission_rank: (r.prev_rank as string) ?? null,
+      average_score: (r.prev_average as string) ?? null,
+      highest_score: (r.prev_highest as string) ?? null,
+      lowest_score: (r.prev_lowest as string) ?? null,
+      planned_enrollment: (r.plan_prev as string) ?? null,
+    },
+    project_code: pc,
+    project_name: (r.project_name ?? uniName) as string | undefined,
     ref_rank: typeof r.ref_rank === 'number' ? r.ref_rank : null,
+    ref_score: typeof r.ref_score === 'number' ? r.ref_score : null,
     suggest_band: BAND_BY_LABEL[label] ?? (typeof r.suggest_band === 'string' ? r.suggest_band : ''),
     university: { name: uniName ?? undefined },
   } as RankRecommendItem;
