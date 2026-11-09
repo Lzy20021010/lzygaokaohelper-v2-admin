@@ -12,6 +12,7 @@ import type {
   RankRecommendItem,
   RankRecommendResponse,
 } from '#/api/core_data/rank-recommend';
+import type { AgentAction } from '#/api/agent/command';
 import type { Plan } from '#/api/workflow/plan';
 import type { StudentProfile } from '#/api/workflow/student';
 
@@ -20,10 +21,12 @@ import {
   Alert as AAlert,
   Button as AButton,
   Modal,
+  Textarea as ATextarea,
   Tooltip as ATooltip,
   message,
 } from 'ant-design-vue';
 
+import { runAgentCommand } from '#/api/agent/command';
 import { rankRecommend } from '#/api/core_data/rank-recommend';
 import { getLatestPlan } from '#/api/ai_analysis/plan';
 import { requestClient } from '#/api/request';
@@ -82,6 +85,28 @@ const favorites = ref<RankRecommendItem[]>([]);
 const selectedIdx = ref<null | number>(null);
 const saving = ref(false);
 const importing = ref(false);
+
+// ===== W14-4：全局指令 =====
+const commandText = ref('');
+const commandRunning = ref(false);
+const commandReply = ref('');
+/** 一条指令一帧；最多保留 10 帧，超出丢最旧（防内存膨胀） */
+const snapshotStack = ref<RankRecommendItem[][]>([]);
+
+function pushSnapshot() {
+  snapshotStack.value.push(JSON.parse(JSON.stringify(volunteers.value)));
+  if (snapshotStack.value.length > 10) snapshotStack.value.shift();
+}
+
+function undoCommand() {
+  const prev = snapshotStack.value.pop();
+  if (!prev) {
+    message.info('没有可撤销的指令');
+    return;
+  }
+  volunteers.value = prev;
+  message.success('已撤销上一步指令');
+}
 
 // B 方案 FE-2：参考数据漂移状态
 const refDrifted = ref(false);
@@ -686,6 +711,148 @@ async function importAiDraft() {
   }
 }
 
+/** 导入合并：按 admission_data_id 与「院校|专业」双键去重，40 上限 */
+function mergeImport(
+  base: RankRecommendItem[],
+  incoming: RankRecommendItem[],
+): RankRecommendItem[] {
+  const out = [...base];
+  const idSet = new Set(out.map((v) => v.admission_data_id));
+  const nameSet = new Set(out.map((v) => `${v.university?.name}|${v.major?.name}`));
+  for (const item of incoming) {
+    if (out.length >= MAX_VOLUNTEERS) break;
+    const nameKey = `${item.university?.name}|${item.major?.name}`;
+    if (idSet.has(item.admission_data_id) || nameSet.has(nameKey)) continue;
+    idSet.add(item.admission_data_id);
+    nameSet.add(nameKey);
+    out.push(item);
+  }
+  return out;
+}
+
+const BAND_ORDER_MAP: Record<string, number> = {
+  pillow: 3,
+  rush: 0,
+  safe: 2,
+  stable: 1,
+};
+
+function textOf(v: RankRecommendItem, field?: string) {
+  if (field === 'university_name') return v.university?.name ?? '';
+  if (field === 'project_name') return v.project_name ?? '';
+  return v.major?.name ?? '';
+}
+
+/** 把一条指令的全部动作按序应用到编辑区；任何一步抛错则整条回滚 */
+function applyActions(actions: AgentAction[], importMode: 'append' | 'overwrite') {
+  pushSnapshot();
+  try {
+    for (const a of actions) {
+      switch (a.op) {
+        case 'filter_tuition': {
+          const max = Number(a.max ?? 0);
+          volunteers.value = volunteers.value.filter((v) => {
+            const fee = Number(String(v.latest?.tuition_fee ?? '').replace(/[^\d.]/g, ''));
+            if (!Number.isFinite(fee) || fee <= 0) return true; // 待定/免费等文本一律保留
+            return fee <= max;
+          });
+          break;
+        }
+        case 'import_plan': {
+          const rows = (a.rows ?? []).map((r, i) => savedRowToItem(r, i));
+          volunteers.value =
+            importMode === 'overwrite'
+              ? rows.slice(0, MAX_VOLUNTEERS)
+              : mergeImport(volunteers.value, rows);
+          break;
+        }
+        case 'keep_band': {
+          const band = String(a.band ?? '');
+          const keep = Number(a.count ?? 0);
+          let seen = 0;
+          volunteers.value = volunteers.value.filter((v) => {
+            if (v.suggest_band !== band) return true;
+            seen += 1;
+            return seen <= keep;
+          });
+          break;
+        }
+        case 'move_top': {
+          const keys = a.keywords ?? [];
+          const limit = Number(a.limit ?? 0);
+          const hits = volunteers.value
+            .filter((v) => keys.some((k) => textOf(v, a.field).includes(k)))
+            .slice(0, limit);
+          const hitSet = new Set(hits);
+          volunteers.value = [...hits, ...volunteers.value.filter((v) => !hitSet.has(v))];
+          break;
+        }
+        case 'sort_by_band': {
+          volunteers.value = [...volunteers.value].sort(
+            (x, y) =>
+              (BAND_ORDER_MAP[x.suggest_band ?? ''] ?? 9) -
+              (BAND_ORDER_MAP[y.suggest_band ?? ''] ?? 9),
+          );
+          break;
+        }
+        default:
+          break;
+      }
+    }
+    addHint.value = `指令已应用（${actions.length} 个动作），满意后点「保存方案草稿」入库`;
+  } catch (e: any) {
+    const prev = snapshotStack.value.pop();
+    if (prev) volunteers.value = prev;
+    message.error(`指令应用失败，已回滚：${e?.message ?? ''}`);
+  }
+}
+
+async function runCommand() {
+  const text = commandText.value.trim();
+  if (!text) {
+    message.warning('请先输入指令');
+    return;
+  }
+  if (commandRunning.value) return;
+  commandRunning.value = true;
+  commandReply.value = '';
+  try {
+    const r = await runAgentCommand({
+      current_count: volunteers.value.length,
+      student_id: props.studentId,
+      text,
+    });
+    commandReply.value = r.reply;
+    if (!r.actions || r.actions.length === 0) {
+      message.info(r.reply);
+      return;
+    }
+    const hasImport = r.actions.some((a) => a.op === 'import_plan');
+    if (hasImport && r.need_confirm) {
+      Modal.confirm({
+        cancelText: '追加合并',
+        content:
+          (r.confirm_text || '当前编辑区非空，导入将覆盖。') +
+          '（关闭此框＝追加合并，不丢现有行）',
+        okText: '覆盖导入',
+        onCancel: () => applyActions(r.actions, 'append'),
+        onOk: () => applyActions(r.actions, 'overwrite'),
+        title: '导入方式',
+      });
+      return;
+    }
+    applyActions(r.actions, 'append');
+  } catch (e: any) {
+    message.error(e?.message || '指令执行失败');
+  } finally {
+    commandRunning.value = false;
+  }
+}
+
+function applyExample(t: string) {
+  commandText.value = t;
+}
+
 // ===== 收藏 =====
 function favoriteSelected() {
   const item = selectedIdx.value != null ? volunteers.value[selectedIdx.value] : null;
@@ -721,6 +888,50 @@ function favoriteToPlan(item: RankRecommendItem) {
 
 <template>
   <div class="flex flex-col gap-6">
+    <!-- W14-4：全局 RAG 指令（Agent 编排 · 批量操作） -->
+    <div class="rounded-lg border border-primary/40 bg-card p-5">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="flex items-center text-base font-semibold">全局 RAG 指令</h2>
+        <span class="text-xs text-muted-foreground">Agent 编排 · 批量操作</span>
+      </div>
+
+      <ATextarea
+        v-model:value="commandText"
+        :maxlength="1000"
+        :rows="2"
+        placeholder="例：把工作台-ID:6-1027-1502 导入进来，然后把计算机类相关专业上移到前 6 个志愿，保底保留 2 个"
+      />
+
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <span class="flex flex-wrap gap-1">
+          <AButton size="small" @click="applyExample('按梯度重排')">示例：按梯度重排</AButton>
+          <AButton size="small" @click="applyExample('剔除学费超限')">
+            示例：剔除学费超限
+          </AButton>
+          <AButton size="small" @click="applyExample('把最近一次方案导入进来')">
+            示例：导入最近一次方案
+          </AButton>
+        </span>
+        <span class="ml-auto flex gap-2">
+          <AButton :disabled="snapshotStack.length === 0" @click="undoCommand">
+            ↶ 撤销上一步
+          </AButton>
+          <AButton :loading="commandRunning" type="primary" @click="runCommand">
+            执行指令
+          </AButton>
+        </span>
+      </div>
+
+      <div
+        v-if="commandReply"
+        class="mt-2 rounded border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs text-muted-foreground"
+      >
+        {{ commandReply }}
+      </div>
+      <p class="mt-2 text-xs text-muted-foreground">
+        指令只修改下方志愿表的当前编辑状态，不直接写库；撤销以整条指令为单位。满意后按常规流程「保存方案草稿」入库。
+      </p>
+    </div>
     <div class="rounded-lg border border-border bg-card p-6">
       <h2 class="mb-4 flex items-center text-base font-semibold">
         <Files :size="16" class="mr-2" />考生方案
