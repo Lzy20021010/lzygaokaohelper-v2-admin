@@ -20,7 +20,6 @@ import {
   Alert as AAlert,
   Button as AButton,
   Modal,
-  Select as ASelect,
   Tooltip as ATooltip,
   message,
 } from 'ant-design-vue';
@@ -76,7 +75,6 @@ const loading = ref(false);
 const fetchError = ref('');
 const filters = ref<RankRecommendFilters>({});
 const volunteers = ref<RankRecommendItem[]>([]);
-const sortMode = ref('default');
 
 const poolOpen = ref(false);
 const drawerOpen = ref(false);
@@ -371,58 +369,11 @@ function onPoolCommit(picked: RankRecommendItem[]) {
   addHint.value = parts.join('，');
 }
 
-const BAND_ORDER: Record<string, number> = {
-  pillow: 2,
-  rush: 0,
-  safe: 3,
-  stable: 1,
-};
-
-const sortOptions = [
-  { label: '默认（加入顺序）', value: 'default' },
-  { label: '档位序', value: 'band' },
-  { label: '参考位次 ↑', value: 'ref_asc' },
-  { label: '参考位次 ↓', value: 'ref_desc' },
-];
-
-function applySort() {
-  const list = [...volunteers.value];
-  switch (sortMode.value) {
-    case 'band': {
-      list.sort(
-        (a, b) =>
-          (BAND_ORDER[a.suggest_band ?? ''] ?? 9) -
-            (BAND_ORDER[b.suggest_band ?? ''] ?? 9) ||
-          (a.ref_rank ?? Number.MAX_SAFE_INTEGER) -
-            (b.ref_rank ?? Number.MAX_SAFE_INTEGER),
-      );
-      break;
-    }
-    case 'ref_asc': {
-      list.sort(
-        (a, b) =>
-          (a.ref_rank ?? Number.MAX_SAFE_INTEGER) -
-          (b.ref_rank ?? Number.MAX_SAFE_INTEGER),
-      );
-      break;
-    }
-    case 'ref_desc': {
-      list.sort((a, b) => (b.ref_rank ?? -1) - (a.ref_rank ?? -1));
-      break;
-    }
-    default: {
-      break;
-    }
-  }
-  volunteers.value = list;
-}
-
 function moveRow(index: number, delta: number) {
   const target = index + delta;
   if (target < 0 || target >= volunteers.value.length) return;
   const list = volunteers.value;
   [list[index], list[target]] = [list[target]!, list[index]!];
-  applySort();
 }
 
 function removeRow(index: number) {
@@ -846,19 +797,13 @@ function favoriteToPlan(item: RankRecommendItem) {
     <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-5 py-3">
       <span class="flex gap-1">
         <AButton type="primary">专科批</AButton>
-        <AButton disabled>本科批（待接入）</AButton>
+        <AButton disabled>本科批</AButton>
       </span>
       <span class="font-semibold">已填 {{ volunteers.length }}/40</span>
       <span class="text-sm text-muted-foreground">
         冲 {{ volunteerCounts.rush }} · 稳 {{ volunteerCounts.stable }} ·
         保 {{ volunteerCounts.safe }} · 垫 {{ volunteerCounts.pillow }}
       </span>
-      <ASelect
-        v-model:value="sortMode"
-        :options="sortOptions"
-        style="width: 150px"
-        @change="applySort"
-      />
       <AButton :loading="importing" @click="importAiDraft">导入 AI 初稿</AButton>
       <AButton @click="favoriteSelected">收藏选中行</AButton>
       <ATooltip :title="planId ? `更新已有方案 #${planId}` : '新建 CS 方案'">

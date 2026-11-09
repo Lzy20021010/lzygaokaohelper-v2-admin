@@ -15,6 +15,8 @@ import { Button as AButton, Tag as ATag } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 
+import { isHighTuition } from '../constants';
+
 interface VolunteerRow {
   admission_data_id: number;
   band: string;
@@ -30,6 +32,7 @@ interface VolunteerRow {
   project_name: string;
   ref_rank: null | number;
   ref_score: null | number;
+  school_nature: string;
   seq: number;
   tuition: null | string;
 }
@@ -68,6 +71,7 @@ function toRow(item: RankRecommendItem) {
     ref_rank: item.ref_rank ?? null,
     ref_score: item.ref_score ?? null,
     band: item.suggest_band ?? '',
+    school_nature: item.university?.school_nature ?? '',
     tuition: latest?.tuition_fee ?? null,
     admission_data_id: item.admission_data_id,
   };
@@ -115,7 +119,7 @@ function buildColumns(y: number): any[] {
         { field: 'ref_rank', title: '参考位次', width: 100, formatter: dashFormatter },
       ],
     },
-    { field: 'tuition', title: '学费', width: 90, formatter: dashFormatter },
+    { field: 'tuition', slots: { default: 'tuition' }, title: '学费', width: 90 },
     { field: 'action', title: '操作', width: 120, fixed: 'right', slots: { default: 'action' } },
   ];
 }
@@ -165,6 +169,11 @@ watch(
           {{ BAND_META[row.band].text }}
         </ATag>
         <span v-else>—</span>
+      </template>
+      <template #tuition="{ row }">
+        <span :class="isHighTuition(row.tuition, row.school_nature) ? 'font-semibold text-red-500' : ''">
+          {{ row.tuition ?? '—' }}
+        </span>
       </template>
       <template #action="{ row }">
         <AButton

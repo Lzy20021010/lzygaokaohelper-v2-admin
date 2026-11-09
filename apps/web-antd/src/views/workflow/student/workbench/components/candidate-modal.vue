@@ -24,6 +24,8 @@ import { useVbenModal } from '@vben/common-ui';
 
 import { ragSearch } from '#/api/rag/search';
 
+import { isHighTuition } from '../constants';
+
 const props = defineProps<{
   bandCounts?: { pillow?: number; rush?: number; safe?: number; stable?: number };
   candidateType?: string;
@@ -41,10 +43,11 @@ const emit = defineEmits<{
 const dataYear = computed(() => props.dataYear ?? new Date().getFullYear() - 1);
 
 const [Modal, modalApi] = useVbenModal({
+  // W14-2：`width` 不是 Vben5 ModalProps 字段（写了无效，实际恒 520px）⇒ 用 class 覆盖
+  class: '!w-[min(90vw,1600px)] !max-w-none !p-5',
   footer: false,
   onOpenChange: (v: boolean) => afterOpenChange(v),
   title: '候选池',
-  width: 1000,
 });
 
 // 父级用 v-model:open 控制开合；Vben 弹窗 open 状态由 modalApi 管理，故用 watch 同步
@@ -79,6 +82,7 @@ interface CandRow {
   key: number;
   major: string;
   majorCode: string;
+  nature: string;
   plan: null | string;
   planPrev: null | string;
   prevAvg: null | string;
@@ -128,6 +132,7 @@ const allCands = computed<CandRow[]>(() => {
     rows.push({
       key: k,
       uni: it.university?.name ?? '—',
+      nature: it.university?.school_nature ?? '',
       major: it.major?.name ?? '—',
       majorCode: it.major_code ?? '',
       projectCode: it.project_code ?? '',
@@ -298,7 +303,9 @@ function afterOpenChange(v: boolean) {
           <span>{{ c.prevRank ?? '—' }}</span>
           <span>{{ c.refScore ?? '—' }}</span>
           <span>{{ c.refRank ?? '—' }}</span>
-          <span>{{ c.tuition ?? '—' }}</span>
+          <span :class="isHighTuition(c.tuition, c.nature) ? 'font-semibold text-red-500' : ''">
+            {{ c.tuition ?? '—' }}
+          </span>
           <span>
             <AButton
               :type="isPicked(c.key) ? 'default' : 'primary'"

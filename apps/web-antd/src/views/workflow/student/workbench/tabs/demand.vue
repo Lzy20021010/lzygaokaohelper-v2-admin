@@ -332,6 +332,8 @@ function moveMajor(index: number, delta: number) {
   if (target < 0 || target >= majors.value.length) return;
   const list = majors.value;
   [list[index], list[target]] = [list[target]!, list[index]!];
+  // W14-2：交换后按数组顺序重算全表 pri（原来只换位置不动 pri ⇒ 保存后顺序回弹）
+  majors.value = list.map((m, i) => ({ ...m, pri: i + 1 }));
 }
 
 // ===== 专业偏好（UAT-R5[(一)<2>]：新增嵌入列表，与地域偏好一致；行内大类→小类→专业三级级联）=====
@@ -417,7 +419,7 @@ function removeRegion(index: number) {
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 class="flex items-center text-base font-semibold">
           <Sun class="mr-2 size-4" />
-          AI分析
+          结构化分析
         </h2>
         <AButton :loading="analyzing" type="primary" @click="startAnalysis">
           执行 AI 分析

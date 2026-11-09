@@ -150,23 +150,10 @@ watch(
             设终稿
           </AButton>
         </APopconfirm>
-        <APopconfirm
-          cancel-text="取消"
-          ok-text="删除"
-          placement="topRight"
-          title="删除方案"
-          @confirm="emit('remove', row as Plan)"
-        >
-          <template #description>
-            确定删除方案「{{
-              (row as Plan).name
-            }}」？删除后不可恢复（历史快照一并删除）。
-          </template>
-          <AButton danger size="small">
-            <CircleX :size="14" />
-            删除
-          </AButton>
-        </APopconfirm>
+        <AButton danger size="small" @click="emit('remove', row as Plan)">
+          <CircleX :size="14" />
+          删除
+        </AButton>
       </div>
     </template>
   </Grid>
