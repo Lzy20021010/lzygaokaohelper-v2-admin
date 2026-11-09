@@ -32,7 +32,6 @@ import { copyPlanAsCs, createPlan, deletePlan, getPlanDetail, patchPlan } from '
 import CandidateModal from '../components/candidate-modal.vue';
 import DetailDrawer from '../components/detail-drawer.vue';
 import FavoritePanel from '../components/favorite-panel.vue';
-import FilterPanel from '../components/filter-panel.vue';
 import GradientBar from '../components/gradient-bar.vue';
 import PlanDetailDrawer from '../components/plan-detail-drawer.vue';
 import PlanSavedTable from '../components/plan-saved-table.vue';
@@ -70,10 +69,6 @@ const emit = defineEmits<{ refresh: [] }>();
 const MAX_VOLUNTEERS = 40;
 const DRAFT_INTERVAL_MS = 10000;
 
-const resp = ref<null | RankRecommendResponse>(null);
-const loading = ref(false);
-const fetchError = ref('');
-const filters = ref<RankRecommendFilters>({});
 const volunteers = ref<RankRecommendItem[]>([]);
 
 const poolOpen = ref(false);
@@ -260,92 +255,49 @@ watch(
   { deep: true },
 );
 
-const dataYear = computed(
-  () => resp.value?.data_year ?? new Date().getFullYear() - 1,
-);
-const bandCounts = computed(() => resp.value?.band_counts);
-
-/** 默认预填自画像：省份 / 学费上限 / 专业 Top3 */
 function prefillFrom(p: null | StudentProfile): RankRecommendFilters {
   const prefs = p?.preferences;
-  const regions = [
-    ...new Set(
-      (prefs?.region_preference ?? []).map((r) => r.prv).filter((x): x is string => !!x),
-    ),
-  ];
+  const d = prefs?.dim_pref ?? {};
+  const provinces = [
+    ...new Set((prefs?.region_preference ?? []).map((r) => r.prv).filter(Boolean)),
+  ] as string[];
+  const cities = [
+    ...new Set((prefs?.region_preference ?? []).map((r) => r.cty).filter(Boolean)),
+  ] as string[];
+  // 专业偏好 → 专业大类（取第一条有 cat 的；多条不叠加，避免过窄）
+  const cat = (prefs?.major_preference ?? []).find((m) => m.cat)?.cat ?? undefined;
   return {
-    major_keyword: undefined,
-    region: regions.length > 0 ? regions : undefined,
-    tuition_max: prefs?.constraint_req?.tuition_max ?? undefined,
+    candidate_category: d.candidate_categories?.length ? d.candidate_categories : undefined,
+    city: cities.length > 0 ? cities : undefined,
+    education_level: d.education_level || undefined,
+    major_category: cat,
+    planned_min: d.planned_min ?? undefined,
+    region: provinces.length > 0 ? provinces : undefined,
+    school_nature: d.school_nature?.length ? d.school_nature : undefined,
+    tuition_max: d.tuition_max ?? prefs?.constraint_req?.tuition_max ?? undefined,
   };
 }
 
-let prefilled = false;
-watch(
-  () => props.profile,
-  (p) => {
-    if (p && !prefilled) {
-      prefilled = true;
-      filters.value = prefillFrom(p);
-    }
-  },
-  { immediate: true },
+const prefill = computed(() => prefillFrom(props.profile));
+const favoriteKeys = computed(() =>
+  favorites.value.map((f) => f.admission_data_id).filter((x) => x > 0),
 );
 
-const majorSuggestions = computed(() =>
-  [...(props.profile?.preferences?.major_preference ?? [])]
-    .sort((a, b) => (a.pri ?? 99) - (b.pri ?? 99))
-    .slice(0, 3)
-    .map((m) => m.name),
-);
-
-const filterOptions = computed(() => {
-  const items = resp.value?.items ?? [];
-  const uniq = (vals: (null | string | undefined)[]) =>
-    [...new Set(vals.filter((x): x is string => !!x))].sort();
-  return {
-    levels: uniq(items.map((i) => i.university?.education_level)),
-    natures: uniq(items.map((i) => i.university?.school_nature)),
-    regions: uniq(items.map((i) => i.university?.region)),
-  };
-});
-
-function compactFilters(f: RankRecommendFilters): RankRecommendFilters {
-  const out: RankRecommendFilters = {};
-  if (f.region?.length) out.region = f.region;
-  if (f.education_level) out.education_level = f.education_level;
-  if (f.school_nature?.length) out.school_nature = f.school_nature;
-  if (f.tuition_max != null) out.tuition_max = f.tuition_max;
-  if (f.planned_min != null) out.planned_min = f.planned_min;
-  if (f.major_keyword) out.major_keyword = f.major_keyword;
-  return out;
-}
-
-async function loadRecommend() {
-  loading.value = true;
-  fetchError.value = '';
-  try {
-    resp.value = await rankRecommend({
-      filters: compactFilters(filters.value),
-      limit: 100,
-      student_id: props.studentId,
-    });
-  } catch (e: any) {
-    fetchError.value = `候选集获取失败：${e?.message ?? '未知错误'}（不影响已填志愿行）`;
-  } finally {
-    loading.value = false;
+function onPoolFavorite(item: RankRecommendItem) {
+  if (favorites.value.some((f) => f.admission_data_id === item.admission_data_id)) {
+    addHint.value = '该行已在收藏中';
+    return;
   }
+  favorites.value.push(item);
+  addHint.value = `已收藏（现 ${favorites.value.length} 条）`;
 }
 
-async function openPool() {
-  await loadRecommend();
-  poolOpen.value = true;
+/** 弹窗回传当年，供志愿表表头使用（band_counts 在页面上已无消费方，不解构，避免未使用变量） */
+const poolDataYear = ref(new Date().getFullYear() - 1);
+function onPoolLoaded(meta: { bandCounts?: any; dataYear: number }) {
+  poolDataYear.value = meta.dataYear;
 }
-
-function resetFilters() {
-  filters.value = prefillFrom(props.profile);
-  prefilled = true;
-}
+const dataYear = computed(() => poolDataYear.value);
 
 /** 关闭候选池统一提交：按 admission_data_id 去重、40 上限 */
 function onPoolCommit(picked: RankRecommendItem[]) {
@@ -784,17 +736,8 @@ function favoriteToPlan(item: RankRecommendItem) {
       />
     </div>
 
-    <FilterPanel
-      v-model:modelValue="filters"
-      :band-counts="bandCounts"
-      :loading="loading"
-      :major-suggestions="majorSuggestions"
-      :options="filterOptions"
-      @open-pool="openPool"
-      @reset="resetFilters"
-    />
-
     <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-5 py-3">
+      <AButton type="primary" @click="poolOpen = true">从候选池添加</AButton>
       <span class="flex gap-1">
         <AButton type="primary">专科批</AButton>
         <AButton disabled>本科批</AButton>
@@ -813,7 +756,6 @@ function favoriteToPlan(item: RankRecommendItem) {
       </ATooltip>
     </div>
 
-    <div v-if="fetchError" class="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">{{ fetchError }}</div>
     <div v-if="addHint" class="rounded-md border border-success/40 bg-success/10 px-2.5 py-1.5 text-sm text-success">{{ addHint }}</div>
 
     <!-- B 方案 FE-2：参考依据漂移提示（只在 drifted 时出现，未迁移方案不显示） -->
@@ -857,12 +799,12 @@ function favoriteToPlan(item: RankRecommendItem) {
 
     <CandidateModal
       v-model:open="poolOpen"
-      :band-counts="bandCounts"
-      :candidate-type="resp?.student_context?.candidate_type"
-      :data-year="dataYear"
-      :exam-type="resp?.student_context?.exam_type"
-      :items="resp?.items ?? []"
+      :favorite-keys="favoriteKeys"
+      :prefill="prefill"
+      :student-id="studentId"
       @commit="onPoolCommit"
+      @favorite="onPoolFavorite"
+      @loaded="onPoolLoaded"
     />
 
     <DetailDrawer v-model:open="drawerOpen" :item="drawerItem" />

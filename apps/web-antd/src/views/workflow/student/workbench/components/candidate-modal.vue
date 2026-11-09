@@ -6,15 +6,23 @@
  *    禁传任何年份键（P0-R1 根因：2026 届会被全过滤成空）。
  * 🔴 「加入」后弹窗不关（连续挑），右上角显示已加入条数，关闭时统一提交给志愿表。
  * W13：AModal → useVbenModal（Vben 构件化），自造 CSS 归零。
+ * W14-3：筛选区并入弹窗（双 Tab + 12 输入），候选集改由弹窗内自取。
  */
+import type { FilterOptions } from '#/api/core_data/filter-options';
+import type { PreferenceOptions } from '#/api/core_data/preference';
+import type {
+  RankRecommendFilters,
+  RankRecommendItem,
+  RankRecommendResponse,
+} from '#/api/core_data/rank-recommend';
 import type { RagSearchItem } from '#/api/rag/search';
-import type { RankRecommendItem } from '#/api/core_data/rank-recommend';
 
 import { computed, ref, watch } from 'vue';
 
 import {
   Button as AButton,
   Input as AInput,
+  Segmented as ASegmented,
   TabPane as ATabPane,
   Tabs as ATabs,
   Tag as ATag,
@@ -22,25 +30,29 @@ import {
 
 import { useVbenModal } from '@vben/common-ui';
 
+import { useVbenForm } from '#/adapter/form';
+import { getFilterOptions } from '#/api/core_data/filter-options';
+import { getPreferenceOptions } from '#/api/core_data/preference';
+import { rankRecommend } from '#/api/core_data/rank-recommend';
 import { ragSearch } from '#/api/rag/search';
 
 import { isHighTuition } from '../constants';
 
 const props = defineProps<{
-  bandCounts?: { pillow?: number; rush?: number; safe?: number; stable?: number };
-  candidateType?: string;
-  dataYear?: number;
-  examType?: string;
-  items: RankRecommendItem[];
+  /** 已收藏条目的 admission_data_id（用于 ★/☆ 回显） */
+  favoriteKeys?: number[];
+  /** 由 plan.vue 计算的自动预选条件（地域偏好反推 + 候选维度偏好） */
+  prefill?: RankRecommendFilters;
+  studentId: number;
   open: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'commit', picked: RankRecommendItem[]): void;
+  (e: 'favorite', item: RankRecommendItem): void;
+  (e: 'loaded', meta: { bandCounts?: any; dataYear: number }): void;
   (e: 'update:open', v: boolean): void;
 }>();
-
-const dataYear = computed(() => props.dataYear ?? new Date().getFullYear() - 1);
 
 const [Modal, modalApi] = useVbenModal({
   // W14-2：`width` 不是 Vben5 ModalProps 字段（写了无效，实际恒 520px）⇒ 用 class 覆盖
@@ -50,12 +62,181 @@ const [Modal, modalApi] = useVbenModal({
   title: '候选池',
 });
 
+const filters = ref<RankRecommendFilters>({});
+const resp = ref<null | RankRecommendResponse>(null);
+const loading = ref(false);
+const fetchError = ref('');
+const activeMode = ref<'filter' | 'rag'>('filter');
+const options = ref<FilterOptions | null>(null);
+
+const dataYear = computed(() => resp.value?.data_year ?? new Date().getFullYear() - 1);
+const bandCounts = computed(() => resp.value?.band_counts);
+
+/** 打开时：拉选项（一次）+ 回填 prefill 到表单 + 首个查询 */
+async function onOpen() {
+  if (prefOptions.value.major_tree.length === 0) {
+    prefOptions.value = await getPreferenceOptions().catch(() => prefOptions.value);
+  }
+  if (!options.value) {
+    options.value = await getFilterOptions().catch(() => null);
+    applyOptions();
+  }
+  await filterFormApi.setValues({ ...(props.prefill ?? {}) });
+  filters.value = { ...(props.prefill ?? {}) };
+  await load();
+}
+
+async function load() {
+  loading.value = true;
+  fetchError.value = '';
+  try {
+    resp.value = await rankRecommend({
+      filters: compact(filters.value),
+      limit: 100,
+      student_id: props.studentId,
+    });
+    emit('loaded', {
+      bandCounts: resp.value?.band_counts,
+      dataYear: resp.value?.data_year ?? new Date().getFullYear() - 1,
+    });
+  } catch (e: any) {
+    fetchError.value = `候选集获取失败：${e?.message ?? '未知错误'}`;
+  } finally {
+    loading.value = false;
+  }
+}
+
+function compact(f: RankRecommendFilters): RankRecommendFilters {
+  const out: RankRecommendFilters = {};
+  for (const [k, v] of Object.entries(f)) {
+    if (v === undefined || v === null || v === '') continue;
+    if (Array.isArray(v) && v.length === 0) continue;
+    (out as any)[k] = v;
+  }
+  return out;
+}
+
+const FILTER_KEYS = [
+  'region_type', 'region', 'city', 'city_type', 'school_nature', 'education_level',
+  'candidate_category', 'major_category', 'sub_category',
+  'tuition_max', 'planned_min', 'keyword',
+] as const;
+
+/** 表单值 → 筛选对象。空值一律不出现在结果里（后端见空即跳过） */
+function pickFilters(values: Record<string, any>): RankRecommendFilters {
+  const out: RankRecommendFilters = {};
+  for (const k of FILTER_KEYS) {
+    const v = values[k];
+    if (v === undefined || v === null || v === '') continue;
+    if (Array.isArray(v) && v.length === 0) continue;
+    (out as any)[k] = v;
+  }
+  return out;
+}
+
+const [FilterForm, filterFormApi] = useVbenForm({
+  commonConfig: { componentProps: { class: 'w-full' } },
+  layout: 'horizontal',
+  schema: [
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'region_type', label: '区域类型' },
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'region', label: '所在省份' },
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'city', label: '所在城市' },
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'city_type', label: '城市类别' },
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'school_nature', label: '办学性质' },
+    { component: 'Select', componentProps: { options: [], placeholder: '不限' }, fieldName: 'education_level', label: '办学层次' },
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'candidate_category', label: '招生类别' },
+    { component: 'Select', componentProps: { options: [], placeholder: '不限' }, fieldName: 'major_category', label: '专业大类' },
+    { component: 'Select', componentProps: { options: [], placeholder: '不限' }, fieldName: 'sub_category', label: '专业小类' },
+    { component: 'InputNumber', componentProps: { controlsPosition: 'right', max: 200000, min: 0, placeholder: '不限' }, fieldName: 'tuition_max', label: '学费上限' },
+    { component: 'InputNumber', componentProps: { controlsPosition: 'right', min: 0, placeholder: '不限' }, fieldName: 'planned_min', label: '计划下限' },
+    { component: 'Input', componentProps: { allowClear: true, placeholder: '院校名 / 专业名 / 招生项目，如：铁道' }, fieldName: 'keyword', label: '关键词' },
+  ],
+  showDefaultActions: false,
+  wrapperClass: 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3',
+  handleValuesChange: (values: any) => {
+    // 表单是筛选条件的唯一来源 ⇒ 整体替换（不是 merge，否则清空的键会残留）
+    filters.value = pickFilters(values);
+    // 省-市联动：省份变更时清空城市并按 cities_by_province 换选项
+    const prv = values.region?.[0] ?? '';
+    if (prv !== selectedProvince.value) {
+      selectedProvince.value = prv;
+      filterFormApi.updateSchema([
+        { componentProps: { options: CITY_OPTIONS.value }, fieldName: 'city' },
+      ]);
+      filterFormApi.setValues({ city: [] });
+    }
+    // 专业大类-小类联动
+    const cat = values.major_category ?? '';
+    if (cat !== selectedMajorCat.value) {
+      selectedMajorCat.value = cat;
+      filterFormApi.updateSchema([
+        { componentProps: { options: SUBS_OF_SELECTED.value }, fieldName: 'sub_category' },
+      ]);
+    }
+  },
+});
+
+const prefOptions = ref<PreferenceOptions>({
+  cities_by_province: {}, major_tree: [], major_tree_full: [], majors: [], provinces: [],
+});
+const selectedMajorCat = ref('');
+
+const NATURE_OPTIONS = [
+  { label: '公办', value: 'PU' }, { label: '民办', value: 'PR' },
+  { label: '中外合作', value: 'SF' }, { label: '港澳合作', value: 'HM' },
+  { label: '境外分校', value: 'OB' },
+];
+const LEVEL_OPTIONS = [{ label: '本科', value: 'UG' }, { label: '专科', value: 'JC' }];
+
+const MAJOR_CATS = computed(() =>
+  prefOptions.value.major_tree.map((c) => ({ label: c.name, value: c.name })),
+);
+const SUBS_OF_SELECTED = computed(() =>
+  (prefOptions.value.major_tree.find((c) => c.name === selectedMajorCat.value)?.subs ?? [])
+    .map((s) => ({ label: s.name, value: s.name })),
+);
+const CITY_OPTIONS = computed(() =>
+  (prefOptions.value.cities_by_province[selectedProvince.value] ?? [])
+    .map((c) => ({ label: c, value: c })),
+);
+const selectedProvince = ref('');
+
+function applyOptions() {
+  const o = options.value;
+  if (!o) return;
+  filterFormApi.updateSchema([
+    { componentProps: { options: o.region_types.map((x) => ({ label: x.label, value: x.value })) }, fieldName: 'region_type' },
+    { componentProps: { options: o.city_types.map((x) => ({ label: x.label, value: x.value })) }, fieldName: 'city_type' },
+    { componentProps: { options: o.candidate_categories.map((x) => ({ label: x, value: x })) }, fieldName: 'candidate_category' },
+    { componentProps: { options: prefOptions.value.provinces.map((p) => ({ label: p, value: p })) }, fieldName: 'region' },
+    { componentProps: { options: CITY_OPTIONS.value }, fieldName: 'city' },
+    { componentProps: { options: NATURE_OPTIONS }, fieldName: 'school_nature' },
+    { componentProps: { options: LEVEL_OPTIONS }, fieldName: 'education_level' },
+    { componentProps: { options: MAJOR_CATS.value }, fieldName: 'major_category' },
+    { componentProps: { options: SUBS_OF_SELECTED.value }, fieldName: 'sub_category' },
+  ]);
+}
+
+function onReset() {
+  const pf = { ...(props.prefill ?? {}) };
+  filters.value = pf;
+  filterFormApi.setValues(pf);
+  selectedProvince.value = pf.region?.[0] ?? '';
+  selectedMajorCat.value = pf.major_category ?? '';
+  filterFormApi.updateSchema([
+    { componentProps: { options: CITY_OPTIONS.value }, fieldName: 'city' },
+    { componentProps: { options: SUBS_OF_SELECTED.value }, fieldName: 'sub_category' },
+  ]);
+  void load();
+}
+
 // 父级用 v-model:open 控制开合；Vben 弹窗 open 状态由 modalApi 管理，故用 watch 同步
 watch(
   () => props.open,
   (v) => {
     if (v) {
       modalApi.open();
+      void onOpen();
     } else {
       modalApi.close();
     }
@@ -152,8 +333,8 @@ const allCands = computed<CandRow[]>(() => {
     });
   };
 
-  // 第一段：位次通道（父级 items）
-  for (const it of props.items) {
+  // 第一段：筛选/位次通道（本弹窗自取，不再由父级传入）
+  for (const it of (resp.value?.items ?? [])) {
     pushRow(it, 'rank');
   }
   // 第二段：关键词通道（RAG 检索补充）
@@ -164,30 +345,30 @@ const allCands = computed<CandRow[]>(() => {
   return rows;
 });
 
-const filtered = computed(() => {
-  const q = keyword.value.trim().toLowerCase();
-  return allCands.value.filter((c) => {
-    if (activeBand.value !== 'all' && c.band !== activeBand.value) return false;
-    if (!q) return c.src === 'rank';
-    if (c.src === 'rag') return true; // 语义检索未必含字面词，关键词通道结果始终保留
-    const hay = `${c.uni}|${c.major}|${c.projectName}|${c.projectCode}|${c.majorCode}`.toLowerCase();
-    return hay.includes(q);
-  });
-});
+const filtered = computed(() =>
+  allCands.value.filter((c) => activeBand.value === 'all' || c.band === activeBand.value),
+);
 
 function bandTotal() {
-  const b = props.bandCounts;
+  const b = bandCounts.value;
   if (!b) return '—';
   return (b.rush ?? 0) + (b.stable ?? 0) + (b.safe ?? 0) + (b.pillow ?? 0);
 }
 
-function bandLabel(key: 'all' | 'pillow' | 'rush' | 'safe' | 'stable') {
-  if (key === 'all') return `全部 ${bandTotal()}`;
-  return `${BAND_META[key].text} ${props.bandCounts?.[key] ?? '—'}`;
-}
+const bandSegOptions = computed(() => [
+  { label: `全部 ${bandTotal()}`, value: 'all' },
+  { label: `冲 ${bandCounts.value?.rush ?? 0}`, value: 'rush' },
+  { label: `稳 ${bandCounts.value?.stable ?? 0}`, value: 'stable' },
+  { label: `保 ${bandCounts.value?.safe ?? 0}`, value: 'safe' },
+  { label: `垫 ${bandCounts.value?.pillow ?? 0}`, value: 'pillow' },
+]);
 
 function isPicked(key: number) {
   return picked.value.has(key);
+}
+
+function isFav(key: number) {
+  return (props.favoriteKeys ?? []).includes(key);
 }
 
 function togglePick(row: CandRow) {
@@ -195,6 +376,14 @@ function togglePick(row: CandRow) {
   if (map.has(row.key)) map.delete(row.key);
   else map.set(row.key, row.raw);
   picked.value = map;
+}
+
+function clearPicked() {
+  picked.value = new Map();
+}
+function commitNow() {
+  emit('commit', [...picked.value.values()]);
+  picked.value = new Map();
 }
 
 async function doSearch() {
@@ -207,8 +396,9 @@ async function doSearch() {
   searching.value = true;
   try {
     const criteria: Record<string, string | number> = {};
-    if (props.examType) criteria.exam_type = props.examType;
-    if (props.candidateType) criteria.candidate_type = props.candidateType;
+    const ctx = resp.value?.student_context;
+    if (ctx?.exam_type) criteria.exam_type = ctx.exam_type;
+    if (ctx?.candidate_type) criteria.candidate_type = ctx.candidate_type;
     const res = await ragSearch({
       criteria,
       include_raw: true,
@@ -236,29 +426,43 @@ function afterOpenChange(v: boolean) {
 
 <template>
   <Modal>
-    <div class="mb-2 flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <AInput
-          v-model:value="keyword"
-          allow-clear
-          placeholder="关键词检索（走 RAG 通道，不加年份过滤）"
-          style="width: 320px"
-          @press-enter="doSearch"
-        />
-        <AButton :loading="searching" size="small" @click="doSearch">搜索</AButton>
-      </div>
-      <span class="text-sm text-primary">已加入 {{ picked.size }} 条</span>
+    <ATabs v-model:activeKey="activeMode" size="small">
+      <ATabPane key="filter" tab="按条件筛选">
+        <FilterForm />
+        <div class="mt-3 flex gap-2">
+          <AButton @click="onReset">重置</AButton>
+          <AButton :loading="loading" type="primary" @click="load">查询</AButton>
+        </div>
+      </ATabPane>
+      <ATabPane key="rag" tab="RAG 智能检索">
+        <div class="mb-2 flex items-center gap-2">
+          <AInput
+            v-model:value="keyword"
+            allow-clear
+            placeholder="一句话描述想找的院校专业（语义检索）"
+            style="width: 420px"
+            @press-enter="doSearch"
+          />
+          <AButton :loading="searching" @click="doSearch">检索</AButton>
+        </div>
+        <p class="text-xs text-muted-foreground">
+          RAG 结果追加到下方列表（标 <ATag color="purple">RAG</ATag>），与筛选结果并集去重。
+        </p>
+      </ATabPane>
+    </ATabs>
+    <div v-if="fetchError" class="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">
+      {{ fetchError }}
     </div>
     <div v-if="searchError" class="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">
       {{ searchError }}
     </div>
-    <ATabs v-model:activeKey="activeBand" size="small">
-      <ATabPane key="all" :tab="bandLabel('all')" />
-      <ATabPane key="rush" :tab="bandLabel('rush')" />
-      <ATabPane key="stable" :tab="bandLabel('stable')" />
-      <ATabPane key="safe" :tab="bandLabel('safe')" />
-      <ATabPane key="pillow" :tab="bandLabel('pillow')" />
-    </ATabs>
+    <div class="mb-3 flex flex-wrap items-center gap-3">
+      <ASegmented v-model:value="activeBand" :options="bandSegOptions" />
+      <span class="text-sm text-muted-foreground">
+        共 {{ resp?.count ?? 0 }} 条（四档合计 {{ bandTotal() }}）
+      </span>
+    </div>
+
     <div class="max-h-[52vh] overflow-auto rounded-md border border-border">
       <div class="min-w-[1280px]">
         <div class="grid grid-cols-[50px_90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_60px_70px_70px_60px] grid-rows-[auto_auto] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-center text-sm font-semibold">
@@ -306,7 +510,15 @@ function afterOpenChange(v: boolean) {
           <span :class="isHighTuition(c.tuition, c.nature) ? 'font-semibold text-red-500' : ''">
             {{ c.tuition ?? '—' }}
           </span>
-          <span>
+          <span class="flex items-center justify-center gap-1">
+            <AButton
+              :title="isFav(c.key) ? '已收藏' : '收藏'"
+              size="small"
+              type="text"
+              @click="emit('favorite', c.raw)"
+            >
+              {{ isFav(c.key) ? '★' : '☆' }}
+            </AButton>
             <AButton
               :type="isPicked(c.key) ? 'default' : 'primary'"
               size="small"
@@ -320,6 +532,16 @@ function afterOpenChange(v: boolean) {
           当前档位暂无候选——调整上方筛选条件后点「打开候选池」重新拉取。
         </div>
       </div>
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-2 text-sm">
+      <span>已选 <b class="text-primary">{{ picked.size }}</b> 项</span>
+      <span class="text-muted-foreground">共 {{ filtered.length }} 条（当前筛选）</span>
+      <span class="ml-auto flex gap-2">
+        <AButton @click="clearPicked">清空选择</AButton>
+        <AButton type="primary" :disabled="picked.size === 0" @click="commitNow">
+          加入志愿表（{{ picked.size }}）
+        </AButton>
+      </span>
     </div>
   </Modal>
 </template>

@@ -21,6 +21,20 @@ export interface RankRecommendFilters {
   planned_min?: number;
   /** 专业关键词 */
   major_keyword?: string;
+  /** W14-3：区域类型（多选，University.region_type：EA/CE/WE/FC/FI） */
+  region_type?: string[];
+  /** W14-3：城市类别（多选，University.city_type：FT/NF/ST/TT/FO/FI） */
+  city_type?: string[];
+  /** W14-3：所在城市（多选，University.city 原值，如「厦门」不带「市」） */
+  city?: string[];
+  /** W14-3：专业大类（单选，MajorCatalog.major_category） */
+  major_category?: string;
+  /** W14-3：专业小类（单选，MajorCatalog.sub_category） */
+  sub_category?: string;
+  /** W14-3：招生类别（多选，6 类派生值，取值见 filter-options.candidate_categories） */
+  candidate_category?: string[];
+  /** W14-3：综合关键词（院校名 / 专业名 / 招生项目名，区别于只搜专业名的 major_keyword） */
+  keyword?: string;
 }
 
 export interface RankRecommendRequest {
@@ -43,6 +57,10 @@ export interface RankUniversityLite {
   school_nature?: null | string;
   region?: null | string;
   city?: null | string;
+  /** W14-3：区域类型码（EA/CE/WE/FC/FI） */
+  region_type?: null | string;
+  /** W14-3：城市类别码（FT/NF/ST/TT/FO/FI） */
+  city_type?: null | string;
 }
 
 export interface RankMajorLite {
@@ -50,6 +68,10 @@ export interface RankMajorLite {
   direction?: null | string;
   target_region?: null | string;
   candidate_type_display?: string;
+  /** W14-3：专业大类名 */
+  major_category?: null | string;
+  /** W14-3：专业小类名 */
+  sub_category?: null | string;
 }
 
 /** 档位值域：rush / stable / safe / pillow */
