@@ -16,7 +16,9 @@ import type { StudentProfile } from '#/api/workflow/student';
 import type { PreferenceOptions } from '#/api/core_data/preference';
 import { getPreferenceOptions } from '#/api/core_data/preference';
 
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+
+import { onBeforeRouteLeave } from 'vue-router';
 
 import {
   Button as AButton,
@@ -58,8 +60,106 @@ const savedHint = ref('');
 // 人工修正的可编辑副本（专业优先级 / 地域增删）
 const majors = ref<MajorPreference[]>([]);
 const regions = ref<RegionPreference[]>([]);
+// ===== W14-1：候选维度偏好 + 脏标记 =====
+interface DimPref {
+  candidate_categories: string[];
+  education_level: string;
+  other: string[];
+  planned_min: null | number;
+  school_nature: string[];
+  tuition_max: null | number;
+}
+
+const dimPref = ref<DimPref>({
+  candidate_categories: [],
+  education_level: '',
+  other: [],
+  planned_min: null,
+  school_nature: [],
+  tuition_max: null,
+});
+const baseline = ref('');
+const formTick = ref(0); // 表单值非响应式，靠它触发 dirtyCount 重算
+
+// 办学性质码值来自 University.SCHOOL_NATURE_CHOICES，禁自造码
+const SCHOOL_NATURE_OPTIONS = [
+  { label: '公办', value: 'PU' },
+  { label: '民办', value: 'PR' },
+  { label: '中外合作', value: 'SF' },
+  { label: '港澳合作', value: 'HM' },
+  { label: '境外分校', value: 'OB' },
+];
+const EDU_LEVEL_OPTIONS = [
+  { label: '本科', value: 'UG' },
+  { label: '专科', value: 'JC' },
+];
+// 招生类别：由 project_name 括号后缀派生，6 类与后端 BE-W14-3 口径一致（禁增删）
+const CANDIDATE_CATEGORY_OPTIONS = [
+  { label: '高本贯通', value: '高本贯通' },
+  { label: '定向专业', value: '定向专业' },
+  { label: '闽台合作', value: '闽台合作' },
+  { label: '中外合作', value: '中外合作' },
+  { label: '公费师范', value: '公费师范' },
+  { label: '面向招生', value: '面向招生' },
+];
+
+function blankDim(): DimPref {
+  return {
+    candidate_categories: [],
+    education_level: '',
+    other: [],
+    planned_min: null,
+    school_nature: [],
+    tuition_max: null,
+  };
+}
+
+function snapshot(): string {
+  const v = formApi.getValues();
+  return JSON.stringify({
+    dim: dimPref.value,
+    majors: majors.value,
+    notes: v.notes ?? '',
+    raw: v.raw_demand ?? '',
+    regions: regions.value,
+  });
+}
+
+function captureBaseline() {
+  baseline.value = snapshot();
+}
+
+const dirtyCount = computed(() => {
+  void formTick.value; // 依赖占位：表单值变化时 handleValuesChange 会 +1
+  if (!baseline.value) return 0;
+  try {
+    const a = JSON.parse(baseline.value);
+    const b = JSON.parse(snapshot());
+    let n = 0;
+    if (a.raw !== b.raw) n += 1;
+    if (a.notes !== b.notes) n += 1;
+    if (JSON.stringify(a.dim) !== JSON.stringify(b.dim)) n += 1;
+    if (JSON.stringify(a.majors) !== JSON.stringify(b.majors)) n += 1;
+    if (JSON.stringify(a.regions) !== JSON.stringify(b.regions)) n += 1;
+    return n;
+  } catch {
+    return 0;
+  }
+});
+
+function discardEdits() {
+  if (!baseline.value) return;
+  const a = JSON.parse(baseline.value);
+  formApi.setValues({ notes: a.notes, raw_demand: a.raw });
+  dimPref.value = JSON.parse(JSON.stringify(a.dim ?? blankDim()));
+  majors.value = JSON.parse(JSON.stringify(a.majors ?? []));
+  regions.value = JSON.parse(JSON.stringify(a.regions ?? []));
+  formTick.value += 1;
+  message.info('已撤销未保存的修改');
+}
+
 // UAT-R3[一4]：偏好选项（专业名/省份/城市），一次拉取、失败静默（下拉退化为空态，不阻断 Tab）
-const prefOptions = ref<PreferenceOptions>({ majors: [], major_tree: [], provinces: [], cities_by_province: {} });
+const prefOptions = ref<PreferenceOptions>({ majors: [], major_tree: [], major_tree_full: [], provinces: [], cities_by_province: {} });
 void getPreferenceOptions().then((o) => (prefOptions.value = o)).catch(() => {});
 
 const provinceOptions = computed(() =>
@@ -84,6 +184,9 @@ let historyInitialized = false;
 
 const [DemandForm, formApi] = useVbenForm({
   handleSubmit: saveManualEdits,
+  handleValuesChange: () => {
+    formTick.value += 1;
+  },
   layout: 'horizontal',
   commonConfig: {
     componentProps: {
@@ -156,6 +259,18 @@ watch(
       prv: x.prv ?? '',
       rsn: x.rsn ?? '',
     }));
+    const d = p.preferences?.dim_pref;
+    dimPref.value = d
+      ? {
+          candidate_categories: [...(d.candidate_categories ?? [])],
+          education_level: d.education_level ?? '',
+          other: [...(d.other ?? [])],
+          planned_min: d.planned_min ?? null,
+          school_nature: [...(d.school_nature ?? [])],
+          tuition_max: d.tuition_max ?? null,
+        }
+      : blankDim();
+    captureBaseline();
   },
   { immediate: true },
 );
@@ -210,6 +325,24 @@ const TUITION_PREF_TEXT: Record<string, string> = {
 const specialReqText = computed(() =>
   specialReq.value.map((c) => SPECIAL_REQ_TEXT[c] ?? c).join('、'),
 );
+
+/** 「其他」候选：结构化分析输出中不属于其余五项的枚举文本（有真实来源，不臆造） */
+const otherCandidates = computed(() => {
+  const out: string[] = [];
+  const prefs: any = result.value ?? props.profile?.preferences ?? {};
+  const known = new Set(['target_region_only', 'tuition_max', 'tuition_pref']);
+  const cr = prefs.constraint_req;
+  if (cr && typeof cr === 'object') {
+    for (const [k, v] of Object.entries(cr)) {
+      if (!known.has(k) && v != null && v !== '') out.push(String(v));
+    }
+  }
+  for (const c of (prefs.special_req ?? []) as string[]) {
+    if (!(c in SPECIAL_REQ_TEXT)) out.push(c);
+  }
+  return [...new Set(out)].map((t) => ({ label: t, value: t }));
+});
+
 const tuitionPrefText = computed(() => {
   const code = constraintReq.value?.tuition_pref;
   return code ? (TUITION_PREF_TEXT[code] ?? code) : '';
@@ -258,6 +391,7 @@ function buildPreferences(): StudentProfile['preferences'] {
       sub: m.sub ?? '',
     })),
     region_preference: regions.value.map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PR' })),
+    dim_pref: { ...dimPref.value },
   };
 }
 
@@ -289,6 +423,7 @@ async function startAnalysis() {
     // 🔴 分析成功后自动回写（打通「分析结果不进档案」断链）
     await persistProfile(buildPreferences());
     savedHint.value = '分析完成，结果已回写考生档案';
+    captureBaseline();
   } catch (e: any) {
     if (result.value) {
       // 分析已成功、仅回写失败：不得当成整体成功
@@ -318,6 +453,7 @@ async function saveManualEdits() {
     }
     await persistProfile(buildPreferences());
     savedHint.value = '偏好修正已保存并回写档案';
+    captureBaseline();
     message.success('偏好修正已保存');
   } catch {
     // 全局 message.error 已由 request.ts 弹出，此处只做 inline 状态
@@ -372,6 +508,52 @@ function removeMajor(index: number) {
   majors.value.splice(index, 1);
 }
 
+// ===== W14-1：树形展开 + 粒度推导 =====
+const expandedNames = ref<Set<string>>(new Set());
+
+const fullTree = computed(() => prefOptions.value.major_tree_full ?? []);
+
+function childrenOf(m: MajorPreference) {
+  const cat = fullTree.value.find((c) => c.name === m.cat || c.name === m.name);
+  if (m.lvl === 'CA' && cat) {
+    return cat.subs.map((s) => ({ label: s.name, count: `${s.majors.length} 个专业` }));
+  }
+  const sub = cat?.subs.find((s) => s.name === m.sub || s.name === m.name);
+  if (m.lvl === 'SC' && sub) {
+    return sub.majors.map((x) => ({ code: x.code, label: x.name }));
+  }
+  return [];
+}
+
+function hasChildren(m: MajorPreference) {
+  return m.lvl === 'CA' || m.lvl === 'SC';
+}
+
+function isExpanded(m: MajorPreference) {
+  return expandedNames.value.has(m.name);
+}
+
+function toggleExpand(m: MajorPreference) {
+  const s = new Set(expandedNames.value);
+  if (s.has(m.name)) s.delete(m.name);
+  else s.add(m.name);
+  expandedNames.value = s;
+}
+
+/** 粒度推导：只选大类 ⇒ CA（name=大类名）；选到小类 ⇒ SC；选到专业 ⇒ EX */
+function onPickCat(m: MajorPreference) {
+  m.sub = '';
+  m.lvl = 'CA';
+  m.name = m.cat;
+}
+function onPickSub(m: MajorPreference) {
+  m.lvl = 'SC';
+  m.name = m.sub;
+}
+function onPickMajor(m: MajorPreference) {
+  if (m.name) m.lvl = 'EX';
+}
+
 function addRegion() {
   const maxPri = regions.value.reduce((m, r) => Math.max(m, r.pri ?? 0), 0);
   regions.value.push({ cty: null, lvl: '', pri: maxPri + 1, prv: '', rsn: '' });
@@ -380,10 +562,73 @@ function addRegion() {
 function removeRegion(index: number) {
   regions.value.splice(index, 1);
 }
+
+// ===== W14-1：离开前拦截（路由内切换 + 关闭/刷新）=====
+onBeforeRouteLeave(() => {
+  if (dirtyCount.value > 0) {
+    return window.confirm(`有 ${dirtyCount.value} 处修改尚未保存，确定离开？`);
+  }
+  return true;
+});
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (dirtyCount.value > 0) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload));
+onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload));
+
+function moveRegion(index: number, delta: number) {
+  const target = index + delta;
+  if (target < 0 || target >= regions.value.length) return;
+  const list = regions.value;
+  [list[index], list[target]] = [list[target]!, list[index]!];
+  regions.value = list.map((r, i) => ({ ...r, pri: i + 1 }));
+}
+
+/** 「AI 地理推荐」标签 → 地域偏好（城市反查省份；查不到省份则不添加并提示） */
+function addGeoRegion(city: string) {
+  if (regions.value.some((r) => r.prv === city || r.cty === city)) {
+    message.info(`「${city}」已在偏好中`);
+    return;
+  }
+  let prv = '';
+  for (const [p, list] of Object.entries(prefOptions.value.cities_by_province)) {
+    if (list.includes(city)) {
+      prv = p;
+      break;
+    }
+  }
+  if (!prv) {
+    message.warning(`无法从城市「${city}」反查省份，请手工新增`);
+    return;
+  }
+  const maxPri = regions.value.reduce((m, r) => Math.max(m, r.pri ?? 0), 0);
+  regions.value.push({ cty: city, lvl: 'CI', pri: maxPri + 1, prv, rsn: '' });
+}
+
 </script>
 
 <template>
   <div class="space-y-6">
+    <!-- W14-1：常驻保存栏（替换原来只在回写失败时出现的重试入口） -->
+    <div
+      v-if="dirtyCount > 0"
+      class="sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm shadow-sm"
+    >
+      <span class="inline-block size-1.5 rounded-full bg-amber-500"></span>
+      <span class="text-muted-foreground">
+        有 <b class="text-amber-600">{{ dirtyCount }}</b> 处修改尚未保存
+      </span>
+      <span class="ml-auto flex items-center gap-2">
+        <AButton :disabled="saving" @click="discardEdits">撤销修改</AButton>
+        <AButton :loading="saving" type="primary" @click="saveManualEdits">
+          保存偏好
+        </AButton>
+      </span>
+    </div>
     <div
       v-if="savedHint"
       class="rounded border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
@@ -466,68 +711,83 @@ function removeRegion(index: number) {
         </ADescriptionsItem>
       </ADescriptions>
 
-      <!-- 专业偏好（可手动录入 / 上下移 / 删除） -->
+      <!-- ① 候选维度偏好（W14-1）：供候选池自动预选，不参与方案正文 -->
       <div class="mt-4">
-        <h3 class="mb-2 text-sm font-semibold">专业偏好</h3>
-        <div class="divide-y divide-border rounded-lg border border-border">
-          <div
-            v-for="(m, i) in majors"
-            :key="`${m.name}-${i}`"
-            class="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"
-          >
-            <!-- 空名行＝手动新增行：大类→小类→专业 三级级联选择 -->
-            <template v-if="!m.name">
-              <ASelect
-                v-model:value="m.cat"
-                :options="catOptions"
-                placeholder="大类"
-                style="width: 140px"
-                @change="() => (m.sub = '')"
-              />
-              <ASelect
-                v-model:value="m.sub"
-                :options="subOptions(m.cat)"
-                placeholder="小类"
-                style="width: 150px"
-              />
-              <ASelect
-                v-model:value="m.name"
-                :options="majorOptions(m.cat, m.sub)"
-                :filter-option="filterOption"
-                show-search
-                placeholder="专业"
-                style="width: 220px"
-              />
-            </template>
-            <template v-else>
-              <span class="font-medium">{{ m.name }}</span>
-              <span class="text-muted-foreground">{{ majorSubText(m) }} · {{ majorLvlText(m.lvl) }}</span>
-              <span class="text-muted-foreground">
-                优先级 {{ m.pri }} · 置信度 {{ m.conf == null ? '—' : Number(m.conf).toFixed(2) }}
-              </span>
-            </template>
-            <AInputNumber
-              v-model:value="m.pri"
-              :min="1"
-              controls-position="right"
-              style="width: 72px"
+        <h3 class="mb-2 text-sm font-semibold">
+          候选维度偏好
+          <span class="ml-1 text-xs font-normal text-muted-foreground">
+            供候选池「按条件筛选」自动预选
+          </span>
+        </h3>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">办学性质</span>
+            <ASelect
+              v-model:value="dimPref.school_nature"
+              :options="SCHOOL_NATURE_OPTIONS"
+              allow-clear
+              mode="multiple"
+              placeholder="不限"
             />
-            <span class="ml-auto flex gap-2">
-              <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
-              <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">↓</AButton>
-              <AButton danger @click="removeMajor(i)">删</AButton>
-            </span>
           </div>
-          <AEmpty
-            v-if="majors.length === 0"
-            :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
-            description="暂无专业偏好"
-          />
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">办学层次</span>
+            <ASelect
+              v-model:value="dimPref.education_level"
+              :options="EDU_LEVEL_OPTIONS"
+              allow-clear
+              placeholder="不限"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">招生类别</span>
+            <ASelect
+              v-model:value="dimPref.candidate_categories"
+              :options="CANDIDATE_CATEGORY_OPTIONS"
+              allow-clear
+              mode="multiple"
+              placeholder="不限"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">收费标准（元/年）</span>
+            <AInputNumber
+              v-model:value="dimPref.tuition_max"
+              :max="200000"
+              :min="0"
+              controls-position="right"
+              placeholder="上限，不限则留空"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">招生计划下限（人）</span>
+            <AInputNumber
+              v-model:value="dimPref.planned_min"
+              :min="0"
+              controls-position="right"
+              placeholder="不限则留空"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">
+              其他
+              <span class="ml-1 text-[10px] text-purple-600">AI 兜底</span>
+            </span>
+            <ASelect
+              v-model:value="dimPref.other"
+              :options="otherCandidates"
+              allow-clear
+              mode="tags"
+              placeholder="不属于以上五项的自由偏好"
+            />
+          </div>
         </div>
-        <AButton class="mt-2" @click="addMajor">新增专业</AButton>
+        <p class="mt-2 text-xs text-muted-foreground">
+          「其他」不参与候选池自动预选，仅作为全局指令的软约束上下文。
+        </p>
       </div>
 
-      <!-- 地域偏好（可增删，字段可改） -->
+      <!-- ② 地域偏好（W14-1）：省份必选、城市可空（空＝整省） -->
       <div class="mt-4">
         <h3 class="mb-2 text-sm font-semibold">地域偏好</h3>
         <div class="divide-y divide-border rounded-lg border border-border">
@@ -538,45 +798,161 @@ function removeRegion(index: number) {
           >
             <ASelect
               v-model:value="r.prv"
-              :options="provinceOptions"
               :filter-option="filterOption"
-              show-search
+              :options="provinceOptions"
               placeholder="省份"
-              style="width: 120px"
+              show-search
+              style="width: 130px"
               @change="() => (r.cty = null)"
             />
             <ASelect
               v-model:value="r.cty"
-              :options="cityOptions(r.prv ?? '')"
               :filter-option="filterOption"
+              :options="cityOptions(r.prv ?? '')"
               allow-clear
+              placeholder="城市（不限）"
               show-search
-              placeholder="城市"
-              style="width: 130px"
+              style="width: 150px"
             />
-            <span class="w-[52px] shrink-0 text-muted-foreground">{{ regionLvlText(r) }}</span>
+            <ATag :color="r.cty ? 'default' : 'green'">
+              {{ r.cty || '整省' }}
+            </ATag>
             <AInputNumber
               v-model:value="r.pri"
               :min="1"
               controls-position="right"
-             
               style="width: 72px"
             />
-            <AInput
-              v-model:value="r.rsn"
-              placeholder="原因"
-             
-              style="flex: 1; min-width: 140px"
-            />
-            <AButton danger @click="removeRegion(i)">删</AButton>
+            <span class="ml-auto flex gap-2">
+              <AButton :disabled="i === 0" @click="moveRegion(i, -1)">↑</AButton>
+              <AButton :disabled="i === regions.length - 1" @click="moveRegion(i, 1)">
+                ↓
+              </AButton>
+              <AButton danger @click="removeRegion(i)">删</AButton>
+            </span>
           </div>
           <AEmpty
             v-if="regions.length === 0"
             :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
             description="暂无地域偏好"
           />
+          <!-- AI 地理推荐并入（只读子区） -->
+          <div
+            v-if="geoCities.length > 0"
+            class="bg-muted/40 px-3 py-2"
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <ATag color="purple">AI 地理推荐</ATag>
+              <span class="text-xs text-muted-foreground">
+                来自结构化分析，点标签加为地域偏好
+              </span>
+              <span class="ml-auto flex flex-wrap gap-1">
+                <AButton
+                  v-for="c in geoCities"
+                  :key="c"
+                  size="small"
+                  type="link"
+                  @click="addGeoRegion(c)"
+                >
+                  {{ c }} ＋
+                </AButton>
+              </span>
+            </div>
+            <p v-if="geoReason" class="mt-1 text-xs text-muted-foreground">
+              推荐理由：{{ geoReason }}
+            </p>
+          </div>
         </div>
-        <AButton class="mt-2" @click="addRegion">新增地域</AButton>
+        <AButton class="mt-2" @click="addRegion">新增地域偏好</AButton>
+      </div>
+
+      <!-- ③ 专业偏好（W14-1）：树形上下级展示；粒度由条目 lvl 决定 -->
+      <div class="mt-4">
+        <h3 class="mb-2 text-sm font-semibold">专业偏好</h3>
+        <div class="divide-y divide-border rounded-lg border border-border">
+          <div v-for="(m, i) in majors" :key="`${m.name}-${i}`">
+            <div class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+              <!-- 新增行：大类 → 小类 → 专业三级级联 -->
+              <template v-if="!m.name">
+                <ASelect
+                  v-model:value="m.cat"
+                  :options="catOptions"
+                  placeholder="大类"
+                  style="width: 170px"
+                  @change="() => onPickCat(m)"
+                />
+                <ASelect
+                  v-model:value="m.sub"
+                  :options="subOptions(m.cat)"
+                  placeholder="小类"
+                  style="width: 160px"
+                  @change="() => onPickSub(m)"
+                />
+                <ASelect
+                  v-model:value="m.name"
+                  :filter-option="filterOption"
+                  :options="majorOptions(m.cat, m.sub)"
+                  placeholder="专业"
+                  show-search
+                  style="width: 220px"
+                  @change="() => onPickMajor(m)"
+                />
+              </template>
+              <template v-else>
+                <AButton
+                  v-if="hasChildren(m)"
+                  type="text"
+                  size="small"
+                  class="px-1"
+                  @click="toggleExpand(m)"
+                >
+                  {{ isExpanded(m) ? '▾' : '▸' }}
+                </AButton>
+                <span v-else class="w-[22px]"></span>
+                <ATag :color="m.lvl === 'CA' ? 'blue' : 'default'">
+                  {{ m.lvl === 'CA' ? '大类' : m.lvl === 'SC' ? '小类' : '专业' }}
+                </ATag>
+                <span class="font-medium">{{ m.name }}</span>
+                <span class="text-xs text-muted-foreground">{{ majorSubText(m) }}</span>
+                <span class="text-xs text-muted-foreground">优先级 {{ m.pri }}</span>
+              </template>
+              <AInputNumber
+                v-model:value="m.pri"
+                :min="1"
+                controls-position="right"
+                style="width: 72px"
+              />
+              <span class="ml-auto flex gap-2">
+                <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
+                <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">
+                  ↓
+                </AButton>
+                <AButton danger @click="removeMajor(i)">删</AButton>
+              </span>
+            </div>
+            <!-- 展开区：纯展示，不产生新条目 -->
+            <div v-if="isExpanded(m)" class="border-t border-dashed border-border bg-muted/30">
+              <div
+                v-for="kid in childrenOf(m)"
+                :key="kid.label"
+                class="flex items-center gap-2 py-1 pl-11 pr-3 text-xs text-muted-foreground"
+              >
+                <span class="h-px w-2 shrink-0 bg-border"></span>
+                <span>{{ kid.label }}</span>
+                <span v-if="kid.code" class="ml-auto font-mono text-[11px]">{{ kid.code }}</span>
+                <span v-else-if="kid.count" class="ml-auto">{{ kid.count }}</span>
+              </div>
+            </div>
+          </div>
+          <AEmpty
+            v-if="majors.length === 0"
+            :image="AEmpty.PRESENTED_IMAGE_SIMPLE"
+            description="暂无专业偏好"
+          />
+        </div>
+        <AButton class="mt-2" @click="addMajor">
+          新增专业偏好（选到大类＝大类粒度，选到专业＝专业粒度）
+        </AButton>
       </div>
       </template>
       <div v-else class="rounded-lg border-2 border-dashed border-border bg-card px-6 py-10 text-center">
@@ -586,26 +962,6 @@ function removeRegion(index: number) {
           在「原始需求」填写需求后，点击右上角「执行 AI 分析」
         </p>
       </div>
-    </div>
-
-    <!-- AI地理推荐（只读） -->
-    <div v-if="geoCities.length > 0" class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 flex items-center text-base font-semibold">
-        <Pin class="mr-2 size-4" />
-        AI地理推荐
-      </h2>
-      <ADescriptions :column="1" bordered size="middle">
-        <ADescriptionsItem label="推荐城市">
-          <div class="flex flex-wrap gap-2">
-            <ATag v-for="(city, index) in geoCities" :key="index" color="cyan">
-              {{ city }}
-            </ATag>
-          </div>
-        </ADescriptionsItem>
-        <ADescriptionsItem v-if="geoReason" label="推荐理由">
-          <p class="text-sm text-card-foreground">{{ geoReason }}</p>
-        </ADescriptionsItem>
-      </ADescriptions>
     </div>
 
     <div

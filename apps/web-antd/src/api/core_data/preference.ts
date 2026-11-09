@@ -16,14 +16,30 @@ export interface MajorTreeNode {
   subs: MajorSubNode[];
 }
 
+export interface MajorFullNode {
+  code: string;
+  name: string;
+}
+
+export interface MajorFullSubNode {
+  majors: MajorFullNode[];
+  name: string;
+}
+
+export interface MajorFullTreeNode {
+  name: string;
+  subs: MajorFullSubNode[];
+}
+
 export interface PreferenceOptions {
   majors: string[];
   major_tree: MajorTreeNode[];
+  major_tree_full: MajorFullTreeNode[];
   provinces: string[];
   cities_by_province: Record<string, string[]>;
 }
 
-const EMPTY: PreferenceOptions = { majors: [], major_tree: [], provinces: [], cities_by_province: {} };
+const EMPTY: PreferenceOptions = { majors: [], major_tree: [], major_tree_full: [], provinces: [], cities_by_province: {} };
 
 export async function getPreferenceOptions(): Promise<PreferenceOptions> {
   const response = await requestClient.get<any>('/core_data/api/preference-options/');

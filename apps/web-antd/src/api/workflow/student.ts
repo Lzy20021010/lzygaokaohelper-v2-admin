@@ -98,7 +98,15 @@ export interface StudentProfile {
       score_range?: null | Record<string, number>;
     };
     special_req?: string[]; // 特殊要求列表
-  };
+    /** W14-1：候选维度偏好（供候选池「按条件筛选」自动预选；不参与方案正文生成） */
+    dim_pref?: {
+      school_nature?: string[];
+      education_level?: string;
+      candidate_categories?: string[];
+      tuition_max?: null | number;
+      planned_min?: null | number;
+      other?: string[];
+    };  };
   geo_recommendations?: {
     cities?: string[];
     reason?: string;
