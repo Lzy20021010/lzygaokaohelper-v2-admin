@@ -30,7 +30,7 @@ import { runAgentCommand } from '#/api/agent/command';
 import { rankRecommend } from '#/api/core_data/rank-recommend';
 import { getLatestPlan } from '#/api/ai_analysis/plan';
 import { requestClient } from '#/api/request';
-import { copyPlanAsCs, createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';
+import { createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';
 
 import CandidateModal from '../components/candidate-modal.vue';
 import DetailDrawer from '../components/detail-drawer.vue';
@@ -121,7 +121,6 @@ const versionsOpen = ref(false);
 const versionsPlan = ref<null | Plan>(null);
 const finalingId = ref<null | number>(null);
 const deletingId = ref<null | number>(null);
-const copyingId = ref<null | number>(null);
 
 function viewPlan(p: Plan) {
   detailPlanId.value = p.id;
@@ -217,19 +216,6 @@ async function onRecalcRef() {
 function openVersions(p: Plan) {
   versionsPlan.value = p;
   versionsOpen.value = true;
-}
-
-async function copyToCs(p: Plan) {
-  copyingId.value = p.id;
-  try {
-    await copyPlanAsCs(p.id);
-    message.success('已复制为 CS 方案，可修改后保存');
-    emit('refresh');
-  } catch {
-    // 全局拦截器已弹错
-  } finally {
-    copyingId.value = null;
-  }
 }
 
 async function setFinal(p: Plan) {
@@ -934,13 +920,16 @@ function favoriteToPlan(item: RankRecommendItem) {
     </div>
     <div class="rounded-lg border border-border bg-card p-6">
       <h2 class="mb-4 flex items-center text-base font-semibold">
-        <Files :size="16" class="mr-2" />考生方案
+        <Files :size="16" class="mr-2" />
+        考生方案
+        <span class="ml-2 text-xs font-normal text-muted-foreground">
+          类别：全部 / CS 咨询师（AI 类别已收起）
+        </span>
       </h2>
       <PlanSavedTable
         :plans="plans"
         @view="viewPlan"
         @versions="openVersions"
-        @copy="copyToCs"
         @final="setFinal"
         @remove="removePlan"
         @edit="editPlan"

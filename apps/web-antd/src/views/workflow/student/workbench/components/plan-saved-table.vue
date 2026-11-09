@@ -8,7 +8,7 @@ import type { Plan, PlanType } from '#/api/workflow/plan';
 
 import { watch } from 'vue';
 
-import { CircleX, Copy, Eye, Pin, RotateCw } from '@vben/icons';
+import { CircleX, Eye, Pin, RotateCw } from '@vben/icons';
 
 import {
   Button as AButton,
@@ -87,9 +87,14 @@ const gridOptions: VxeTableGridOptions<Plan> = {
 
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
+// W14-5：AI 类别方案不再作为可编辑类别出现在列表中（数据不删库）。
+// 🔴 只过滤展示副本，不动 props.plans —— 工作台六阶段的「初稿」判据与报告 Tab 仍需要 AI 行。
 watch(
   () => props.plans,
-  (list) => gridApi.setGridOptions({ data: [...(list ?? [])] }),
+  (list) => {
+    const rows = (list ?? []).filter((p) => p.type !== 'AI');
+    gridApi.setGridOptions({ data: rows });
+  },
   { deep: true, immediate: true },
 );
 </script>
@@ -108,31 +113,17 @@ watch(
     <template #createdAt="{ row }">
       {{ formatTime((row as Plan).created_at) }}
     </template>
-    <!-- 行操作：查看 / 编辑（仅 CS/SD）/ 版本回滚 / 复制CS（仅 AI）/ 设终稿（非终稿）/ 删除（二次确认） -->
+    <!-- 行操作：查看 / 编辑 / 版本回滚 / 设终稿（非终稿）/ 删除（二次确认） -->
     <template #action="{ row }">
       <div class="flex flex-wrap items-center gap-2">
         <AButton size="small" type="primary" @click="emit('view', row as Plan)">
           <Eye :size="14" />
           查看
         </AButton>
-        <AButton
-          v-if="(row as Plan).type !== 'AI'"
-          size="small"
-          @click="emit('edit', row as Plan)"
-        >
-          编辑
-        </AButton>
+        <AButton size="small" @click="emit('edit', row as Plan)">编辑</AButton>
         <AButton size="small" @click="emit('versions', row as Plan)">
           <RotateCw :size="14" />
           版本回滚
-        </AButton>
-        <AButton
-          v-if="(row as Plan).type === 'AI'"
-          size="small"
-          @click="emit('copy', row as Plan)"
-        >
-          <Copy :size="14" />
-          复制CS
         </AButton>
         <APopconfirm
           v-if="!(row as Plan).is_final"
