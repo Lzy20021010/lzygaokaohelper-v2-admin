@@ -17,6 +17,7 @@ import type { StudentProfile } from '#/api/workflow/student';
 
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
+  Alert as AAlert,
   Button as AButton,
   Modal,
   Select as ASelect,
@@ -26,6 +27,7 @@ import {
 
 import { rankRecommend } from '#/api/core_data/rank-recommend';
 import { getLatestPlan } from '#/api/ai_analysis/plan';
+import { requestClient } from '#/api/request';
 import { copyPlanAsCs, createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';
 
 import CandidateModal from '../components/candidate-modal.vue';
@@ -37,6 +39,32 @@ import PlanDetailDrawer from '../components/plan-detail-drawer.vue';
 import PlanSavedTable from '../components/plan-saved-table.vue';
 import PlanVersionsModal from '../components/plan-versions-modal.vue';
 import VolunteerTable from '../components/volunteer-table.vue';
+
+/** B 方案 FE-2：读取参考数据依据漂移状态（只读，零成本）。 */
+async function fetchRefBasis(planId: number) {
+  try {
+    const res = await requestClient.get(
+      `/workflow/api/plans/${planId}/ref-basis-check/`,
+    );
+    return res as {
+      drifted: boolean;
+      reasons: string[];
+      stored: Record<string, any> | null;
+      current: Record<string, any> | null;
+    };
+  } catch {
+    // 🔴 端点不可用/无权限时静默降级：不显示提示条，不阻塞方案加载
+    return null;
+  }
+}
+
+/** B 方案 FE-2：显式重算（写库 + 压快照）。只在用户点按钮时调用。 */
+async function recalcRef(planId: number) {
+  const res = await requestClient.post(
+    `/workflow/api/plans/${planId}/recalc-ref/`,
+  );
+  return res as { changed_rows: number; total_rows: number };
+}
 
 const props = defineProps<{ plans: Plan[]; profile: null | StudentProfile; studentId: number }>();
 const emit = defineEmits<{ refresh: [] }>();
@@ -61,6 +89,11 @@ const favorites = ref<RankRecommendItem[]>([]);
 const selectedIdx = ref<null | number>(null);
 const saving = ref(false);
 const importing = ref(false);
+
+// B 方案 FE-2：参考数据漂移状态
+const refDrifted = ref(false);
+const refReasons = ref<string[]>([]);
+const refRecalculating = ref(false);
 let draftTimer: null | ReturnType<typeof setInterval> = null;
 
 // ===== A7-IMPL：已存方案管理 =====
@@ -97,6 +130,7 @@ async function editPlan(p: Plan) {
       favorites.value = favRows.map(savedRowToItem);
       planId.value = p.id;
       draftDirty.value = false;
+      await checkRefBasis();
       message.success(`已载入「${p.name}」，编辑后点「保存方案草稿」落库`);
     } catch {
       // 错误 toast 已由 request.ts 全局弹出
@@ -112,6 +146,53 @@ async function editPlan(p: Plan) {
     });
   } else {
     await doLoad();
+  }
+}
+
+/** B 方案 FE-2：校验当前方案的参考数据依据是否漂移（无 planId / 未迁移方案静默）。 */
+async function checkRefBasis() {
+  const pid = Number(planId.value);
+  if (!pid) {
+    refDrifted.value = false;
+    refReasons.value = [];
+    return;
+  }
+  const r = await fetchRefBasis(pid);
+  if (!r || !r.stored) {
+    refDrifted.value = false;
+    refReasons.value = [];
+    return;
+  }
+  refDrifted.value = !!r.drifted;
+  refReasons.value = Array.isArray(r.reasons) ? r.reasons : [];
+}
+
+/** B 方案 FE-2：把方案详情载入编辑区（与 editPlan 的载入逻辑同源，供重算后刷新用）。 */
+async function loadPlanDetail(pid: number) {
+  const detail = await getPlanDetail(pid);
+  const rows = (detail?.content?.optimal_plan ?? []) as Record<string, unknown>[];
+  const favRows = (detail?.content?.favorites ?? []) as Record<string, unknown>[];
+  volunteers.value = rows.map(savedRowToItem);
+  favorites.value = favRows.map(savedRowToItem);
+  planId.value = pid;
+  draftDirty.value = false;
+}
+
+async function onRecalcRef() {
+  const pid = Number(planId.value);
+  if (!pid || refRecalculating.value) return;
+  refRecalculating.value = true;
+  try {
+    const r = await recalcRef(pid);
+    message.success(
+      `参考数据已重算：${r.changed_rows}/${r.total_rows} 行有变化（已存档，可回滚）`,
+    );
+    await loadPlanDetail(pid);
+    await checkRefBasis();
+  } catch (e: any) {
+    message.error(e?.message || '重算失败');
+  } finally {
+    refRecalculating.value = false;
   }
 }
 
@@ -789,6 +870,29 @@ function favoriteToPlan(item: RankRecommendItem) {
 
     <div v-if="fetchError" class="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">{{ fetchError }}</div>
     <div v-if="addHint" class="rounded-md border border-success/40 bg-success/10 px-2.5 py-1.5 text-sm text-success">{{ addHint }}</div>
+
+    <!-- B 方案 FE-2：参考依据漂移提示（只在 drifted 时出现，未迁移方案不显示） -->
+    <AAlert
+      v-if="refDrifted"
+      show-icon
+      class="mb-3"
+      type="warning"
+      :message="'参考数据基于旧参数计算，可重算'"
+    >
+      <template #description>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs">{{ refReasons.join('；') }}</span>
+          <AButton
+            type="link"
+            size="small"
+            :loading="refRecalculating"
+            @click="onRecalcRef"
+          >
+            重算参考数据
+          </AButton>
+        </div>
+      </template>
+    </AAlert>
 
     <VolunteerTable
       :data-year="dataYear"
