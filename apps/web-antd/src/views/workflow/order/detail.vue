@@ -26,6 +26,7 @@ import {
   Spin as ASpin,
   Table as ATable,
   Tag as ATag,
+  Tooltip as ATooltip,
 } from 'ant-design-vue';
 
 import { getOrderDetail } from '#/api/workflow/order';
@@ -56,6 +57,9 @@ const canManage = computed(() => {
   const roles = getUserRoles();
   return roles.includes('IA') || roles.includes('SA') || isSuperUser(userStore);
 });
+
+// FE-3-OC-1：已付清（PD）订单不再允许新增支付记录（后端 W-3 对 PD 返回 400）
+const isPaid = computed(() => order.value?.payment_status === 'PD');
 
 // ===== 支付记录（R12 规避：取订单详情嵌套 payments） =====
 const payments = computed<Payment[]>(() => order.value?.payments ?? []);
@@ -187,11 +191,15 @@ onMounted(loadOrder);
               <Square :size="16" class="mr-2" />
               支付记录
             </h2>
-            <!-- 仅 SA/IA 可见（CS 隐藏，后端对 CS 返回 403） -->
-            <AButton v-if="canManage" type="primary" @click="openAddModal">
-              <Plus :size="14" />
-              新增支付记录
-            </AButton>
+            <!-- 仅 SA/IA 可见（CS 隐藏，后端对 CS 返回 403）；已付清（PD）置灰并提示 -->
+            <ATooltip v-if="canManage" :title="isPaid ? '订单已付清，不可新增支付记录' : ''">
+              <span>
+                <AButton :disabled="isPaid" type="primary" @click="openAddModal">
+                  <Plus :size="14" />
+                  新增支付记录
+                </AButton>
+              </span>
+            </ATooltip>
           </div>
 
           <AEmpty

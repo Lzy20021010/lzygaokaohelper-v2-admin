@@ -177,11 +177,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <Page
-    content-class="p-6"
-    description="跟踪考生服务进度与阶段流转"
-    title="服务进度"
-  >
+  <Page content-class="p-6" title="服务进度">
     <template #extra>
       <AButton @click="handleBackToStudent">
         <ArrowLeft :size="14" />
