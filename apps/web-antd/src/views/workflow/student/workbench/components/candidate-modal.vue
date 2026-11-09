@@ -89,6 +89,7 @@ interface CandRow {
   projectName: string;
   raw: RankRecommendItem;
   refRank: null | number;
+  refScore: null | number;
   /** rag=关键词通道（列降级显示—）；rank=位次通道 */
   src: 'rag' | 'rank';
   tuition: null | string;
@@ -138,6 +139,7 @@ const allCands = computed<CandRow[]>(() => {
       prevAvg: it.prev_year?.average_score ?? null,
       prevRank: it.prev_year?.admission_rank ?? null,
       refRank: it.ref_rank ?? null,
+      refScore: it.ref_score ?? null,
       tuition: it.latest?.tuition_fee ?? null,
       band: it.suggest_band ?? '',
       src,
@@ -254,13 +256,33 @@ function afterOpenChange(v: boolean) {
     </ATabs>
     <div class="max-h-[52vh] overflow-auto rounded-md border border-border">
       <div class="min-w-[1280px]">
-        <div class="grid grid-cols-[90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_80px_50px_70px_60px] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-sm font-semibold">
-          <span>招生代码</span><span>招生项目名称</span><span>专业代码</span><span>专业名称</span>
-          <span>{{ dataYear }}计划</span><span>{{ dataYear - 1 }}计划</span>
-          <span>最高分</span><span>最低分</span><span>平均分</span><span>投档位次</span>
-          <span>{{ dataYear }}参考位次</span><span>档位</span><span>学费</span><span>操作</span>
+        <div class="grid grid-cols-[50px_90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_60px_70px_70px_60px] grid-rows-[auto_auto] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-center text-sm font-semibold">
+          <span class="row-span-2">档位</span>
+          <span class="row-span-2">招生代码</span>
+          <span class="row-span-2">招生项目名称</span>
+          <span class="row-span-2">专业代码</span>
+          <span class="row-span-2">专业名称</span>
+          <span class="col-span-2">招生计划</span>
+          <span class="col-span-4">{{ dataYear - 1 }} 年录取数据</span>
+          <span class="col-span-2">{{ dataYear }} 年参考数据</span>
+          <span class="row-span-2">学费</span>
+          <span class="row-span-2">操作</span>
+          <span>{{ dataYear }}</span>
+          <span>{{ dataYear - 1 }}</span>
+          <span>最高分</span>
+          <span>最低分</span>
+          <span>平均分</span>
+          <span>投档位次</span>
+          <span>最低分</span>
+          <span>参考位次</span>
         </div>
-        <div v-for="c in filtered" :key="c.key" class="grid grid-cols-[90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_80px_50px_70px_60px] items-center gap-1.5 border-b border-border px-2 py-1 text-sm">
+        <div v-for="c in filtered" :key="c.key" class="grid grid-cols-[50px_90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_60px_70px_70px_60px] items-center gap-1.5 border-b border-border px-2 py-1 text-center text-sm">
+          <span>
+            <ATag v-if="BAND_META[c.band]" :color="BAND_META[c.band].color" class="m-0 text-white">
+              {{ BAND_META[c.band].text }}
+            </ATag>
+            <template v-else>—</template>
+          </span>
           <span>{{ c.projectCode || '—' }}</span>
           <span :title="c.projectName">
             {{ c.projectName || '—' }}
@@ -274,13 +296,8 @@ function afterOpenChange(v: boolean) {
           <span>{{ c.prevLow ?? '—' }}</span>
           <span>{{ c.prevAvg ?? '—' }}</span>
           <span>{{ c.prevRank ?? '—' }}</span>
+          <span>{{ c.refScore ?? '—' }}</span>
           <span>{{ c.refRank ?? '—' }}</span>
-          <span>
-            <ATag v-if="BAND_META[c.band]" :color="BAND_META[c.band].color" class="m-0 text-white">
-              {{ BAND_META[c.band].text }}
-            </ATag>
-            <template v-else>—</template>
-          </span>
           <span>{{ c.tuition ?? '—' }}</span>
           <span>
             <AButton

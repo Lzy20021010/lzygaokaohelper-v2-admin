@@ -29,6 +29,7 @@ interface VolunteerRow {
   project_code: string;
   project_name: string;
   ref_rank: null | number;
+  ref_score: null | number;
   seq: number;
   tuition: null | string;
 }
@@ -65,6 +66,7 @@ function toRow(item: RankRecommendItem) {
     prev_average: py?.average_score ?? null,
     prev_rank: py?.admission_rank ?? null,
     ref_rank: item.ref_rank ?? null,
+    ref_score: item.ref_score ?? null,
     band: item.suggest_band ?? '',
     tuition: latest?.tuition_fee ?? null,
     admission_data_id: item.admission_data_id,
@@ -82,6 +84,8 @@ function dashFormatter({ cellValue }: { cellValue: any }) {
 /** 分组表头：2–5 列平铺；招生计划(6–7)与「{Y-1} 年录取数据」(8–11)两个母头；第 12 列列名 {Y}参考位次 */
 function buildColumns(y: number): any[] {
   return [
+    // 🔴 档位前置（Lzy 11-07 [6]<6>）：档位第 1 列、志愿号第 2 列，两列固定左侧
+    { field: 'band', title: '档位', width: 80, fixed: 'left', slots: { default: 'band' } },
     { field: 'seq', title: '志愿号', width: 70, fixed: 'left' },
     { field: 'project_code', title: '招生代码', width: 90 },
     { field: 'project_name', title: '招生项目名称', minWidth: 200 },
@@ -103,8 +107,14 @@ function buildColumns(y: number): any[] {
         { field: 'prev_rank', title: '投档位次', width: 100, formatter: dashFormatter },
       ],
     },
-    { field: 'ref_rank', title: `${y}参考位次`, width: 120, formatter: dashFormatter },
-    { field: 'band', title: '档位', width: 80, slots: { default: 'band' } },
+    // 🔴 合并表头（Lzy 15:16 裁定 [1]）：大表头「{Y} 年参考数据」，子列＝最低分、参考位次
+    {
+      title: `${y} 年参考数据`,
+      children: [
+        { field: 'ref_score', title: '最低分', width: 80, formatter: dashFormatter },
+        { field: 'ref_rank', title: '参考位次', width: 100, formatter: dashFormatter },
+      ],
+    },
     { field: 'tuition', title: '学费', width: 90, formatter: dashFormatter },
     { field: 'action', title: '操作', width: 120, fixed: 'right', slots: { default: 'action' } },
   ];
@@ -138,7 +148,7 @@ watch(
   { immediate: true },
 );
 
-// data_year 到手后列头（含「{Y}参考位次」）随真实年份重建// data_year 到手后列头（含「{Y}参考位次」）随真实年份重建
+// data_year 到手后列头（含「{Y} 年参考数据」）随真实年份重建
 watch(
   () => props.dataYear,
   (y) => {

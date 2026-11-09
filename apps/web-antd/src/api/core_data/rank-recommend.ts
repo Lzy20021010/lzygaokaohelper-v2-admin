@@ -73,6 +73,8 @@ export interface RankRecommendItem {
   prev_year?: null | RankScoreRow;
   /** 🔴 number | null（唯一非字符串值字段：由前一年投档位次折算而来） */
   ref_rank?: null | number;
+  /** {Y} 参考最低分（报考当年）：后端把 ref_rank 按报考当年一分一段表反查；ref_rank 为 null 时后端保证同为 null */
+  ref_score?: null | number;
 }
 
 export interface RankRecommendStudentContext {
