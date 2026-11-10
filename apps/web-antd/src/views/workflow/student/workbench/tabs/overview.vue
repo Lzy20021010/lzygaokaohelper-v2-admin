@@ -6,7 +6,7 @@ import { computed } from 'vue';
 
 import { Button as AButton, Empty as AEmpty, Tag as ATag } from 'ant-design-vue';
 
-import { CAREER_GOAL_OPTIONS, getEnumLabel, RISK_TOLERANCE_OPTIONS } from '#/api/workflow/student';
+import { CAREER_GOAL_OPTIONS, getEnumLabel } from '#/api/workflow/student';
 
 interface StageItem {
   done: boolean;
@@ -67,10 +67,6 @@ const regionTop3 = computed(() => {
 const tuitionMax = computed(() => {
   const n = (prefs.value as any)?.constraint_req?.tuition_max;
   return typeof n === 'number' ? `¥${n.toLocaleString()} 以内` : DASH;
-});
-const riskTol = computed(() => {
-  const v = (prefs.value as any)?.risk_tol;
-  return v ? getEnumLabel(RISK_TOLERANCE_OPTIONS, v) : DASH;
 });
 const careerGoal = computed(() => {
   const v = (prefs.value as any)?.career_goal;
@@ -141,14 +137,10 @@ function runNext() {
               <span v-if="regionTop3.length === 0" class="text-sm">{{ DASH }}</span>
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-x-4 gap-y-2">
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2">
             <div>
               <div class="text-sm text-muted-foreground">学费上限</div>
               <div class="text-sm font-medium">{{ tuitionMax }}</div>
-            </div>
-            <div>
-              <div class="text-sm text-muted-foreground">风险偏好</div>
-              <div class="text-sm font-medium">{{ riskTol }}</div>
             </div>
             <div>
               <div class="text-sm text-muted-foreground">职业目标</div>

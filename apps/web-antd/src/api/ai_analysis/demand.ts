@@ -69,7 +69,6 @@ export interface DemandAnalysisResponse {
   career_goal: string | null;
   score_req: ScoreRequirement | null;
   special_req: string[];
-  risk_tol: string;
   exam_category: ExamCategory | null;
   constraint_req: ConstraintRequirement;
   metadata: Metadata;

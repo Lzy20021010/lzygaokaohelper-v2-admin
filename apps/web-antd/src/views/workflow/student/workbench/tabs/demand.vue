@@ -38,7 +38,6 @@ import { demandAnalysis } from '#/api/ai_analysis/demand';
 import {
   CAREER_GOAL_OPTIONS,
   getEnumLabel,
-  RISK_TOLERANCE_OPTIONS,
   saveStudentProfile,
   SCHOOL_TYPE_OPTIONS,
 } from '#/api/workflow/student';
@@ -325,9 +324,6 @@ const schType = computed(() =>
 );
 const careerGoal = computed(() =>
   getEnumLabel(CAREER_GOAL_OPTIONS, String(prefs.value.career_goal ?? '')),
-);
-const riskTol = computed(() =>
-  getEnumLabel(RISK_TOLERANCE_OPTIONS, String(prefs.value.risk_tol ?? '')),
 );
 
 const scoreReq = computed<any>(
@@ -725,10 +721,6 @@ function addGeoRegion(city: string) {
         </ADescriptionsItem>
         <ADescriptionsItem label="职业目标">
           <ATag v-if="prefs.career_goal" color="orange">{{ careerGoal }}</ATag>
-          <span v-else>—</span>
-        </ADescriptionsItem>
-        <ADescriptionsItem label="风险承受">
-          <ATag v-if="prefs.risk_tol" color="red">{{ riskTol }}</ATag>
           <span v-else>—</span>
         </ADescriptionsItem>
         <ADescriptionsItem label="分数要求">

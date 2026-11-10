@@ -89,7 +89,6 @@ export interface StudentProfile {
       prv: string;
       rsn: string;
     }>;
-    risk_tol?: string; // 风险承受能力
     sch_type?: null | string; // 学校类型
     school_type_preference?: string[];
     score_req?: null | {
@@ -122,13 +121,6 @@ export const EXAM_TYPE_OPTIONS = [
 export const GENDER_OPTIONS = [
   { label: '男', value: 'M' },
   { label: '女', value: 'F' },
-];
-
-// AI分析结果枚举映射（参照后端QwenAnalyzer.py定义）
-export const RISK_TOLERANCE_OPTIONS = [
-  { label: '激进型', value: 'AG' },
-  { label: '稳健型', value: 'BA' },
-  { label: '保守型', value: 'CO' },
 ];
 
 export const SCHOOL_TYPE_OPTIONS = [
