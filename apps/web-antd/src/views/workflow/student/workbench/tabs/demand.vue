@@ -392,7 +392,7 @@ function extract400Message(e: any): string {
 
 /** 合并式回写：existing 全量保留，覆盖 raw_demand、notes 与 preferences；不得丢 geo_recommendations */
 async function persistProfile(preferences: StudentProfile['preferences']) {
-  const values = formApi.getValues();
+  const values = await formApi.getValues();
   const merged: StudentProfile = {
     ...(props.profile ?? {}),
     preferences,
@@ -428,7 +428,7 @@ async function startAnalysis() {
   writeBackFailed.value = false;
   savedHint.value = '';
   await formApi.validate();
-  const values = formApi.getValues();
+  const values = await formApi.getValues();
   const t = String(values.raw_demand ?? '').trim();
   if (t.length < 5) {
     message.warning('需求文本至少 5 个字符');
