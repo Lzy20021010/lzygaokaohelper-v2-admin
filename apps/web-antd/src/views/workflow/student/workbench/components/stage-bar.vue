@@ -11,7 +11,7 @@ defineProps<{ stages: StageItem[] }>();
 </script>
 
 <template>
-  <div class="flex items-start" aria-label="六阶段进度（只读）" role="list">
+  <div class="flex items-start" aria-label="五阶段进度（只读）" role="list">
     <div
       v-for="(s, i) in stages"
       :key="s.key"

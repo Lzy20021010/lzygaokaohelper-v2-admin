@@ -85,10 +85,9 @@ const nextStage = computed(() => props.stages.find((s) => !s.done) ?? null);
 const NEXT_ACTION: Record<string, { label: string; tab?: string; route?: string }> = {
   delivery: { label: '去交付', tab: 'delivery' },
   demand: { label: '去量化', tab: 'demand' },
-  draft: { label: '去生成方案', tab: 'plan' },
+  draft: { label: '去拟定方案', tab: 'plan' },
   enroll: { label: '补全建档', route: 'detail' },
   final: { label: '去定稿', tab: 'plan' },
-  refine: { label: '去精修', tab: 'plan' },
 };
 const nextAction = computed(() =>
   nextStage.value ? NEXT_ACTION[nextStage.value.key] ?? { label: '去处理' } : null,

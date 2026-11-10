@@ -92,7 +92,7 @@ async function loadAll() {
 }
 
 /**
- * 六阶段推导（纯前端计算，只读）。
+ * 五阶段推导（纯前端计算，只读）。
  * 🔴 红线：任何 Tab 的完成动作禁止自动 PATCH 服务进度状态，
  *    状态推进仍由咨询师在「服务进度」页手动操作。
  */
@@ -119,13 +119,10 @@ const stages = computed<StageItem[]>(() => {
         (!!p.raw_demand?.trim() ||
           (p.preferences?.major_preference?.length ?? 0) > 0),
     },
-    { key: 'draft', label: '初稿', done: list.some((x) => x.type === 'AI') },
     {
-      key: 'refine',
-      label: '精修',
-      done: list.some(
-        (x) => x.type === 'CS' && (x.content?.optimal_plan?.length ?? 0) > 0,
-      ),
+      key: 'draft',
+      label: '初稿',
+      done: list.some((x) => (x.content?.optimal_plan?.length ?? 0) > 0),
     },
     { key: 'final', label: '定稿', done: list.some((x) => x.is_final === true) },
     {
