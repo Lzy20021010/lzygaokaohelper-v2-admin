@@ -25,14 +25,13 @@ import {
   Descriptions as ADescriptions,
   DescriptionsItem as ADescriptionsItem,
   Empty as AEmpty,
-  Input as AInput,
   InputNumber as AInputNumber,
   Select as ASelect,
   Tag as ATag,
   message,
 } from 'ant-design-vue';
 
-import { CircleHelp, Info, Pin, Search, Sun } from '@vben/icons';
+import { CircleHelp, Search, Sun } from '@vben/icons';
 
 import { useVbenForm } from '#/adapter/form';
 import { demandAnalysis } from '#/api/ai_analysis/demand';
@@ -188,9 +187,6 @@ function filterOption(input: string, option: any) {
 const MAJOR_LVL_TEXT: Record<string, string> = { CA: '大类展开', EX: '精确匹配', KY: '关键词匹配' };
 function majorLvlText(lvl?: string) {
   return lvl ? (MAJOR_LVL_TEXT[lvl] ?? lvl) : '手动录入';
-}
-function regionLvlText(r: RegionPreference) {
-  return r.cty ? '市级' : '省级';
 }
 
 let historyInitialized = false;
