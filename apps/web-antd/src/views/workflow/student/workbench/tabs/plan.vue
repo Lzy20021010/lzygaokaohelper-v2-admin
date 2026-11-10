@@ -10,7 +10,6 @@ import { Files } from '@vben/icons';
 import type {
   RankRecommendFilters,
   RankRecommendItem,
-  RankRecommendResponse,
 } from '#/api/core_data/rank-recommend';
 import type { AgentAction } from '#/api/agent/command';
 import type { Plan } from '#/api/workflow/plan';
@@ -27,7 +26,6 @@ import {
 } from 'ant-design-vue';
 
 import { runAgentCommand } from '#/api/agent/command';
-import { rankRecommend } from '#/api/core_data/rank-recommend';
 import { getLatestPlan } from '#/api/ai_analysis/plan';
 import { requestClient } from '#/api/request';
 import { createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';

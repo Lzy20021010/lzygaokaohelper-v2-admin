@@ -51,6 +51,21 @@ const progress = ref<null | StudentProgress>(null);
 
 const activeTab = ref('overview');
 
+/** 需求 Tab 的未保存改动数，由 DemandTab 经 update:dirty 上报 */
+const demandDirty = ref(0);
+
+/** W14-7：切 Tab 前拦截未保存改动（用例 M5 要求浏览器确认框，与路由级 onBeforeRouteLeave 同款） */
+function onTabChange(key: string) {
+  if (key === activeTab.value) return;
+  if (
+    demandDirty.value > 0 &&
+    !window.confirm(`有 ${demandDirty.value} 处修改尚未保存，确定离开？`)
+  ) {
+    return;
+  }
+  activeTab.value = key;
+}
+
 /**
  * 顶部四接口一次并发（Promise.all，禁止串行瀑布）。
  * 🔴 profile/progress 在记录不存在时返回 null/404（request.ts 已列入静默白名单），
@@ -145,7 +160,7 @@ onMounted(loadAll);
     <ASpin :spinning="loading">
       <!-- 🔴 Tab 切换只切展示，绝不重新拉取顶部四接口（数据已在壳里） -->
       <div class="rounded-lg border border-border bg-card px-5 pt-3 pb-5">
-        <ATabs v-model:activeKey="activeTab" type="card">
+        <ATabs :active-key="activeTab" type="card" @change="onTabChange">
         <ATabPane key="overview" tab="概览">
           <OverviewTab
             :plans="plans"
@@ -154,11 +169,16 @@ onMounted(loadAll);
             :stages="stages"
             :student="student"
             @go-route="(path) => router.push(path)"
-            @go-tab="(k) => (activeTab = k)"
+            @go-tab="onTabChange"
           />
         </ATabPane>
         <ATabPane key="demand" tab="需求">
-          <DemandTab :student-id="studentId" :profile="profile" @update:profile="(p) => (profile = p)" />
+          <DemandTab
+            :student-id="studentId"
+            :profile="profile"
+            @update:dirty="(n) => (demandDirty = n)"
+            @update:profile="(p) => (profile = p)"
+          />
         </ATabPane>
         <ATabPane key="plan" tab="方案">
           <PlanTab :plans="plans" :profile="profile" :student-id="studentId" @refresh="loadAll" />

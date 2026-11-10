@@ -72,17 +72,54 @@ const options = ref<FilterOptions | null>(null);
 const dataYear = computed(() => resp.value?.data_year ?? new Date().getFullYear() - 1);
 const bandCounts = computed(() => resp.value?.band_counts);
 
+/**
+ * W14-3 M19：地域偏好 → 区域类型反推。
+ * 🔴 映射表来自后端 filter-options 的 region_type_by_province，禁前端硬编码。
+ *    已实测：福建 ⇒ ['FC','FI']、浙江 ⇒ ['EA']、江西 ⇒ ['CE']（31 省全量）。
+ */
+function buildPrefill(): RankRecommendFilters {
+  const pf = { ...(props.prefill ?? {}) };
+  if (!pf.region_type?.length && pf.region?.length && options.value) {
+    const rt = [
+      ...new Set(
+        pf.region.flatMap(
+          (p) => options.value!.region_type_by_province[p] ?? [],
+        ),
+      ),
+    ];
+    if (rt.length > 0) pf.region_type = rt;
+  }
+  return pf;
+}
+
 /** 打开时：拉选项（一次）+ 回填 prefill 到表单 + 首个查询 */
 async function onOpen() {
   if (prefOptions.value.major_tree.length === 0) {
-    prefOptions.value = await getPreferenceOptions().catch(() => prefOptions.value);
+    prefOptions.value = await getPreferenceOptions().catch(
+      () => prefOptions.value,
+    );
   }
   if (!options.value) {
     options.value = await getFilterOptions().catch(() => null);
     applyOptions();
   }
-  await filterFormApi.setValues({ ...(props.prefill ?? {}) });
-  filters.value = { ...(props.prefill ?? {}) };
+  const pf = buildPrefill();
+  // 🔴 顺序不可换：先设联动基准 → 再刷下级选项 → 最后写表单。
+  //    否则 handleValuesChange 判定「省份变更」，会把刚写进去的 city 清空。
+  selectedProvince.value = pf.region?.[0] ?? '';
+  selectedMajorCat.value = pf.major_category ?? '';
+  filterFormApi.updateSchema([
+    {
+      componentProps: { options: CITY_OPTIONS.value },
+      fieldName: 'city',
+    },
+    {
+      componentProps: { options: SUBS_OF_SELECTED.value },
+      fieldName: 'sub_category',
+    },
+  ]);
+  await filterFormApi.setValues(pf, false);
+  filters.value = pf;
   await load();
 }
 
@@ -218,15 +255,21 @@ function applyOptions() {
 }
 
 function onReset() {
-  const pf = { ...(props.prefill ?? {}) };
-  filters.value = pf;
-  filterFormApi.setValues(pf);
+  const pf = buildPrefill();
   selectedProvince.value = pf.region?.[0] ?? '';
   selectedMajorCat.value = pf.major_category ?? '';
   filterFormApi.updateSchema([
-    { componentProps: { options: CITY_OPTIONS.value }, fieldName: 'city' },
-    { componentProps: { options: SUBS_OF_SELECTED.value }, fieldName: 'sub_category' },
+    {
+      componentProps: { options: CITY_OPTIONS.value },
+      fieldName: 'city',
+    },
+    {
+      componentProps: { options: SUBS_OF_SELECTED.value },
+      fieldName: 'sub_category',
+    },
   ]);
+  filters.value = pf;
+  void filterFormApi.setValues(pf, false);
   void load();
 }
 

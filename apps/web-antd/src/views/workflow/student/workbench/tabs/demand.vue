@@ -16,7 +16,7 @@ import type { StudentProfile } from '#/api/workflow/student';
 import type { PreferenceOptions } from '#/api/core_data/preference';
 import { getPreferenceOptions } from '#/api/core_data/preference';
 
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import { onBeforeRouteLeave } from 'vue-router';
 
@@ -46,7 +46,10 @@ import {
 
 const props = defineProps<{ profile: null | StudentProfile; studentId: number }>();
 
-const emit = defineEmits<{ (e: 'update:profile', p: StudentProfile): void }>();
+const emit = defineEmits<{
+  (e: 'update:profile', p: StudentProfile): void;
+  (e: 'update:dirty', n: number): void;
+}>();
 
 const year = ref<number | undefined>();
 const analyzing = ref(false);
@@ -80,6 +83,8 @@ const dimPref = ref<DimPref>({
 });
 const baseline = ref('');
 const formTick = ref(0); // 表单值非响应式，靠它触发 dirtyCount 重算
+/** W14-7：表单值同步镜像。formApi.getValues() 是 async，snapshot() 取到的是 Promise，必须靠这里兜住 */
+const lastForm = ref<Record<string, any>>({});
 
 // 办学性质码值来自 University.SCHOOL_NATURE_CHOICES，禁自造码
 const SCHOOL_NATURE_OPTIONS = [
@@ -115,7 +120,7 @@ function blankDim(): DimPref {
 }
 
 function snapshot(): string {
-  const v = formApi.getValues();
+  const v = lastForm.value;
   return JSON.stringify({
     dim: dimPref.value,
     majors: majors.value,
@@ -147,10 +152,18 @@ const dirtyCount = computed(() => {
   }
 });
 
+// W14-7：把未保存改动数上报给壳，供 Tab 切换拦截
+watch(
+  () => dirtyCount.value,
+  (n) => emit('update:dirty', n),
+  { immediate: true },
+);
+
 function discardEdits() {
   if (!baseline.value) return;
   const a = JSON.parse(baseline.value);
-  formApi.setValues({ notes: a.notes, raw_demand: a.raw });
+  void formApi.setValues({ notes: a.notes, raw_demand: a.raw }, false);
+  lastForm.value = { ...lastForm.value, notes: a.notes, raw_demand: a.raw };
   dimPref.value = JSON.parse(JSON.stringify(a.dim ?? blankDim()));
   majors.value = JSON.parse(JSON.stringify(a.majors ?? []));
   regions.value = JSON.parse(JSON.stringify(a.regions ?? []));
@@ -184,7 +197,8 @@ let historyInitialized = false;
 
 const [DemandForm, formApi] = useVbenForm({
   handleSubmit: saveManualEdits,
-  handleValuesChange: () => {
+  handleValuesChange: (values: Record<string, any>) => {
+    lastForm.value = values ?? {};
     formTick.value += 1;
   },
   layout: 'horizontal',
@@ -238,41 +252,55 @@ const [DemandForm, formApi] = useVbenForm({
   wrapperClass: 'grid-cols-1',
 });
 
-/** 壳里已载入 profile 时自动预填（只填一次，不覆盖正在编辑的内容） */
+/**
+ * 壳里已载入 profile 时自动预填（只填一次，不覆盖正在编辑的内容）。
+ * 🔴 W14-7 修：本组件是 ATabPane 懒渲染 ⇒ 挂载时 profile 已就绪，
+ *    setup 期写入会早于表单 mount；改为挂载后 await 写入。
+ * 🔴 filterFields 传 false：绕过 setValues 的字段合并（合并会用 form.values 覆盖同名键）。
+ */
+async function applyProfile(p: null | StudentProfile) {
+  if (!p || historyInitialized) return;
+  historyInitialized = true;
+  const payload = {
+    raw_demand: p.raw_demand ?? '',
+    notes: p.notes ?? '',
+  };
+  await formApi.setValues(payload, false);
+  lastForm.value = { ...lastForm.value, ...payload };
+  if (p.preferences?.metadata?.admission_year) {
+    year.value = p.preferences.metadata.admission_year;
+  }
+  majors.value = (p.preferences?.major_preference ?? []).map((x) => ({ ...x }));
+  regions.value = (p.preferences?.region_preference ?? []).map((x) => ({
+    cty: x.cty ?? null,
+    lvl: x.lvl ?? '',
+    pri: x.pri ?? 0,
+    prv: x.prv ?? '',
+    rsn: x.rsn ?? '',
+  }));
+  const d = p.preferences?.dim_pref;
+  dimPref.value = d
+    ? {
+        candidate_categories: [...(d.candidate_categories ?? [])],
+        education_level: d.education_level ?? '',
+        other: [...(d.other ?? [])],
+        planned_min: d.planned_min ?? null,
+        school_nature: [...(d.school_nature ?? [])],
+        tuition_max: d.tuition_max ?? null,
+      }
+    : blankDim();
+  captureBaseline();
+}
+
+onMounted(() => {
+  void nextTick().then(() => applyProfile(props.profile));
+});
+
 watch(
   () => props.profile,
   (p) => {
-    if (!p || historyInitialized) return;
-    historyInitialized = true;
-    formApi.setValues({
-      raw_demand: p.raw_demand ?? '',
-      notes: p.notes ?? '',
-    });
-    if (p.preferences?.metadata?.admission_year) {
-      year.value = p.preferences.metadata.admission_year;
-    }
-    majors.value = (p.preferences?.major_preference ?? []).map((x) => ({ ...x }));
-    regions.value = (p.preferences?.region_preference ?? []).map((x) => ({
-      cty: x.cty ?? null,
-      lvl: x.lvl ?? '',
-      pri: x.pri ?? 0,
-      prv: x.prv ?? '',
-      rsn: x.rsn ?? '',
-    }));
-    const d = p.preferences?.dim_pref;
-    dimPref.value = d
-      ? {
-          candidate_categories: [...(d.candidate_categories ?? [])],
-          education_level: d.education_level ?? '',
-          other: [...(d.other ?? [])],
-          planned_min: d.planned_min ?? null,
-          school_nature: [...(d.school_nature ?? [])],
-          tuition_max: d.tuition_max ?? null,
-        }
-      : blankDim();
-    captureBaseline();
+    void nextTick().then(() => applyProfile(p));
   },
-  { immediate: true },
 );
 
 const STRATEGY_TEXT: Record<string, string> = {
@@ -449,6 +477,11 @@ async function saveManualEdits() {
     // UAT-R5[(一)<2>]：存在未选完专业的新增行 ⇒ 阻止保存
     if (majors.value.some((m) => !m.name.trim())) {
       message.warning('存在未选择专业的新增行，请完成选择或删除该行');
+      return;
+    }
+    // W14-7：raw_demand 后端 allow_blank=False，空值必 400；前端先拦，避免落到「档案回写失败」
+    if (!String(lastForm.value.raw_demand ?? '').trim()) {
+      message.warning('原始需求不能为空');
       return;
     }
     await persistProfile(buildPreferences());
