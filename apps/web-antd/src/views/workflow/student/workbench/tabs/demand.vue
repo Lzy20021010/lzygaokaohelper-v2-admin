@@ -60,7 +60,8 @@ const writeBackFailed = ref(false);
 const savedHint = ref('');
 
 // 人工修正的可编辑副本（专业优先级 / 地域增删）
-const majors = ref<MajorPreference[]>([]);
+type MajorRow = MajorPreference & { editing?: boolean };
+const majors = ref<MajorRow[]>([]);
 const regions = ref<RegionPreference[]>([]);
 // ===== W14-1：候选维度偏好 + 脏标记 =====
 interface DimPref {
@@ -254,8 +255,9 @@ const [DemandForm, formApi] = useVbenForm({
  *    setup 期写入会早于表单 mount；改为挂载后 await 写入。
  * 🔴 filterFields 传 false：绕过 setValues 的字段合并（合并会用 form.values 覆盖同名键）。
  */
-async function applyProfile(p: null | StudentProfile) {
-  if (!p || historyInitialized) return;
+async function applyProfile(p: null | StudentProfile, force = false) {
+  if (!p) return;
+  if (historyInitialized && !force) return;
   historyInitialized = true;
   const payload = {
     raw_demand: p.raw_demand ?? '',
@@ -398,6 +400,8 @@ async function persistProfile(preferences: StudentProfile['preferences']) {
   const hasExisting = props.profile !== null; // 复用壳的 getStudentProfile 结果，不重复请求
   const saved = await saveStudentProfile(props.studentId, merged, hasExisting);
   emit('update:profile', saved ?? merged);
+  // W15-3：以库值为准强制回显（并复位编辑态），确保「保存即所见」
+  await applyProfile(saved ?? merged, true);
 }
 
 function buildPreferences(): StudentProfile['preferences'] {
@@ -470,9 +474,12 @@ async function saveManualEdits() {
   savedHint.value = '';
   try {
     await formApi.validate();
-    // UAT-R5[(一)<2>]：存在未选完专业的新增行 ⇒ 阻止保存
-    if (majors.value.some((m) => !m.name.trim())) {
-      message.warning('存在未选择专业的新增行，请完成选择或删除该行');
+    // W15-3：编辑中的行先自动确认粒度；仍未选出名称 ⇒ 阻止保存
+    majors.value.forEach((m) => {
+      if (m.editing) confirmMajor(m);
+    });
+    if (majors.value.some((m) => !String(m.name ?? '').trim())) {
+      message.warning('存在未选定大类/专业的行，请完成选择或删除该行');
       return;
     }
     // W14-7：raw_demand 后端 allow_blank=False，空值必 400；前端先拦，避免落到「档案回写失败」
@@ -504,7 +511,7 @@ function moveMajor(index: number, delta: number) {
 // ===== 专业偏好（UAT-R5[(一)<2>]：新增嵌入列表，与地域偏好一致；行内大类→小类→专业三级级联）=====
 function addMajor() {
   const maxPri = majors.value.reduce((mx, m) => Math.max(mx, m.pri ?? 0), 0);
-  majors.value.push({ cat: '', conf: null as any, lvl: '', name: '', pri: maxPri + 1, sub: '' });
+  majors.value.push({ cat: '', conf: null as any, editing: true, lvl: '', name: '', pri: maxPri + 1, sub: '' });
 }
 
 const catOptions = computed(() =>
@@ -570,17 +577,21 @@ function toggleExpand(m: MajorPreference) {
 }
 
 /** 粒度推导：只选大类 ⇒ CA（name=大类名）；选到小类 ⇒ SC；选到专业 ⇒ EX */
-function onPickCat(m: MajorPreference) {
+function onPickCat(m: MajorRow) {
   m.sub = '';
   m.lvl = 'CA';
-  m.name = m.cat;
+  // W15-3：选中大类不再立刻写 name ⇒ 行保持编辑态，可继续选小类/专业
 }
-function onPickSub(m: MajorPreference) {
+function onPickSub(m: MajorRow) {
   m.lvl = 'SC';
-  m.name = m.sub;
 }
-function onPickMajor(m: MajorPreference) {
+function onPickMajor(m: MajorRow) {
   if (m.name) m.lvl = 'EX';
+}
+/** W15-3：显式确认粒度并退出编辑态（未选到专业 ⇒ 以所选小类/大类兜底） */
+function confirmMajor(m: MajorRow) {
+  if (!m.name) m.name = m.sub || m.cat || '';
+  m.editing = false;
 }
 
 function addRegion() {
@@ -644,21 +655,6 @@ function addGeoRegion(city: string) {
   <div class="space-y-6">
     <!-- W14-1：常驻保存栏（替换原来只在回写失败时出现的重试入口） -->
     <div
-      v-if="dirtyCount > 0"
-      class="sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm shadow-sm"
-    >
-      <span class="inline-block size-1.5 rounded-full bg-amber-500"></span>
-      <span class="text-muted-foreground">
-        有 <b class="text-amber-600">{{ dirtyCount }}</b> 处修改尚未保存
-      </span>
-      <span class="ml-auto flex items-center gap-2">
-        <AButton :disabled="saving" @click="discardEdits">撤销修改</AButton>
-        <AButton :loading="saving" type="primary" @click="saveManualEdits">
-          保存偏好
-        </AButton>
-      </span>
-    </div>
-    <div
       v-if="savedHint"
       class="rounded border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
     >
@@ -695,9 +691,23 @@ function addGeoRegion(city: string) {
           <Sun class="mr-2 size-4" />
           结构化分析
         </h2>
-        <AButton :loading="analyzing" type="primary" @click="startAnalysis">
-          执行 AI 分析
-        </AButton>
+        <div class="flex flex-wrap items-center gap-2">
+          <span v-if="dirtyCount > 0" class="text-sm text-amber-600">
+            有 {{ dirtyCount }} 处修改尚未保存
+          </span>
+          <AButton :disabled="dirtyCount === 0" @click="discardEdits">撤销修改</AButton>
+          <AButton
+            :disabled="dirtyCount === 0"
+            :loading="saving"
+            type="primary"
+            @click="saveManualEdits"
+          >
+            保存偏好
+          </AButton>
+          <AButton :loading="analyzing" type="primary" @click="startAnalysis">
+            执行 AI 分析
+          </AButton>
+        </div>
       </div>
       <template v-if="hasResult">
       <div class="mb-2 text-sm text-muted-foreground">
@@ -888,7 +898,7 @@ function addGeoRegion(city: string) {
           <div v-for="(m, i) in majors" :key="`${m.name}-${i}`">
             <div class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
               <!-- 新增行：大类 → 小类 → 专业三级级联 -->
-              <template v-if="!m.name">
+              <template v-if="m.editing">
                 <ASelect
                   v-model:value="m.cat"
                   :options="catOptions"
@@ -912,6 +922,7 @@ function addGeoRegion(city: string) {
                   style="width: 220px"
                   @change="() => onPickMajor(m)"
                 />
+                <AButton size="small" type="primary" @click="confirmMajor(m)">确定</AButton>
               </template>
               <template v-else>
                 <AButton
@@ -938,6 +949,7 @@ function addGeoRegion(city: string) {
                 style="width: 72px"
               />
               <span class="ml-auto flex gap-2">
+                <AButton v-if="!m.editing" size="small" @click="m.editing = true">改</AButton>
                 <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
                 <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">
                   ↓
