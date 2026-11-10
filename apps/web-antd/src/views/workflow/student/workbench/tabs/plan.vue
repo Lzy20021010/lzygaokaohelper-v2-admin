@@ -26,7 +26,7 @@ import {
 } from 'ant-design-vue';
 
 import { runAgentCommand } from '#/api/agent/command';
-import { getLatestPlan } from '#/api/ai_analysis/plan';
+import { generatePlan } from '#/api/ai_analysis/plan';
 import { requestClient } from '#/api/request';
 import { createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';
 
@@ -82,7 +82,8 @@ const planId = ref<null | number>(null);
 const favorites = ref<RankRecommendItem[]>([]);
 const selectedIdx = ref<null | number>(null);
 const saving = ref(false);
-const importing = ref(false);
+// W15-4：AI 一键填报进行中
+const aiGenerating = ref(false);
 
 // ===== W14-4：全局指令 =====
 const commandText = ref('');
@@ -280,7 +281,6 @@ function prefillFrom(p: null | StudentProfile): RankRecommendFilters {
     city: cities.length > 0 ? cities : undefined,
     education_level: d.education_level || undefined,
     major_category: cat,
-    planned_min: d.planned_min ?? undefined,
     region: provinces.length > 0 ? provinces : undefined,
     school_nature: d.school_nature?.length ? d.school_nature : undefined,
     tuition_max: d.tuition_max ?? prefs?.constraint_req?.tuition_max ?? undefined,
@@ -656,43 +656,42 @@ function aiRowToItem(r: Record<string, unknown>, idx: number): RankRecommendItem
   } as RankRecommendItem;
 }
 
-async function importAiDraft() {
-  importing.value = true;
-  addHint.value = '';
-  try {
-    const latest = await getLatestPlan(props.studentId);
-    const list = (latest?.content?.optimal_plan ?? []) as Record<string, unknown>[];
-    if (list.length === 0) {
-      message.warning('该考生暂无 AI 初稿可导入');
-      return;
-    }
-    const idSet = new Set(volunteers.value.map((v) => v.admission_major_id));
-    const nameSet = new Set(
-      volunteers.value.map((v) => `${v.university?.name}|${v.major?.name}`),
-    );
-    let added = 0;
-    let skipped = 0;
-    list.forEach((r, idx) => {
-      const item = aiRowToItem(r, idx);
-      const nameKey = `${item.university?.name}|${item.major?.name}`;
-      const dup =
-        (item.admission_major_id > 0 && idSet.has(item.admission_major_id)) ||
-        nameSet.has(nameKey);
-      if (dup || volunteers.value.length >= MAX_VOLUNTEERS) {
-        skipped++;
+// ===== W15-4：AI 一键填报（直连生成接口，结果直接导入编辑区，不落库） =====
+async function aiOneClickFill() {
+  if (aiGenerating.value) return;
+  const doFill = async () => {
+    aiGenerating.value = true;
+    addHint.value = '';
+    try {
+      const r = await generatePlan({ student_id: props.studentId });
+      const rows = (r?.data?.optimal_plan ?? []) as Record<string, unknown>[];
+      if (rows.length === 0) {
+        message.warning('AI 未生成任何志愿行');
         return;
       }
-      idSet.add(item.admission_major_id);
-      nameSet.add(nameKey);
-      volunteers.value.push(item);
-      added++;
-    });
-    addHint.value = `AI 初稿导入：新增 ${added} 行，跳过 ${skipped} 行（去重/上限）`;
-  } catch (e: any) {
-    addHint.value = `AI 初稿导入失败：${e?.message ?? '未知错误'}`;
-  } finally {
-    importing.value = false;
+      volunteers.value = rows.slice(0, MAX_VOLUNTEERS).map((x, i) => aiRowToItem(x, i));
+      // 🔴 W15-4：AI 方案不再落库 ⇒ 无 planId；保存时走 create（不是 PATCH 旧方案）
+      planId.value = null;
+      snapshotStack.value = [];
+      draftDirty.value = true;
+      addHint.value = `AI 一键填报：已导入 ${volunteers.value.length} 行（未落库，满意后点「保存方案草稿」）`;
+    } catch (e: any) {
+      message.error(e?.message || 'AI 生成失败');
+    } finally {
+      aiGenerating.value = false;
+    }
+  };
+  if (volunteers.value.length === 0) {
+    await doFill();
+    return;
   }
+  Modal.confirm({
+    cancelText: '取消',
+    content: `AI 生成结果将覆盖当前编辑区（现有 ${volunteers.value.length} 行，未保存的修改会丢失），继续？`,
+    okText: '覆盖导入',
+    onOk: doFill,
+    title: 'AI 一键填报',
+  });
 }
 
 /** 导入合并：按 admission_data_id 与「院校|专业」双键去重，40 上限 */
@@ -838,20 +837,6 @@ function applyExample(t: string) {
 }
 
 // ===== 收藏 =====
-function favoriteSelected() {
-  const item = selectedIdx.value != null ? volunteers.value[selectedIdx.value] : null;
-  if (!item) {
-    addHint.value = '先点击志愿表某一行选中，再收藏';
-    return;
-  }
-  if (favorites.value.some((f) => f.admission_data_id === item.admission_data_id)) {
-    addHint.value = '该行已在收藏中';
-    return;
-  }
-  favorites.value.push(item);
-  addHint.value = `已收藏（现 ${favorites.value.length} 条）`;
-}
-
 function removeFavorite(index: number) {
   favorites.value.splice(index, 1);
 }
@@ -872,6 +857,20 @@ function favoriteToPlan(item: RankRecommendItem) {
 
 <template>
   <div class="flex flex-col gap-6">
+    <div class="rounded-lg border border-border bg-card p-6">
+      <h2 class="mb-4 flex items-center text-base font-semibold">
+        <Files :size="16" class="mr-2" />
+        考生方案
+      </h2>
+      <PlanSavedTable
+        :plans="plans"
+        @view="viewPlan"
+        @versions="openVersions"
+        @final="setFinal"
+        @remove="removePlan"
+        @edit="editPlan"
+      />
+    </div>
     <!-- W14-4：全局 RAG 指令（Agent 编排 · 批量操作） -->
     <div class="rounded-lg border border-primary/40 bg-card p-5">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -912,30 +911,8 @@ function favoriteToPlan(item: RankRecommendItem) {
       >
         {{ commandReply }}
       </div>
-      <p class="mt-2 text-xs text-muted-foreground">
-        指令只修改下方志愿表的当前编辑状态，不直接写库；撤销以整条指令为单位。满意后按常规流程「保存方案草稿」入库。
-      </p>
     </div>
-    <div class="rounded-lg border border-border bg-card p-6">
-      <h2 class="mb-4 flex items-center text-base font-semibold">
-        <Files :size="16" class="mr-2" />
-        考生方案
-        <span class="ml-2 text-xs font-normal text-muted-foreground">
-          类别：全部 / CS 咨询师（AI 类别已收起）
-        </span>
-      </h2>
-      <PlanSavedTable
-        :plans="plans"
-        @view="viewPlan"
-        @versions="openVersions"
-        @final="setFinal"
-        @remove="removePlan"
-        @edit="editPlan"
-      />
-    </div>
-
     <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-5 py-3">
-      <AButton type="primary" @click="poolOpen = true">从候选池添加</AButton>
       <span class="flex gap-1">
         <AButton type="primary">专科批</AButton>
         <AButton disabled>本科批</AButton>
@@ -945,13 +922,17 @@ function favoriteToPlan(item: RankRecommendItem) {
         冲 {{ volunteerCounts.rush }} · 稳 {{ volunteerCounts.stable }} ·
         保 {{ volunteerCounts.safe }} · 垫 {{ volunteerCounts.pillow }}
       </span>
-      <AButton :loading="importing" @click="importAiDraft">导入 AI 初稿</AButton>
-      <AButton @click="favoriteSelected">收藏选中行</AButton>
-      <ATooltip :title="planId ? `更新已有方案 #${planId}` : '新建 CS 方案'">
-        <AButton :loading="saving" type="primary" @click="savePlan">
-          保存方案草稿
+      <span class="ml-auto flex flex-wrap items-center gap-2">
+        <AButton danger :loading="aiGenerating" @click="aiOneClickFill">AI 一键填报</AButton>
+        <AButton class="!border-success !bg-success !text-white" @click="poolOpen = true">
+          从候选池添加
         </AButton>
-      </ATooltip>
+        <ATooltip :title="planId ? `更新已有方案 #${planId}` : '新建 CS 方案'">
+          <AButton :loading="saving" type="primary" @click="savePlan">
+            保存方案草稿
+          </AButton>
+        </ATooltip>
+      </span>
     </div>
 
     <div v-if="addHint" class="rounded-md border border-success/40 bg-success/10 px-2.5 py-1.5 text-sm text-success">{{ addHint }}</div>

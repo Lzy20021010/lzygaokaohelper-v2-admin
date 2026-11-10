@@ -260,11 +260,3 @@ export async function rollbackPlan(planId: number, snapshotId: number) {
   );
   return unwrap<Plan>(response);
 }
-
-/** AI 方案复制为 CS 方案（AI 方案只读，修改前先复制） */
-export async function copyPlanAsCs(planId: number) {
-  const response = await requestClient.post<any>(
-    `/workflow/api/plans/${planId}/copy/`,
-  );
-  return unwrap<Plan>(response);
-}
