@@ -744,9 +744,6 @@ function addGeoRegion(city: string) {
       <div class="mt-4">
         <h3 class="mb-2 text-sm font-semibold">
           候选维度偏好
-          <span class="ml-1 text-xs font-normal text-muted-foreground">
-            供候选池「按条件筛选」自动预选
-          </span>
         </h3>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           <div class="flex flex-col gap-1">
@@ -779,22 +776,14 @@ function addGeoRegion(city: string) {
             />
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">收费标准（元/年）</span>
+            <span class="text-xs text-muted-foreground">收费标准上限（元/年）</span>
             <AInputNumber
               v-model:value="dimPref.tuition_max"
               :max="200000"
               :min="0"
               controls-position="right"
-              placeholder="上限，不限则留空"
-            />
-          </div>
-          <div class="flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">招生计划下限（人）</span>
-            <AInputNumber
-              v-model:value="dimPref.planned_min"
-              :min="0"
-              controls-position="right"
               placeholder="不限则留空"
+              style="width: 150px"
             />
           </div>
           <div class="flex flex-col gap-1">
@@ -811,9 +800,6 @@ function addGeoRegion(city: string) {
             />
           </div>
         </div>
-        <p class="mt-2 text-xs text-muted-foreground">
-          「其他」不参与候选池自动预选，仅作为全局指令的软约束上下文。
-        </p>
       </div>
 
       <!-- ② 地域偏好（W14-1）：省份必选、城市可空（空＝整省） -->
@@ -980,7 +966,7 @@ function addGeoRegion(city: string) {
           />
         </div>
         <AButton class="mt-2" @click="addMajor">
-          新增专业偏好（选到大类＝大类粒度，选到专业＝专业粒度）
+          新增专业偏好
         </AButton>
       </div>
       </template>
