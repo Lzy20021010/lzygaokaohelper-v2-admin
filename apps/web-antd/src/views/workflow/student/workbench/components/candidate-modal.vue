@@ -70,6 +70,14 @@ const activeMode = ref<'filter' | 'rag'>('filter');
 const options = ref<FilterOptions | null>(null);
 
 const dataYear = computed(() => resp.value?.data_year ?? new Date().getFullYear() - 1);
+/** W15-5：VE（高职分类考试）无参考折算基准 ⇒ 不展示「参考数据」组两列 */
+const isVE = computed(() => resp.value?.student_context?.exam_type === 'VE');
+/** 列模板随 isVE 收窄（VE 少「最低分」「参考位次」两列） */
+const GRID_COLS = computed(() =>
+  isVE.value
+    ? 'grid-cols-[50px_90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_70px_60px]'
+    : 'grid-cols-[50px_90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_60px_70px_70px_60px]',
+);
 const bandCounts = computed(() => resp.value?.band_counts);
 
 /**
@@ -324,72 +332,73 @@ interface CandRow {
   uni: string;
 }
 
-/** rag 关键词通道结果归一为候选行（通道降级：无 R2 五键/无折算，相应列显示「—」） */
+/** rag 关键词通道结果归一为候选行（无 R2 五键的列显示「—」；参考两列取后端折算键） */
 function fromRagItem(r: RagSearchItem): RankRecommendItem {
+  const s = r.source ?? {};
+  const amid = r.admission_major_id ?? s.admission_major_id;
   return {
     admission_data_id: r.admission_data_id,
-    admission_major_id: -r.admission_data_id,
+    admission_major_id:
+      typeof amid === 'number' && amid > 0 ? amid : -r.admission_data_id,
     latest: {
       planned_enrollment: r.raw?.planned_enrollment ?? null,
       tuition_fee: r.raw?.tuition_fee ?? null,
     },
     major: { name: r.major_name },
+    major_code: r.admission_major_code ?? s.admission_major_code ?? undefined,
+    project_code: r.project_code ?? s.project_code ?? undefined,
+    project_name: r.project_name ?? s.project_name ?? undefined,
     prev_year: {
       admission_rank: r.raw?.admission_rank ?? null,
       lowest_score: r.raw?.lowest_score ?? null,
     },
+    ref_rank: r.ref_rank ?? null,
+    ref_score: r.ref_score ?? null,
     suggest_band: '',
     university: { name: r.university_name },
   } as RankRecommendItem;
 }
 
-const allCands = computed<CandRow[]>(() => {
-  const rows: CandRow[] = [];
-  const seen = new Set<number>(); // 去重集跨「位次通道 / 关键词通道」两段共用
-
-  const pushRow = (it: RankRecommendItem, src: 'rag' | 'rank') => {
-    const k = it.admission_data_id ?? it.admission_major_id;
-    if (seen.has(k)) {
-      return; // 按 admission_data_id 与位次通道去重后并入
-    }
-    seen.add(k);
-    rows.push({
-      key: k,
-      uni: it.university?.name ?? '—',
-      nature: it.university?.school_nature ?? '',
-      major: it.major?.name ?? '—',
-      majorCode: it.major_code ?? '',
-      projectCode: it.project_code ?? '',
-      projectName: it.project_name ?? '',
-      plan: it.latest?.planned_enrollment ?? null,
-      planPrev: it.prev_year?.planned_enrollment ?? null,
-      prevHigh: it.prev_year?.highest_score ?? null,
-      prevLow: it.prev_year?.lowest_score ?? null,
-      prevAvg: it.prev_year?.average_score ?? null,
-      prevRank: it.prev_year?.admission_rank ?? null,
-      refRank: it.ref_rank ?? null,
-      refScore: it.ref_score ?? null,
-      tuition: it.latest?.tuition_fee ?? null,
-      band: it.suggest_band ?? '',
-      src,
-      raw: it,
-    });
+/** W15-5：单行归一（两条通道共用同一列结构；不再并集去重） */
+function toCandRow(it: RankRecommendItem, src: 'rag' | 'rank'): CandRow {
+  return {
+    key: it.admission_data_id ?? it.admission_major_id,
+    uni: it.university?.name ?? '—',
+    nature: it.university?.school_nature ?? '',
+    major: it.major?.name ?? '—',
+    majorCode: it.major_code ?? '',
+    projectCode: it.project_code ?? '',
+    projectName: it.project_name ?? '',
+    plan: it.latest?.planned_enrollment ?? null,
+    planPrev: it.prev_year?.planned_enrollment ?? null,
+    prevHigh: it.prev_year?.highest_score ?? null,
+    prevLow: it.prev_year?.lowest_score ?? null,
+    prevAvg: it.prev_year?.average_score ?? null,
+    prevRank: it.prev_year?.admission_rank ?? null,
+    refRank: it.ref_rank ?? null,
+    refScore: it.ref_score ?? null,
+    tuition: it.latest?.tuition_fee ?? null,
+    band: it.suggest_band ?? '',
+    src,
+    raw: it,
   };
+}
 
-  // 第一段：筛选/位次通道（本弹窗自取，不再由父级传入）
-  for (const it of (resp.value?.items ?? [])) {
-    pushRow(it, 'rank');
-  }
-  // 第二段：关键词通道（RAG 检索补充）
-  for (const r of ragExtra.value) {
-    pushRow(fromRagItem(r), 'rag');
-  }
-
-  return rows;
-});
-
-const filtered = computed(() =>
-  allCands.value.filter((c) => activeBand.value === 'all' || c.band === activeBand.value),
+/** 筛选/位次通道（本弹窗自取，不再由父级传入） */
+const filterRows = computed<CandRow[]>(() =>
+  (resp.value?.items ?? []).map((it) => toCandRow(it, 'rank')),
+);
+/** RAG 关键词通道：独立列表，不与筛选结果合并 */
+const ragRows = computed<CandRow[]>(() =>
+  (ragExtra.value ?? []).map((r) => toCandRow(fromRagItem(r), 'rag')),
+);
+/** 当前 Tab 展示的行：两通道互不干扰 */
+const displayRows = computed<CandRow[]>(() =>
+  activeMode.value === 'rag'
+    ? ragRows.value
+    : filterRows.value.filter(
+        (c) => activeBand.value === 'all' || c.band === activeBand.value,
+      ),
 );
 
 function bandTotal() {
@@ -446,6 +455,7 @@ async function doSearch() {
       criteria,
       include_raw: true,
       query: q,
+      student_id: props.studentId,
       top_k: 20,
     });
     ragExtra.value = res.results ?? [];
@@ -472,7 +482,7 @@ function afterOpenChange(v: boolean) {
     <ATabs v-model:activeKey="activeMode" size="small">
       <ATabPane key="filter" tab="按条件筛选">
         <FilterForm />
-        <div class="mt-3 flex gap-2">
+        <div class="mt-3 flex justify-end gap-2">
           <AButton @click="onReset">重置</AButton>
           <AButton :loading="loading" type="primary" @click="load">查询</AButton>
         </div>
@@ -488,9 +498,6 @@ function afterOpenChange(v: boolean) {
           />
           <AButton :loading="searching" @click="doSearch">检索</AButton>
         </div>
-        <p class="text-xs text-muted-foreground">
-          RAG 结果追加到下方列表（标 <ATag color="purple">RAG</ATag>），与筛选结果并集去重。
-        </p>
       </ATabPane>
     </ATabs>
     <div v-if="fetchError" class="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">
@@ -499,16 +506,19 @@ function afterOpenChange(v: boolean) {
     <div v-if="searchError" class="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-sm text-destructive">
       {{ searchError }}
     </div>
-    <div class="mb-3 flex flex-wrap items-center gap-3">
+    <div v-if="activeMode === 'filter'" class="mb-3 flex flex-wrap items-center gap-3">
       <ASegmented v-model:value="activeBand" :options="bandSegOptions" />
-      <span class="text-sm text-muted-foreground">
-        共 {{ resp?.count ?? 0 }} 条（四档合计 {{ bandTotal() }}）
-      </span>
     </div>
 
     <div class="max-h-[52vh] overflow-auto rounded-md border border-border">
       <div class="min-w-[1280px]">
-        <div class="grid grid-cols-[50px_90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_60px_70px_70px_60px] grid-rows-[auto_auto] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-center text-sm font-semibold">
+        <div
+          :class="[
+            'grid',
+            GRID_COLS,
+            'grid-rows-[auto_auto] items-center gap-1.5 border-b border-border bg-muted px-2 py-1 text-center text-sm font-semibold',
+          ]"
+        >
           <span class="row-span-2">档位</span>
           <span class="row-span-2">招生代码</span>
           <span class="row-span-2">招生项目名称</span>
@@ -516,7 +526,7 @@ function afterOpenChange(v: boolean) {
           <span class="row-span-2">专业名称</span>
           <span class="col-span-2">招生计划</span>
           <span class="col-span-4">{{ dataYear - 1 }} 年录取数据</span>
-          <span class="col-span-2">{{ dataYear }} 年参考数据</span>
+          <span v-if="!isVE" class="col-span-2">{{ dataYear }} 年参考数据</span>
           <span class="row-span-2">学费</span>
           <span class="row-span-2">操作</span>
           <span>{{ dataYear }}</span>
@@ -525,10 +535,14 @@ function afterOpenChange(v: boolean) {
           <span>最低分</span>
           <span>平均分</span>
           <span>投档位次</span>
-          <span>最低分</span>
-          <span>参考位次</span>
+          <span v-if="!isVE">最低分</span>
+          <span v-if="!isVE">参考位次</span>
         </div>
-        <div v-for="c in filtered" :key="c.key" class="grid grid-cols-[50px_90px_minmax(150px,1.2fr)_80px_minmax(120px,1fr)_60px_60px_60px_60px_60px_70px_60px_70px_70px_60px] items-center gap-1.5 border-b border-border px-2 py-1 text-center text-sm">
+        <div
+          v-for="c in displayRows"
+          :key="c.key"
+          :class="['grid', GRID_COLS, 'items-center gap-1.5 border-b border-border px-2 py-1 text-center text-sm']"
+        >
           <span>
             <ATag v-if="BAND_META[c.band]" :color="BAND_META[c.band].color" class="m-0 text-white">
               {{ BAND_META[c.band].text }}
@@ -536,10 +550,7 @@ function afterOpenChange(v: boolean) {
             <template v-else>—</template>
           </span>
           <span>{{ c.projectCode || '—' }}</span>
-          <span :title="c.projectName">
-            {{ c.projectName || '—' }}
-            <ATag v-if="c.src === 'rag'" class="ml-1" color="purple">RAG</ATag>
-          </span>
+          <span :title="c.projectName">{{ c.projectName || '—' }}</span>
           <span>{{ c.majorCode || '—' }}</span>
           <span :title="c.major">{{ c.major }}</span>
           <span>{{ c.plan ?? '—' }}</span>
@@ -548,8 +559,8 @@ function afterOpenChange(v: boolean) {
           <span>{{ c.prevLow ?? '—' }}</span>
           <span>{{ c.prevAvg ?? '—' }}</span>
           <span>{{ c.prevRank ?? '—' }}</span>
-          <span>{{ c.refScore ?? '—' }}</span>
-          <span>{{ c.refRank ?? '—' }}</span>
+          <span v-if="!isVE">{{ c.refScore ?? '—' }}</span>
+          <span v-if="!isVE">{{ c.refRank ?? '—' }}</span>
           <span :class="isHighTuition(c.tuition, c.nature) ? 'font-semibold text-red-500' : ''">
             {{ c.tuition ?? '—' }}
           </span>
@@ -571,14 +582,14 @@ function afterOpenChange(v: boolean) {
             </AButton>
           </span>
         </div>
-        <div v-if="filtered.length === 0" class="p-6 text-center text-muted-foreground">
+        <div v-if="displayRows.length === 0" class="p-6 text-center text-muted-foreground">
           当前档位暂无候选——调整上方筛选条件后点「打开候选池」重新拉取。
         </div>
       </div>
     </div>
     <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-2 text-sm">
       <span>已选 <b class="text-primary">{{ picked.size }}</b> 项</span>
-      <span class="text-muted-foreground">共 {{ filtered.length }} 条（当前筛选）</span>
+      <span class="text-muted-foreground">共 {{ displayRows.length }} 条（当前列表）</span>
       <span class="ml-auto flex gap-2">
         <AButton @click="clearPicked">清空选择</AButton>
         <AButton type="primary" :disabled="picked.size === 0" @click="commitNow">

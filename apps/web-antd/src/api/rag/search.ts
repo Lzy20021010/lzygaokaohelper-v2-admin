@@ -3,7 +3,7 @@
  * POST /rag/api/search/
  * 响应：{ query, count, truncated, degraded, message, results: [...] }
  * 🔴 顶层是裸对象（非 {success,data} 壳）⇒ 禁再 unwrap()
- * 🔴 请求体只准传 query/criteria/top_k/strategy/structured_mode/include_raw/include_numeric；
+ * 🔴 请求体只准传 query/criteria/top_k/strategy/structured_mode/include_raw/include_numeric/student_id；
  *    传 query_vector 或 output_fields 会 400。
  */
 import { requestClient } from '#/api/request';
@@ -32,6 +32,21 @@ export interface RagSearchItem {
   citation: string;
   citation_incomplete?: boolean;
   missing_fields?: string[];
+  /** BE-W15-2：展示补充键（候选池列表用；缺失时后端给 null） */
+  admission_major_id?: null | number;
+  project_code?: null | string;
+  project_name?: null | string;
+  admission_major_code?: null | string;
+  /** BE-W15-2：参考折算键（后端按候选池同口径计算；算不出为 null） */
+  ref_rank?: null | number;
+  ref_score?: null | number;
+  /** 实际后端把展示补充键放在 source 子对象（与顶层并存时以顶层为准） */
+  source?: null | {
+    admission_major_id?: null | number;
+    project_code?: null | string;
+    project_name?: null | string;
+    admission_major_code?: null | string;
+  };
   /** include_raw:true 时存在 */
   raw?: null | RagRawData;
 }
@@ -45,6 +60,8 @@ export interface RagSearchPayload {
   structured_mode?: string;
   include_raw?: boolean;
   include_numeric?: boolean;
+  /** 传考生 ID 时后端补 ref_rank / ref_score */
+  student_id?: number;
 }
 
 /** RAG 检索响应（裸对象） */
