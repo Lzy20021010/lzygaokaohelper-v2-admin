@@ -37,6 +37,12 @@ export default defineConfig(async () => ({
           target: 'http://www.lzygaokaohelper.com:8000',
           ws: true,
         },
+        // agent 模块代理（W14-4 全局指令：POST /agent/api/command/）
+        '/agent/api': {
+          changeOrigin: true,
+          target: 'http://www.lzygaokaohelper.com:8000',
+          ws: true,
+        },
       },
     },
   },
