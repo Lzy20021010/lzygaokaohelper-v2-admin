@@ -50,6 +50,9 @@ const emit = defineEmits<{
 const year = ref<number | undefined>();
 const analyzing = ref(false);
 const saving = ref(false);
+// 行级保存队列：并发时用 pending 标记补发，禁止静默丢弃（W17-3 修）
+let persistPending = false;
+let persistRunning = false;
 const result = ref<null | DemandAnalysisResult>(null);
 const resultError = ref<null | { message: string; status?: number }>(null);
 // 回写失败必须可见：分析成功 ≠ 整体成功（inline 持久提示 + 可重试保存）
@@ -377,6 +380,26 @@ async function persistProfile(preferences: StudentProfile['preferences']) {
 }
 
 /**
+ * 行级操作专用：只整份 PUT 并回写父组件，**不复位本地数组**。
+ * 🔴 与 persistProfile 的唯一差别就是不调 applyProfile —— 因为 applyProfile 会用库值
+ *    重置 majors/regions，队列补发时会把用户等待期间继续点击造成的改动冲掉。
+ */
+async function saveProfileSilently(preferences: StudentProfile['preferences']) {
+  const values = await formApi.getValues();
+  const merged: StudentProfile = {
+    ...(props.profile ?? {}),
+    preferences,
+    raw_demand: values.raw_demand ?? '',
+    notes: values.notes ?? '',
+  };
+  const hasExisting = props.profile !== null;
+  const saved = await saveStudentProfile(props.studentId, merged, hasExisting);
+  const result0 = (saved ?? merged) as StudentProfile;
+  emit('update:profile', result0);
+  return result0;
+}
+
+/**
  * 🔴 v3 契约：只提交 4 个顶层键。
  *    禁止 `...base` 整包展开——分析响应里的 dropped / catalog_unverified /
  *    strategy / duration 不是 preferences 字段，展开会把它们写进档案。
@@ -459,6 +482,10 @@ async function startAnalysis() {
 }
 
 async function saveManualEdits() {
+  if (persistRunning) {
+    message.warning('行级修改正在保存，请稍候再试');
+    return;
+  }
   saving.value = true;
   writeBackFailed.value = false;
   try {
@@ -491,23 +518,46 @@ async function saveManualEdits() {
  * 行级操作（删 / 上 / 下 / 确定）后的即时持久化。
  * 与 saveManualEdits 的区别：不做全表单 validate、不校验专业行完整性、不弹成功 toast，
  * 只把当前 preferences 整份 PUT（与手册"逐条保存仍是整份 PUT"口径一致）。
+ *
+ * 🔴 W17-3 修：原实现首行 `if (saving) return;` 会静默丢弃并发操作 —— 连点「↑」时
+ *    第二次不写库，界面已变而库里未变，刷新回弹。改为「pending 标记 + 排空后统一回显」：
+ *    · 在途时只置 pending，不丢操作；
+ *    · 每轮循环都重新 buildPreferences()（取最新数组），等价于"最后一次操作生效"；
+ *    · 队列排空后才 applyProfile 一次，避免中途回显把后续改动冲掉。
  */
 async function persistRows() {
-  if (saving.value) return;
   if (!String(lastForm.value.raw_demand ?? '').trim()) {
     message.warning('原始需求不能为空，无法保存');
     return;
   }
+  // 被 saveManualEdits 占用（同一 PUT 通道）：不并发，明确提示而非静默
+  if (saving.value && !persistRunning) {
+    message.warning('正在保存，请稍候再操作');
+    return;
+  }
+  persistPending = true;
+  if (persistRunning) return;
+  persistRunning = true;
   saving.value = true;
   writeBackFailed.value = false;
+  let lastSaved: null | StudentProfile = null;
   try {
-    await persistProfile(buildPreferences());
+    while (persistPending) {
+      persistPending = false;
+      lastSaved = await saveProfileSilently(buildPreferences());
+    }
+    if (lastSaved) await applyProfile(lastSaved, true);
     captureBaseline();
   } catch {
     writeBackFailed.value = true;
+    persistPending = false;
   } finally {
+    persistRunning = false;
     saving.value = false;
   }
+  // 🔴 排空回显（applyProfile 是异步）期间若又有点击，pending 会残留而无人消费 ⇒ 交回队列重跑。
+  //    锁已释放，重跑不会自锁；catch 分支已把 pending 清零，失败路径不会无限重试。
+  if (persistPending) void persistRows();
 }
 
 function moveMajor(index: number, delta: number) {

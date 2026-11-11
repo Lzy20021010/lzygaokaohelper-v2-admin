@@ -11,7 +11,13 @@ import type {
   RankRecommendFilters,
   RankRecommendItem,
 } from '#/api/core_data/rank-recommend';
-import type { AgentAction } from '#/api/agent/command';
+import type {
+  AgentAction,
+  AgentBand,
+  AgentOrderBy,
+  AgentRowSummary,
+  AgentRowWhere,
+} from '#/api/agent/command';
 import type { Plan } from '#/api/workflow/plan';
 import type { StudentProfile } from '#/api/workflow/student';
 
@@ -722,6 +728,80 @@ const BAND_ORDER_MAP: Record<string, number> = {
   stable: 1,
 };
 
+/** 学费取数：非数字/0/空 ⇒ null（"待定""免费"等文本一律视为未知，不参与数值比较） */
+function feeOf(v: RankRecommendItem): null | number {
+  const n = Number(String(v.latest?.tuition_fee ?? '').replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** 参考位次取数：ref_rank 是 number|null，缺失 ⇒ null */
+function rankOf(v: RankRecommendItem): null | number {
+  const n = Number(v.ref_rank);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function hitKeywords(kws: string[] | undefined, text: string) {
+  return !kws?.length || kws.some((k) => text.includes(k));
+}
+
+/**
+ * 行条件匹配（BE-W17-3 where 闭集）。
+ * 🔴 where 缺省 ⇒ 恒 true（remove_rows 允许无条件下全删，由后端语义决定）。
+ * 🔴 数值条件遇缺失值 ⇒ false（保守：不误删、也不把待定行当符合条件的保留）。
+ */
+function matchWhere(v: RankRecommendItem, where?: AgentRowWhere): boolean {
+  if (!where) return true;
+  if (!hitKeywords(where.major_keywords, v.major?.name ?? '')) return false;
+  if (!hitKeywords(where.university_keywords, v.university?.name ?? '')) return false;
+  if (!hitKeywords(where.project_keywords, v.project_name ?? '')) return false;
+  if (where.bands?.length) {
+    if (!where.bands.includes((v.suggest_band ?? '') as AgentBand)) return false;
+  }
+  if (where.ids?.length && !where.ids.includes(v.admission_data_id)) return false;
+  const fee = feeOf(v);
+  const rank = rankOf(v);
+  if (where.tuition_gte !== undefined && (fee === null || fee < where.tuition_gte)) {
+    return false;
+  }
+  if (where.tuition_lte !== undefined && (fee === null || fee > where.tuition_lte)) {
+    return false;
+  }
+  if (where.rank_gte !== undefined && (rank === null || rank < where.rank_gte)) {
+    return false;
+  }
+  if (where.rank_lte !== undefined && (rank === null || rank > where.rank_lte)) {
+    return false;
+  }
+  return true;
+}
+
+/** 排序（不改原数组）。缺失值排末尾：降序用 -1 兜底，升序用 Infinity 兜底。 */
+function sortRows(list: RankRecommendItem[], orderBy: AgentOrderBy) {
+  const arr = [...list];
+  switch (orderBy) {
+    case 'band': {
+      return arr.sort(
+        (a, b) =>
+          (BAND_ORDER_MAP[a.suggest_band ?? ''] ?? 9) -
+          (BAND_ORDER_MAP[b.suggest_band ?? ''] ?? 9),
+      );
+    }
+    case 'rank_asc': {
+      return arr.sort((a, b) => (rankOf(a) ?? Infinity) - (rankOf(b) ?? Infinity));
+    }
+    case 'rank_desc': {
+      return arr.sort((a, b) => (rankOf(b) ?? -1) - (rankOf(a) ?? -1));
+    }
+    case 'tuition_asc': {
+      return arr.sort((a, b) => (feeOf(a) ?? Infinity) - (feeOf(b) ?? Infinity));
+    }
+    case 'tuition_desc': {
+      return arr.sort((a, b) => (feeOf(b) ?? -1) - (feeOf(a) ?? -1));
+    }
+  }
+  return arr;
+}
+
 function textOf(v: RankRecommendItem, field?: string) {
   if (field === 'university_name') return v.university?.name ?? '';
   if (field === 'project_name') return v.project_name ?? '';
@@ -731,14 +811,29 @@ function textOf(v: RankRecommendItem, field?: string) {
 /** 把一条指令的全部动作按序应用到编辑区；任何一步抛错则整条回滚 */
 function applyActions(actions: AgentAction[], importMode: 'append' | 'overwrite') {
   pushSnapshot();
+  const unknown: string[] = [];
   try {
     for (const a of actions) {
       switch (a.op) {
+        case 'clear_all': {
+          volunteers.value = [];
+          break;
+        }
+        case 'dedupe': {
+          const seen = new Set<string>();
+          volunteers.value = volunteers.value.filter((v) => {
+            const key = `${v.university?.name ?? ''}|${v.major?.name ?? ''}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+          break;
+        }
         case 'filter_tuition': {
           const max = Number(a.max ?? 0);
           volunteers.value = volunteers.value.filter((v) => {
-            const fee = Number(String(v.latest?.tuition_fee ?? '').replace(/[^\d.]/g, ''));
-            if (!Number.isFinite(fee) || fee <= 0) return true; // 待定/免费等文本一律保留
+            const fee = feeOf(v);
+            if (fee === null) return true; // 待定/免费等文本一律保留（与旧行为一致）
             return fee <= max;
           });
           break;
@@ -762,29 +857,69 @@ function applyActions(actions: AgentAction[], importMode: 'append' | 'overwrite'
           });
           break;
         }
-        case 'move_top': {
-          const keys = a.keywords ?? [];
+        case 'keep_rows': {
           const limit = Number(a.limit ?? 0);
-          const hits = volunteers.value
-            .filter((v) => keys.some((k) => textOf(v, a.field).includes(k)))
-            .slice(0, limit);
+          const hits = volunteers.value.filter((v) => matchWhere(v, a.where));
+          volunteers.value = limit > 0 ? hits.slice(0, limit) : hits;
+          break;
+        }
+        case 'move_to': {
+          const pos = Math.max(1, Math.min(MAX_VOLUNTEERS, Number(a.position ?? 1)));
+          const hits = volunteers.value.filter((v) => matchWhere(v, a.where));
+          if (hits.length === 0) break;
+          const hitSet = new Set(hits);
+          const rest = volunteers.value.filter((v) => !hitSet.has(v));
+          const at = Math.min(pos - 1, rest.length);
+          volunteers.value = [...rest.slice(0, at), ...hits, ...rest.slice(at)];
+          break;
+        }
+        case 'move_top': {
+          // where 形态（W17-3）与 keywords 形态（W14-4 规则层）都要支持
+          const limit = Number(a.limit ?? 0);
+          let hits: RankRecommendItem[];
+          if (a.where) {
+            hits = volunteers.value.filter((v) => matchWhere(v, a.where));
+          } else {
+            const keys = a.keywords ?? [];
+            hits = volunteers.value.filter((v) =>
+              keys.some((k) => textOf(v, a.field).includes(k)),
+            );
+          }
+          if (limit > 0) hits = hits.slice(0, limit);
+          if (hits.length === 0) break;
           const hitSet = new Set(hits);
           volunteers.value = [...hits, ...volunteers.value.filter((v) => !hitSet.has(v))];
           break;
         }
-        case 'sort_by_band': {
-          volunteers.value = [...volunteers.value].sort(
-            (x, y) =>
-              (BAND_ORDER_MAP[x.suggest_band ?? ''] ?? 9) -
-              (BAND_ORDER_MAP[y.suggest_band ?? ''] ?? 9),
-          );
+        case 'remove_rows': {
+          let pool = volunteers.value.filter((v) => matchWhere(v, a.where));
+          if (a.order_by) pool = sortRows(pool, a.order_by);
+          const limit = Number(a.limit ?? 0);
+          const victims = new Set(limit > 0 ? pool.slice(0, limit) : pool);
+          if (victims.size === 0) break;
+          volunteers.value = volunteers.value.filter((v) => !victims.has(v));
           break;
         }
-        default:
+        case 'sort_by_band': {
+          volunteers.value = sortRows(volunteers.value, 'band');
           break;
+        }
+        case 'truncate': {
+          const count = Math.max(0, Math.min(MAX_VOLUNTEERS, Number(a.count ?? 0)));
+          volunteers.value = volunteers.value.slice(0, count);
+          break;
+        }
+        default: {
+          // 🔴 不再静默：闭集漂移必须可见
+          unknown.push(String((a as { op?: unknown }).op ?? '未知'));
+          break;
+        }
       }
     }
-    addHint.value = `指令已应用（${actions.length} 个动作），满意后点「保存方案草稿」入库`;
+    if (unknown.length > 0) {
+      message.warning(`有 ${unknown.length} 个动作当前版本不支持：${unknown.join('、')}`);
+    }
+    addHint.value = `指令已应用（${actions.length - unknown.length} 个动作），满意后点「保存方案草稿」入库`;
   } catch (e: any) {
     const prev = snapshotStack.value.pop();
     if (prev) volunteers.value = prev;
@@ -802,8 +937,18 @@ async function runCommand() {
   commandRunning.value = true;
   commandReply.value = '';
   try {
+    const rows: AgentRowSummary[] = volunteers.value.map((v) => ({
+      admission_data_id: v.admission_data_id,
+      admission_rank: v.ref_rank ?? null,
+      band: v.suggest_band ?? '',
+      major_name: v.major?.name ?? '',
+      project_name: v.project_name ?? '',
+      tuition_fee: v.latest?.tuition_fee ?? null,
+      university_name: v.university?.name ?? '',
+    }));
     const r = await runAgentCommand({
       current_count: volunteers.value.length,
+      rows,
       student_id: props.studentId,
       text,
     });
@@ -813,17 +958,30 @@ async function runCommand() {
       return;
     }
     const hasImport = r.actions.some((a) => a.op === 'import_plan');
-    if (hasImport && r.need_confirm) {
-      Modal.confirm({
-        cancelText: '追加合并',
-        content:
-          (r.confirm_text || '当前编辑区非空，导入将覆盖。') +
-          '（关闭此框＝追加合并，不丢现有行）',
-        okText: '覆盖导入',
-        onCancel: () => applyActions(r.actions, 'append'),
-        onOk: () => applyActions(r.actions, 'overwrite'),
-        title: '导入方式',
-      });
+    const hasClear = r.actions.some((a) => a.op === 'clear_all');
+    if ((hasImport || hasClear) && r.need_confirm) {
+      if (hasImport) {
+        Modal.confirm({
+          cancelText: '追加合并',
+          content:
+            (r.confirm_text || '当前编辑区非空，导入将覆盖。') +
+            '（关闭此框＝追加合并，不丢现有行）',
+          okText: '覆盖导入',
+          onCancel: () => applyActions(r.actions, 'append'),
+          onOk: () => applyActions(r.actions, 'overwrite'),
+          title: '导入方式',
+        });
+      } else {
+        Modal.confirm({
+          cancelText: '取消',
+          content: r.confirm_text || `当前编辑区已有 ${volunteers.value.length} 行，清空后无法从库中恢复。`,
+          okText: '清空',
+          // 🔴 取消必须什么都不做：沿用旧的 onCancel=append 语义会把"清空"点成"追加"
+          onCancel: () => undefined,
+          onOk: () => applyActions(r.actions, 'append'),
+          title: '清空确认',
+        });
+      }
       return;
     }
     applyActions(r.actions, 'append');
