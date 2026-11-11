@@ -144,7 +144,7 @@ onMounted(loadAll);
         返回考生详情
       </AButton>
     </template>
-    <!-- FE-W9：顶部一张卡（考生条横排 + 右侧版本占位与两个入口 + 下方六阶段条） -->
+    <!-- FE-W9：顶部一张卡（考生条横排 + 右侧版本占位与两个入口 + 下方五阶段条） -->
     <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <ProfileCard :student="student" />

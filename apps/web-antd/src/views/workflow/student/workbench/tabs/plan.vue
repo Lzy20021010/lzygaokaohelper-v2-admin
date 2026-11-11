@@ -923,7 +923,7 @@ function favoriteToPlan(item: RankRecommendItem) {
         保 {{ volunteerCounts.safe }} · 垫 {{ volunteerCounts.pillow }}
       </span>
       <span class="ml-auto flex flex-wrap items-center gap-2">
-        <AButton danger :loading="aiGenerating" @click="aiOneClickFill">AI 一键填报</AButton>
+        <AButton danger type="primary" :loading="aiGenerating" @click="aiOneClickFill">AI 一键填报</AButton>
         <AButton class="!border-success !bg-success !text-white" @click="poolOpen = true">
           从候选池添加
         </AButton>

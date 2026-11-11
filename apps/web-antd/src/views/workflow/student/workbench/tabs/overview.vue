@@ -178,7 +178,7 @@ function runNext() {
         </template>
         <div v-else class="flex items-center gap-3">
           <ATag color="green">已完成</ATag>
-          <span class="text-sm">六阶段已全部完成</span>
+          <span class="text-sm">五阶段已全部完成</span>
           <AButton class="ml-auto" @click="emit('go-tab', 'delivery')">
             去交付
           </AButton>

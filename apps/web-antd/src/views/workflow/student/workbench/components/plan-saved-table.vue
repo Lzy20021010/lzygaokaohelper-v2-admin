@@ -88,7 +88,7 @@ const gridOptions: VxeTableGridOptions<Plan> = {
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
 // W14-5：AI 类别方案不再作为可编辑类别出现在列表中（数据不删库）。
-// 🔴 只过滤展示副本，不动 props.plans —— 工作台六阶段的「初稿」判据与报告 Tab 仍需要 AI 行。
+// 🔴 只过滤展示副本，不动 props.plans —— 工作台五阶段的「初稿」判据与报告 Tab 仍需要 AI 行。
 watch(
   () => props.plans,
   (list) => {
