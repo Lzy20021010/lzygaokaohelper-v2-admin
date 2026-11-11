@@ -43,7 +43,7 @@ export interface DimPref {
   /** 办学性质 PU/PR/SF/HM/OB（进候选池） */
   school_nature: string[];
   /** 办学层次 UG/JC（进候选池；当前恒 JC） */
-  school_level: string;
+  school_level: string[];
   /** 院校类别 98/21/DF（仅参考，不进候选池） */
   school_category: string[];
   /** 招生类别（进候选池） */

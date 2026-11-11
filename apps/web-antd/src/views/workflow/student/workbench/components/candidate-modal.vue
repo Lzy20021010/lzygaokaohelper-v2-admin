@@ -191,7 +191,7 @@ const [FilterForm, filterFormApi] = useVbenForm({
     { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'city', label: '所在城市' },
     { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'city_type', label: '城市类别' },
     { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'school_nature', label: '办学性质' },
-    { component: 'Select', componentProps: { options: [], placeholder: '不限' }, fieldName: 'education_level', label: '办学层次' },
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'education_level', label: '办学层次' },
     { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'candidate_category', label: '招生类别' },
     { component: 'Select', componentProps: { options: [], placeholder: '不限' }, fieldName: 'major_category', label: '专业大类' },
     { component: 'Select', componentProps: { options: [], placeholder: '不限' }, fieldName: 'sub_category', label: '专业小类' },
@@ -229,13 +229,6 @@ const prefOptions = ref<PreferenceOptions>({
 });
 const selectedMajorCat = ref('');
 
-const NATURE_OPTIONS = [
-  { label: '公办', value: 'PU' }, { label: '民办', value: 'PR' },
-  { label: '中外合作', value: 'SF' }, { label: '港澳合作', value: 'HM' },
-  { label: '境外分校', value: 'OB' },
-];
-const LEVEL_OPTIONS = [{ label: '本科', value: 'UG' }, { label: '专科', value: 'JC' }];
-
 const MAJOR_CATS = computed(() =>
   prefOptions.value.major_tree.map((c) => ({ label: c.name, value: c.name })),
 );
@@ -258,8 +251,8 @@ function applyOptions() {
     { componentProps: { options: o.candidate_categories.map((x) => ({ label: x, value: x })) }, fieldName: 'candidate_category' },
     { componentProps: { options: prefOptions.value.provinces.map((p) => ({ label: p, value: p })) }, fieldName: 'region' },
     { componentProps: { options: CITY_OPTIONS.value }, fieldName: 'city' },
-    { componentProps: { options: NATURE_OPTIONS }, fieldName: 'school_nature' },
-    { componentProps: { options: LEVEL_OPTIONS }, fieldName: 'education_level' },
+    { componentProps: { options: o.school_natures ?? [] }, fieldName: 'school_nature' },
+    { componentProps: { options: o.levels ?? [] }, fieldName: 'education_level' },
     { componentProps: { options: MAJOR_CATS.value }, fieldName: 'major_category' },
     { componentProps: { options: SUBS_OF_SELECTED.value }, fieldName: 'sub_category' },
   ]);

@@ -3,10 +3,11 @@ import { CircleX, Eye, Plus, Search, UserRoundPen } from '@vben/icons';
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { Student, UserInfo } from '#/api/workflow/student';
 
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
+import { useUserStore } from '@vben/stores';
 
 import {
   Button as AButton,
@@ -16,6 +17,7 @@ import {
 
 import { useVbenForm } from '#/adapter/form';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
+import { getUserRoles as readUserRoles } from '#/utils/user-profile';
 import {
   deleteStudent,
   EXAM_TYPE_OPTIONS,
@@ -25,6 +27,12 @@ import {
 
 // 路由和消息提示
 const router = useRouter();
+
+// BE-W17-5：CS（高考咨询师）不显示「咨询师」列——自己就是咨询师，该列无信息量
+const userStore = useUserStore();
+function isCsRole(): boolean {
+  return readUserRoles(userStore).includes('CS');
+}
 
 // B3-b：page/page_size 由 vxe 分页器持有，这里只存筛选条件
 const filterParams = ref<Record<string, any>>({});
@@ -168,76 +176,85 @@ async function loadCounselorMap() {
 }
 
 // ===== 表格（B3-b：框架 useVbenVxeGrid + 数据代理；本页是全项目唯一有服务端分页语义的列表）=====
+// 全量列（CS 角色下再经 buildColumns 剔除「咨询师」）
+const ALL_COLUMNS: any[] = [
+  { field: 'id', fixed: 'left', title: 'ID', width: 60 },
+  { field: 'name', minWidth: 110, title: '姓名' },
+  {
+    field: 'gender',
+    formatter: ({ cellValue }) => (cellValue === 'M' ? '男' : '女'),
+    title: '性别',
+    width: 80,
+  },
+  {
+    field: 'admission_year',
+    formatter: ({ cellValue }) => cellValue ?? '-',
+    title: '招生年份',
+    width: 100,
+  },
+  {
+    field: 'exam_type',
+    formatter: ({ cellValue }) =>
+      cellValue === 'GK' ? '普通高考' : '高职分类考试',
+    title: '考试类型',
+    width: 120,
+  },
+  {
+    field: 'candidate_type',
+    showOverflow: 'tooltip',
+    slots: { default: 'candidateType' },
+    title: '考生类别',
+    width: 120,
+  },
+  {
+    field: 'optional_subjects',
+    slots: { default: 'optionalSubjects' },
+    title: '再选科目',
+    width: 110,
+  },
+  {
+    field: 'score',
+    formatter: ({ cellValue }) => cellValue ?? '-',
+    title: '分数',
+    width: 80,
+  },
+  {
+    field: 'rank',
+    formatter: ({ cellValue }) => cellValue ?? '-',
+    title: '位次',
+    width: 80,
+  },
+  { field: 'mobile', title: '手机号', width: 120 },
+  {
+    field: 'wechat',
+    formatter: ({ cellValue }) => cellValue || '-',
+    title: '微信',
+    width: 120,
+  },
+  {
+    field: 'consultant',
+    slots: { default: 'consultant' },
+    title: '咨询师',
+    width: 110,
+  },
+  {
+    field: 'action',
+    fixed: 'right',
+    slots: { default: 'action' },
+    title: '操作',
+    width: 160,
+  },
+];
+
+function buildColumns(hideConsultant: boolean): any[] {
+  return hideConsultant
+    ? ALL_COLUMNS.filter((c) => c.field !== 'consultant')
+    : ALL_COLUMNS;
+}
+
 const gridOptions: VxeTableGridOptions<Student> = {
   border: true,
-  columns: [
-    { field: 'id', fixed: 'left', title: 'ID', width: 60 },
-    { field: 'name', minWidth: 110, title: '姓名' },
-    {
-      field: 'gender',
-      formatter: ({ cellValue }) => (cellValue === 'M' ? '男' : '女'),
-      title: '性别',
-      width: 80,
-    },
-    {
-      field: 'admission_year',
-      formatter: ({ cellValue }) => cellValue ?? '-',
-      title: '招生年份',
-      width: 100,
-    },
-    {
-      field: 'exam_type',
-      formatter: ({ cellValue }) =>
-        cellValue === 'GK' ? '普通高考' : '高职分类考试',
-      title: '考试类型',
-      width: 120,
-    },
-    {
-      field: 'candidate_type',
-      showOverflow: 'tooltip',
-      slots: { default: 'candidateType' },
-      title: '考生类别',
-      width: 120,
-    },
-    {
-      field: 'optional_subjects',
-      slots: { default: 'optionalSubjects' },
-      title: '再选科目',
-      width: 110,
-    },
-    {
-      field: 'score',
-      formatter: ({ cellValue }) => cellValue ?? '-',
-      title: '分数',
-      width: 80,
-    },
-    {
-      field: 'rank',
-      formatter: ({ cellValue }) => cellValue ?? '-',
-      title: '位次',
-      width: 80,
-    },
-    { field: 'mobile', title: '手机号', width: 120 },
-    {
-      field: 'wechat',
-      formatter: ({ cellValue }) => cellValue || '-',
-      title: '微信',
-      width: 120,
-    },
-    {
-      field: 'consultant',
-      slots: { default: 'consultant' },
-      title: '咨询师',
-      width: 110,
-    },
-    {
-      field: 'action',
-      fixed: 'right',
-      slots: { default: 'action' },
-      title: '操作',
-      width: 160,
-    },
-  ],
+  columns: buildColumns(isCsRole()),
   emptyText: '暂无考生数据',
   // 🔴 本页有服务端分页：分页器必须显式声明启用（B3-a-OC-4；不写则依赖全局默认，
   // 一旦全局 config 变化就会静默漂移，且审阅时无法 grep 到本意）
@@ -267,6 +284,14 @@ const gridOptions: VxeTableGridOptions<Student> = {
 };
 
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
+
+// userInfo 若晚于 setup 就绪（异步拉 profile），isCsRole() 会从 false 翻到 true ⇒ 兜底重建列
+watch(
+  () => isCsRole(),
+  (hide) => {
+    gridApi.setGridOptions({ columns: buildColumns(hide) });
+  },
+);
 
 // ===== 单元格渲染：逻辑逐字沿用改造前 customRender，仅入参 record → row =====
 function candidateTypeLabel(record: Student) {

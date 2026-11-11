@@ -285,7 +285,7 @@ function prefillFrom(p: null | StudentProfile): RankRecommendFilters {
   return {
     candidate_category: d.candidate_categories?.length ? d.candidate_categories : undefined,
     city: cities.length > 0 ? cities : undefined,
-    education_level: d.school_level || undefined,
+    education_level: d.school_level?.length ? d.school_level : undefined,
     major_category: cat,
     region: provinces.length > 0 ? provinces : undefined,
     school_nature: d.school_nature?.length ? d.school_nature : undefined,

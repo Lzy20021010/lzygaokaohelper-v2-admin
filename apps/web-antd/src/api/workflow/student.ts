@@ -86,7 +86,7 @@ export interface StudentProfile {
       career_goal?: string[];
       other?: string[];
       school_category?: string[];
-      school_level?: string;
+      school_level?: string[];
       school_nature?: string[];
       special_req?: string[];
       tuition_max?: null | number;

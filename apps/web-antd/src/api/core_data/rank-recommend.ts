@@ -11,8 +11,8 @@ import { requestClient } from '#/api/request';
 export interface RankRecommendFilters {
   /** 省份（多选，university.region 精确值） */
   region?: string[];
-  /** 院校层次（单选，university.education_level 精确值） */
-  education_level?: string;
+  /** 办学层次（多选，university.education_level 精确值；BE-W17-5 起后端支持 __in 多值） */
+  education_level?: string[];
   /** 办学性质（多选，university.school_nature 精确值） */
   school_nature?: string[];
   /** 学费上限（后端 Python 侧转数值比较） */

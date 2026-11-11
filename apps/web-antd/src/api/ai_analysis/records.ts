@@ -14,8 +14,8 @@ export interface AnalysisRecordSummary {
   region_count: number;
   /** v3：办学性质（来自 dim_pref.school_nature） */
   school_nature?: null | string[];
-  /** v3：办学层次（来自 dim_pref.school_level） */
-  school_level?: null | string;
+  /** v3：办学层次（来自 dim_pref.school_level；BE-W17-5 起为数组） */
+  school_level?: string[];
   /** v3：职业目标（来自 dim_pref.career_goal，可多选） */
   career_goal?: null | string[];
 }

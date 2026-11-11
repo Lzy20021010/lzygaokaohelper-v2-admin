@@ -13,7 +13,9 @@ import type {
   RegionPreference,
 } from '#/api/ai_analysis/demand';
 import type { StudentProfile } from '#/api/workflow/student';
+import type { FilterOptions } from '#/api/core_data/filter-options';
 import type { PreferenceOptions } from '#/api/core_data/preference';
+import { getFilterOptions } from '#/api/core_data/filter-options';
 import { getPreferenceOptions } from '#/api/core_data/preference';
 
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -71,7 +73,7 @@ interface DimPref {
   career_goal: string[];
   other: string[];
   school_category: string[];
-  school_level: null | string;
+  school_level: string[];
   school_nature: string[];
   special_req: string[];
   tuition_max: null | number;
@@ -97,28 +99,19 @@ const formTick = ref(0); // 表单值非响应式，靠它触发 dirtyCount 重�
 /** W14-7：表单值同步镜像。formApi.getValues() 是 async，snapshot() 取到的是 Promise，必须靠这里兜住 */
 const lastForm = ref<Record<string, any>>({});
 
-// 办学性质码值来自 University.SCHOOL_NATURE_CHOICES，禁自造码
-const SCHOOL_NATURE_OPTIONS = [
-  { label: '公办', value: 'PU' },
-  { label: '民办', value: 'PR' },
-  { label: '中外合作', value: 'SF' },
-  { label: '港澳合作', value: 'HM' },
-  { label: '境外分校', value: 'OB' },
-];
+// 值域一律来自后端（GET /core_data/api/filter-options/），禁前端硬编码码值。
+// 失败静默：下拉退化为空态，不阻断 Tab（与 prefOptions 同一策略）。
+const filterOptions = ref<FilterOptions | null>(null);
+void getFilterOptions().then((o) => (filterOptions.value = o)).catch(() => {});
+
+// 办学性质码值来自 University.SCHOOL_NATURE_CHOICES
+const SCHOOL_NATURE_OPTIONS = computed(() => filterOptions.value?.school_natures ?? []);
 // 办学层次码值来自 University.EDUCATION_LEVEL_CHOICES（UG/JC）
-const SCHOOL_LEVEL_OPTIONS = [
-  { label: '本科', value: 'UG' },
-  { label: '专科', value: 'JC' },
-];
+const SCHOOL_LEVEL_OPTIONS = computed(() => filterOptions.value?.levels ?? []);
 // 招生类别：由 project_name 括号后缀派生，6 类与后端 BE-W14-3 口径一致（禁增删）
-const CANDIDATE_CATEGORY_OPTIONS = [
-  { label: '高本贯通', value: '高本贯通' },
-  { label: '定向专业', value: '定向专业' },
-  { label: '闽台合作', value: '闽台合作' },
-  { label: '中外合作', value: '中外合作' },
-  { label: '公费师范', value: '公费师范' },
-  { label: '面向招生', value: '面向招生' },
-];
+const CANDIDATE_CATEGORY_OPTIONS = computed(() =>
+  (filterOptions.value?.candidate_categories ?? []).map((x) => ({ label: x, value: x })),
+);
 // 分析请求固定批次码：按 BE-W16-1 §4.6，当前只开放专科批（BATCH_UG_ENABLED=False），非 JC 会 400
 const BATCH_CODE = 'JC';
 
@@ -128,13 +121,19 @@ function asCareerList(v: unknown): string[] {
   return typeof v === 'string' && v ? [v] : [];
 }
 
+/** 办学层次读兼容：旧档案是字符串 'JC'，新契约为数组；非法码丢弃 */
+function asLevelList(v: unknown): string[] {
+  const src = Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : [];
+  return src.filter((x): x is string => x === 'UG' || x === 'JC');
+}
+
 function blankDim(): DimPref {
   return {
     candidate_categories: [],
     career_goal: [],
     other: [],
     school_category: [],
-    school_level: null,
+    school_level: [],
     school_nature: [],
     special_req: [],
     tuition_max: null,
@@ -294,10 +293,9 @@ async function applyProfile(p: null | StudentProfile, force = false) {
     career_goal: asCareerList(d?.career_goal),
     other: [...(d?.other ?? [])],
     school_category: [...(d?.school_category ?? [])],
-    // 🔴 回填库值：'不默认专科' 指『无值时不臆造』，不是『有值也不显示』。
-    //    硬置 null 会让 buildPreferences 把库里 'JC' 覆盖成 null（静默数据破坏）。
-    school_level:
-      d?.school_level === 'UG' || d?.school_level === 'JC' ? d.school_level : null,
+    // 🔴 回填库值（BE-W17-5 起为数组）：'不默认专科' 指『无值时不臆造』，不是『有值也不显示』。
+    //    读兼容旧字符串，写恒为数组。
+    school_level: asLevelList(d?.school_level),
     school_nature: [...(d?.school_nature ?? [])],
     special_req: rawSpecial.filter((c) => c in SPECIAL_REQ_TEXT),
     tuition_max: d?.tuition_max ?? null,
@@ -339,7 +337,8 @@ function hasManualDim(): boolean {
     (d.special_req?.length ?? 0) > 0 ||
     (d.other?.length ?? 0) > 0 ||
     d.tuition_max != null ||
-    (d.career_goal?.length ?? 0) > 0
+    (d.career_goal?.length ?? 0) > 0 ||
+    (d.school_level?.length ?? 0) > 0
   );
 }
 
@@ -858,6 +857,7 @@ function addGeoRegion(city: string) {
               v-model:value="dimPref.school_level"
               :options="SCHOOL_LEVEL_OPTIONS"
               allow-clear
+              mode="multiple"
               placeholder="不限"
             />
           </div>
