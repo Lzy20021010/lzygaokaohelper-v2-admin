@@ -12,9 +12,12 @@ import { unwrapPage } from './unwrap';
 export interface AnalysisRecordSummary {
   major_count: number;
   region_count: number;
-  sch_type: unknown; // 后端可为 null
-  career_goal: unknown; // 后端可为 null
-  exam_category: unknown; // 后端可为 null
+  /** v3：办学性质（来自 dim_pref.school_nature） */
+  school_nature?: null | string[];
+  /** v3：办学层次（来自 dim_pref.school_level） */
+  school_level?: null | string;
+  /** v3：职业目标（来自 dim_pref.career_goal） */
+  career_goal?: null | string;
 }
 
 export interface AnalysisRecord {

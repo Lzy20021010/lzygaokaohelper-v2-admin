@@ -1,8 +1,9 @@
 /**
- * AI Analysis 模块 API - 需求量化分析接口（M4-FE-1 契约对齐）
- * POST /demand-analysis/ 的 data = DemandAnalysisResponseSerializer 平铺字段（见
- *   serializers/DemandAnalysisSerializer.py:86 起）；另有 strategy、duration 在顶层（不在 data 内）
- *   ⇒ demandAnalysis 用 unwrap 取 data 后，把顶层 strategy/duration 合并进返回值。
+ * AI Analysis 模块 API - 需求量化分析接口（BE-W16-1 契约 v3 对齐）
+ * POST /demand-analysis/ 的 data = DemandAnalysisResponseSerializer 平铺字段
+ *   （major_preference / region_preference / dim_pref / metadata）
+ *   另有 dropped、catalog_unverified、strategy、duration 在**顶层**（不在 data 内）
+ *   ⇒ demandAnalysis 用 unwrap 取 data 后，把顶层四个键合并进返回值。
  * GET /demand-analysis/<sid>/ 返回 data = { raw_demand, preferences, last_analysis? }。
  */
 import { requestClient } from '#/api/request';
@@ -13,15 +14,20 @@ export interface DemandAnalysisRequest {
   student_id: number;
   text: string;
   admission_year?: number;
+  /** 报考批次：当前仅开放专科批（传 UG 后端返 400「本科批暂未开放」） */
+  batch?: 'JC';
 }
 
 export interface MajorPreference {
   name: string;
+  /** 专业大类名称（如「电子与信息大类」） */
   cat: string;
+  /** 专业小类名称（大类级条目为空串） */
+  sub: string;
+  /** 粒度：EX 专业 / SC 小类 / CA 大类（v3 已无 KY） */
   lvl: string;
   pri: number;
   conf: number;
-  sub?: string;
 }
 
 export interface RegionPreference {
@@ -32,25 +38,24 @@ export interface RegionPreference {
   rsn: string;
 }
 
-export interface ExamCategory {
-  type: string;
-  category: string;
-  lvl: string;
-  conf: number;
-  admission_year: number;
-  map_version: string;
-}
-
-export interface ScoreRequirement {
-  exp_score: number | null;
-  exp_rank: number | null;
-  score_range: Record<string, number> | null;
-}
-
-export interface ConstraintRequirement {
-  tuition_pref: string;
+/** v3 候选维度偏好：8 键，与后端 DimPrefSerializer 一一对应 */
+export interface DimPref {
+  /** 办学性质 PU/PR/SF/HM/OB（进候选池） */
+  school_nature: string[];
+  /** 办学层次 UG/JC（进候选池；当前恒 JC） */
+  school_level: string;
+  /** 院校类别 98/21/DF（仅参考，不进候选池） */
+  school_category: string[];
+  /** 招生类别（进候选池） */
+  candidate_categories: string[];
+  /** 收费标准上限（元/年，进候选池） */
   tuition_max: number | null;
-  target_region_only: boolean;
+  /** 职业目标（报告口径参考） */
+  career_goal: string | null;
+  /** 特殊要求（仅参考，不进候选池） */
+  special_req: string[];
+  /** 其他（仅参考，不进候选池） */
+  other: string[];
 }
 
 export interface Metadata {
@@ -60,21 +65,27 @@ export interface Metadata {
   src: string;
   admission_year: number;
   map_version: string;
+  /** v3：本次分析所用批次 */
+  batch?: string;
+}
+
+/** 未入专科目录被剔除的条目（reason 目前恒为 not_in_catalog） */
+export interface DroppedMajor {
+  name: string;
+  reason: string;
 }
 
 export interface DemandAnalysisResponse {
   major_preference: MajorPreference[];
   region_preference: RegionPreference[];
-  sch_type: string | null;
-  career_goal: string | null;
-  score_req: ScoreRequirement | null;
-  special_req: string[];
-  exam_category: ExamCategory | null;
-  constraint_req: ConstraintRequirement;
+  dim_pref: DimPref;
   metadata: Metadata;
+  dropped?: DroppedMajor[];
+  /** 仅本科批会出现；当前恒 false */
+  catalog_unverified?: boolean;
 }
 
-/** 合并顶层 strategy / duration 后的返回形状 */
+/** 合并顶层 strategy / duration / dropped / catalog_unverified 后的返回形状 */
 export interface DemandAnalysisResult extends DemandAnalysisResponse {
   strategy?: string;
   duration?: number;
@@ -92,7 +103,7 @@ export interface DemandAnalysisHistory {
 }
 
 /**
- * 执行需求分析（data 平铺字段 + 顶层 strategy/duration 合并）
+ * 执行需求分析（data 平铺字段 + 顶层四键合并）
  */
 export async function demandAnalysis(
   data: DemandAnalysisRequest,
@@ -102,12 +113,14 @@ export async function demandAnalysis(
     data,
     { timeout: 120_000 },
   );
-  // 🔴 顶层 strategy / duration 不在 data 里，需手动合并
+  // 🔴 顶层 dropped / catalog_unverified / strategy / duration 不在 data 里，需手动合并
   const body = unwrap<DemandAnalysisResponse>(response);
   return {
     ...body,
-    strategy: response?.strategy,
+    catalog_unverified: response?.catalog_unverified ?? body.catalog_unverified ?? false,
+    dropped: response?.dropped ?? body.dropped ?? [],
     duration: response?.duration,
+    strategy: response?.strategy,
   };
 }
 

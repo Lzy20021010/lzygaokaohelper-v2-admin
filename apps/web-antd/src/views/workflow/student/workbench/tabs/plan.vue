@@ -276,14 +276,15 @@ function prefillFrom(p: null | StudentProfile): RankRecommendFilters {
   ] as string[];
   // 专业偏好 → 专业大类（取第一条有 cat 的；多条不叠加，避免过窄）
   const cat = (prefs?.major_preference ?? []).find((m) => m.cat)?.cat ?? undefined;
+  // 🔴 v3：school_category / special_req / other 是「仅参考」字段，**禁止**带进候选池
   return {
     candidate_category: d.candidate_categories?.length ? d.candidate_categories : undefined,
     city: cities.length > 0 ? cities : undefined,
-    education_level: d.education_level || undefined,
+    education_level: d.school_level || undefined,
     major_category: cat,
     region: provinces.length > 0 ? provinces : undefined,
     school_nature: d.school_nature?.length ? d.school_nature : undefined,
-    tuition_max: d.tuition_max ?? prefs?.constraint_req?.tuition_max ?? undefined,
+    tuition_max: d.tuition_max ?? undefined,
   };
 }
 

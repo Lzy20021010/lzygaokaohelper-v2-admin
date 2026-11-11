@@ -65,11 +65,11 @@ const regionTop3 = computed(() => {
     .filter(Boolean);
 });
 const tuitionMax = computed(() => {
-  const n = (prefs.value as any)?.constraint_req?.tuition_max;
+  const n = (prefs.value as any)?.dim_pref?.tuition_max;
   return typeof n === 'number' ? `¥${n.toLocaleString()} 以内` : DASH;
 });
 const careerGoal = computed(() => {
-  const v = (prefs.value as any)?.career_goal;
+  const v = (prefs.value as any)?.dim_pref?.career_goal;
   return v ? getEnumLabel(CAREER_GOAL_OPTIONS, String(v)) : DASH;
 });
 const hasDemand = computed(

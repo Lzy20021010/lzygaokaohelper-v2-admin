@@ -50,38 +50,15 @@ export interface StudentProfile {
   raw_demand?: string;
   notes?: string; // 咨询备注
   preferences?: {
-    career_goal?: null | string; // 职业目标
-    constraint_req?: {
-      target_region_only: boolean;
-      tuition_max?: null | number;
-      tuition_pref: string;
-    };
-    // 兼容旧字段（手动填写的偏好）
-    cost_sensitivity?: 'high' | 'low' | 'medium';
-    exam_category?: null | {
-      admission_year: number;
-      category: string;
-      conf: number;
-      lvl: string;
-      map_version: string;
-      type: string;
-    };
-    // AI分析返回的完整字段
+    /** AI 分析产出的专业偏好（v3：lvl ∈ CA/SC/EX，已无 KY） */
     major_preference?: Array<{
       cat: string;
       conf: number;
       lvl: string;
       name: string;
       pri: number;
+      sub?: string;
     }>;
-    metadata?: {
-      admission_year: number;
-      len: number;
-      map_version: string;
-      model: string;
-      src: string;
-      time: string;
-    };
     region_preference?: Array<{
       cty?: null | string;
       lvl: string;
@@ -89,23 +66,32 @@ export interface StudentProfile {
       prv: string;
       rsn: string;
     }>;
-    sch_type?: null | string; // 学校类型
-    school_type_preference?: string[];
-    score_req?: null | {
-      exp_rank?: null | number;
-      exp_score?: null | number;
-      score_range?: null | Record<string, number>;
+    metadata?: {
+      admission_year?: number;
+      /** v3：本次分析所用批次（JC） */
+      batch?: string;
+      len?: number;
+      map_version?: string;
+      model?: string;
+      src?: string;
+      time?: string;
     };
-    special_req?: string[]; // 特殊要求列表
-    /** W14-1：候选维度偏好（供候选池「按条件筛选」自动预选；不参与方案正文生成） */
+    /**
+     * v3 候选维度偏好（8 键）：
+     * 进池字段 school_nature / school_level / candidate_categories / tuition_max
+     * 仅参考字段 school_category / special_req / other；career_goal 供报告口径
+     */
     dim_pref?: {
-      school_nature?: string[];
-      education_level?: string;
       candidate_categories?: string[];
-      tuition_max?: null | number;
-      planned_min?: null | number;
+      career_goal?: null | string;
       other?: string[];
-    };  };
+      school_category?: string[];
+      school_level?: string;
+      school_nature?: string[];
+      special_req?: string[];
+      tuition_max?: null | number;
+    };
+  };
   geo_recommendations?: {
     cities?: string[];
     reason?: string;
@@ -132,6 +118,13 @@ export const SCHOOL_TYPE_OPTIONS = [
   { label: '公办', value: 'GA' },
   { label: '民办', value: 'PR' },
   { label: '中外合作', value: 'ZF' },
+];
+
+/** 院校类别（v3 仅参考，不进候选池；985/211/双一流） */
+export const SCHOOL_CATEGORY_OPTIONS = [
+  { label: '985', value: '98' },
+  { label: '211', value: '21' },
+  { label: '双一流', value: 'DF' },
 ];
 
 export const CAREER_GOAL_OPTIONS = [

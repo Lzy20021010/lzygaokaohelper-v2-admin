@@ -3,7 +3,7 @@
  * FE-W2 + FE-W12 · 需求 Tab：按档案页版式重做
  * - 保留需求分析、自动回写、inline 重试、专业/地域偏好编辑、分数/特殊/约束条件
  * - 补 profile 独有的「咨询备注」与「AI地理推荐」
- * - 版式：useVbenForm 表单 + ADescriptions + ATag 只读区 + @vben/icons 图标 + getEnumLabel 转中文
+ * - 版式：useVbenForm 表单 + ATag 只读区 + @vben/icons 图标 + getEnumLabel 转中文
  * - 壳已并发加载 profile，走 props.profile，不重复调 getStudentProfile
  * - demandAnalysis 内部已显式传 { timeout }（LLM 接口必须显式超时），禁止改 api 层与全局默认
  */
@@ -22,10 +22,9 @@ import { onBeforeRouteLeave } from 'vue-router';
 
 import {
   Button as AButton,
-  Descriptions as ADescriptions,
-  DescriptionsItem as ADescriptionsItem,
   Empty as AEmpty,
   InputNumber as AInputNumber,
+  Modal,
   Select as ASelect,
   Tag as ATag,
   message,
@@ -37,9 +36,8 @@ import { useVbenForm } from '#/adapter/form';
 import { demandAnalysis } from '#/api/ai_analysis/demand';
 import {
   CAREER_GOAL_OPTIONS,
-  getEnumLabel,
   saveStudentProfile,
-  SCHOOL_TYPE_OPTIONS,
+  SCHOOL_CATEGORY_OPTIONS,
 } from '#/api/workflow/student';
 
 const props = defineProps<{ profile: null | StudentProfile; studentId: number }>();
@@ -56,30 +54,24 @@ const result = ref<null | DemandAnalysisResult>(null);
 const resultError = ref<null | { message: string; status?: number }>(null);
 // 回写失败必须可见：分析成功 ≠ 整体成功（inline 持久提示 + 可重试保存）
 const writeBackFailed = ref(false);
-const savedHint = ref('');
 
 // 人工修正的可编辑副本（专业优先级 / 地域增删）
 type MajorRow = MajorPreference & { editing?: boolean };
 const majors = ref<MajorRow[]>([]);
 const regions = ref<RegionPreference[]>([]);
-// ===== W14-1：候选维度偏好 + 脏标记 =====
+// ===== W16：候选维度偏好 v3（8 键，与后端 DimPrefSerializer 一一对应）=====
 interface DimPref {
   candidate_categories: string[];
-  education_level: string;
+  career_goal: null | string;
   other: string[];
-  planned_min: null | number;
+  school_category: string[];
+  school_level: string;
   school_nature: string[];
+  special_req: string[];
   tuition_max: null | number;
 }
 
-const dimPref = ref<DimPref>({
-  candidate_categories: [],
-  education_level: '',
-  other: [],
-  planned_min: null,
-  school_nature: [],
-  tuition_max: null,
-});
+const dimPref = ref<DimPref>(blankDim());
 const baseline = ref('');
 const formTick = ref(0); // 表单值非响应式，靠它触发 dirtyCount 重算
 /** W14-7：表单值同步镜像。formApi.getValues() 是 async，snapshot() 取到的是 Promise，必须靠这里兜住 */
@@ -93,10 +85,6 @@ const SCHOOL_NATURE_OPTIONS = [
   { label: '港澳合作', value: 'HM' },
   { label: '境外分校', value: 'OB' },
 ];
-const EDU_LEVEL_OPTIONS = [
-  { label: '本科', value: 'UG' },
-  { label: '专科', value: 'JC' },
-];
 // 招生类别：由 project_name 括号后缀派生，6 类与后端 BE-W14-3 口径一致（禁增删）
 const CANDIDATE_CATEGORY_OPTIONS = [
   { label: '高本贯通', value: '高本贯通' },
@@ -106,14 +94,19 @@ const CANDIDATE_CATEGORY_OPTIONS = [
   { label: '公费师范', value: '公费师范' },
   { label: '面向招生', value: '面向招生' },
 ];
+// 报考批次：按 BE-W16-1 §4.6，当前只开放专科批（BATCH_UG_ENABLED=False）⇒ UI 只读、不出下拉
+const BATCH_CODE = 'JC';
+const BATCH_TEXT = '专科批';
 
 function blankDim(): DimPref {
   return {
     candidate_categories: [],
-    education_level: '',
+    career_goal: null,
     other: [],
-    planned_min: null,
+    school_category: [],
+    school_level: BATCH_CODE,
     school_nature: [],
+    special_req: [],
     tuition_max: null,
   };
 }
@@ -157,18 +150,6 @@ watch(
   (n) => emit('update:dirty', n),
   { immediate: true },
 );
-
-function discardEdits() {
-  if (!baseline.value) return;
-  const a = JSON.parse(baseline.value);
-  void formApi.setValues({ notes: a.notes, raw_demand: a.raw }, false);
-  lastForm.value = { ...lastForm.value, notes: a.notes, raw_demand: a.raw };
-  dimPref.value = JSON.parse(JSON.stringify(a.dim ?? blankDim()));
-  majors.value = JSON.parse(JSON.stringify(a.majors ?? []));
-  regions.value = JSON.parse(JSON.stringify(a.regions ?? []));
-  formTick.value += 1;
-  message.info('已撤销未保存的修改');
-}
 
 // UAT-R3[一4]：偏好选项（专业名/省份/城市），一次拉取、失败静默（下拉退化为空态，不阻断 Tab）
 const prefOptions = ref<PreferenceOptions>({ majors: [], major_tree: [], major_tree_full: [], provinces: [], cities_by_province: {} });
@@ -276,16 +257,16 @@ async function applyProfile(p: null | StudentProfile, force = false) {
     rsn: x.rsn ?? '',
   }));
   const d = p.preferences?.dim_pref;
-  dimPref.value = d
-    ? {
-        candidate_categories: [...(d.candidate_categories ?? [])],
-        education_level: d.education_level ?? '',
-        other: [...(d.other ?? [])],
-        planned_min: d.planned_min ?? null,
-        school_nature: [...(d.school_nature ?? [])],
-        tuition_max: d.tuition_max ?? null,
-      }
-    : blankDim();
+  dimPref.value = {
+    candidate_categories: [...(d?.candidate_categories ?? [])],
+    career_goal: d?.career_goal ?? null,
+    other: [...(d?.other ?? [])],
+    school_category: [...(d?.school_category ?? [])],
+    school_level: d?.school_level ?? BATCH_CODE,
+    school_nature: [...(d?.school_nature ?? [])],
+    special_req: [...(d?.special_req ?? [])],
+    tuition_max: d?.tuition_max ?? null,
+  };
   captureBaseline();
 }
 
@@ -300,80 +281,69 @@ watch(
   },
 );
 
-const STRATEGY_TEXT: Record<string, string> = {
-  BT: '批量',
-  QW: '需求量化',
-  RULE: '规则',
-};
-
 function dash(v: unknown): string {
   return v == null || v === '' ? '—' : String(v);
 }
 
-const strategyLabel = computed(() => {
-  const r = result.value;
-  if (!r) return '—';
-  const s = String(r.strategy ?? r.metadata?.src ?? '');
-  return STRATEGY_TEXT[s] ?? s ?? '—';
-});
-
 const prefs = computed<any>(() => result.value ?? props.profile?.preferences ?? {});
 
-const schType = computed(() =>
-  getEnumLabel(SCHOOL_TYPE_OPTIONS, String(prefs.value.sch_type ?? '')),
-);
-const careerGoal = computed(() =>
-  getEnumLabel(CAREER_GOAL_OPTIONS, String(prefs.value.career_goal ?? '')),
-);
-
-const scoreReq = computed<any>(
-  () => result.value?.score_req ?? props.profile?.preferences?.score_req ?? null,
-);
-const specialReq = computed<string[]>(
-  () => result.value?.special_req ?? props.profile?.preferences?.special_req ?? [],
-);
-const constraintReq = computed<any>(
-  () => result.value?.constraint_req ?? props.profile?.preferences?.constraint_req ?? null,
-);
-// UAT-R6[(一)]：AI 分析结果缩略名规范化——特殊要求十码（源＝AI prompt 码表 v1/v2）
+// UAT-R6[(一)]：特殊要求十码（源＝AI prompt 码表 v3）
 const SPECIAL_REQ_TEXT: Record<string, string> = {
   PA: '包分配', HE: '好就业', HS: '工资高', ST: '稳定', PR: '体面',
   MI: '当兵', LI: '考编', PU: '公办', LF: '学费低', NH: '离家近',
 };
-// UAT-R6[(一)]：学费偏好三码
-const TUITION_PREF_TEXT: Record<string, string> = {
-  NA: '无要求', LF: '学费低', HT: '高学费',
-};
-const specialReqText = computed(() =>
-  specialReq.value.map((c) => SPECIAL_REQ_TEXT[c] ?? c).join('、'),
+const specialReqOptions = computed(() =>
+  Object.entries(SPECIAL_REQ_TEXT).map(([value, label]) => ({ label, value })),
 );
 
-/** 「其他」候选：结构化分析输出中不属于其余五项的枚举文本（有真实来源，不臆造） */
+/** 「其他」候选：AI 给出的特殊要求码中不属于已知十项的（有真实来源，不臆造） */
 const otherCandidates = computed(() => {
-  const out: string[] = [];
-  const prefs: any = result.value ?? props.profile?.preferences ?? {};
-  const known = new Set(['target_region_only', 'tuition_max', 'tuition_pref']);
-  const cr = prefs.constraint_req;
-  if (cr && typeof cr === 'object') {
-    for (const [k, v] of Object.entries(cr)) {
-      if (!known.has(k) && v != null && v !== '') out.push(String(v));
-    }
-  }
-  for (const c of (prefs.special_req ?? []) as string[]) {
-    if (!(c in SPECIAL_REQ_TEXT)) out.push(c);
-  }
-  return [...new Set(out)].map((t) => ({ label: t, value: t }));
+  const codes = dimPref.value.special_req ?? [];
+  return codes
+    .filter((c) => !(c in SPECIAL_REQ_TEXT))
+    .map((c) => ({ label: c, value: c }));
 });
 
-const tuitionPrefText = computed(() => {
-  const code = constraintReq.value?.tuition_pref;
-  return code ? (TUITION_PREF_TEXT[code] ?? code) : '';
+/** 候选维度偏好是否被填过（任一非空即算）——用于「执行 AI 分析」前的覆盖确认 */
+function hasManualDim(): boolean {
+  const d = dimPref.value;
+  return (
+    (d.candidate_categories?.length ?? 0) > 0 ||
+    (d.school_category?.length ?? 0) > 0 ||
+    (d.school_nature?.length ?? 0) > 0 ||
+    (d.special_req?.length ?? 0) > 0 ||
+    (d.other?.length ?? 0) > 0 ||
+    d.tuition_max != null ||
+    !!d.career_goal
+  );
+}
+
+/** 状态行四态：尚未分析 / AI 分析中… / 完成（时间·模型·耗时）/ 回写失败 */
+function clockOf(iso?: string): string {
+  const m = /T(\d{2}:\d{2})/.exec(String(iso ?? ''));
+  return m ? m[1]! : '—';
+}
+const dimStatusText = computed(() => {
+  if (analyzing.value) return 'AI 分析中…';
+  if (writeBackFailed.value) return '分析完成但回写失败，请重试';
+  const meta: any = result.value?.metadata ?? props.profile?.preferences?.metadata;
+  if (!meta?.time) return '尚未分析';
+  const parts = [`${result.value ? 'AI 分析完成' : '上次分析'} · ${clockOf(meta.time)}`];
+  if (meta.model) parts.push(String(meta.model));
+  if (typeof result.value?.duration === 'number') {
+    parts.push(`${result.value.duration.toFixed(1)}s`);
+  }
+  return parts.join(' · ');
 });
 const geoCities = computed<string[]>(() => props.profile?.geo_recommendations?.cities ?? []);
 const geoReason = computed<string>(() => props.profile?.geo_recommendations?.reason ?? '');
 
 const hasResult = computed(
-  () => result.value !== null || majors.value.length > 0 || regions.value.length > 0,
+  () =>
+    result.value !== null ||
+    majors.value.length > 0 ||
+    regions.value.length > 0 ||
+    hasManualDim(),
 );
 
 function extract400Message(e: any): string {
@@ -400,29 +370,45 @@ async function persistProfile(preferences: StudentProfile['preferences']) {
   await applyProfile(saved ?? merged, true);
 }
 
+/**
+ * 🔴 v3 契约：只提交 4 个顶层键。
+ *    禁止 `...base` 整包展开——分析响应里的 dropped / catalog_unverified /
+ *    strategy / duration 不是 preferences 字段，展开会把它们写进档案。
+ */
 function buildPreferences(): StudentProfile['preferences'] {
-  const base: any = result.value
-    ? { ...result.value }
-    : { ...(props.profile?.preferences ?? {}) };
+  const base: any = result.value ?? props.profile?.preferences ?? {};
   return {
-    ...base,
     major_preference: majors.value.map((m) => ({
       name: m.name,
       cat: m.cat ?? '',
+      conf: m.conf,
       lvl: m.lvl ?? '',
       pri: m.pri,
-      conf: m.conf,
       sub: m.sub ?? '',
     })),
     region_preference: regions.value.map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PR' })),
     dim_pref: { ...dimPref.value },
+    metadata: base.metadata ?? {},
   };
+}
+
+function confirmOverwriteDim(): Promise<boolean> {
+  return new Promise((resolve) => {
+    Modal.confirm({
+      cancelText: '取消',
+      content:
+        '执行 AI 分析会以本次分析结果整体替换「候选维度偏好」的当前内容（专业偏好与地域偏好也会按分析结果重建），手工填写的内容将丢失。是否继续？',
+      okText: '继续分析',
+      onCancel: () => resolve(false),
+      onOk: () => resolve(true),
+      title: '将覆盖当前候选维度偏好',
+    });
+  });
 }
 
 async function startAnalysis() {
   resultError.value = null;
   writeBackFailed.value = false;
-  savedHint.value = '';
   await formApi.validate();
   const values = await formApi.getValues();
   const t = String(values.raw_demand ?? '').trim();
@@ -430,10 +416,13 @@ async function startAnalysis() {
     message.warning('需求文本至少 5 个字符');
     return;
   }
+  // [5]：分析结果整体覆盖候选维度偏好，手工填过就先确认
+  if (hasManualDim() && !(await confirmOverwriteDim())) return;
   analyzing.value = true;
   try {
     const r = await demandAnalysis({
       admission_year: year.value,
+      batch: BATCH_CODE,
       student_id: props.studentId,
       text: t,
     });
@@ -446,7 +435,6 @@ async function startAnalysis() {
     }));
     // 🔴 分析成功后自动回写（打通「分析结果不进档案」断链）
     await persistProfile(buildPreferences());
-    savedHint.value = '分析完成，结果已回写考生档案';
     captureBaseline();
   } catch (e: any) {
     if (result.value) {
@@ -467,7 +455,6 @@ async function startAnalysis() {
 async function saveManualEdits() {
   saving.value = true;
   writeBackFailed.value = false;
-  savedHint.value = '';
   try {
     await formApi.validate();
     // W15-3：编辑中的行先自动确认粒度；仍未选出名称 ⇒ 阻止保存
@@ -484,9 +471,8 @@ async function saveManualEdits() {
       return;
     }
     await persistProfile(buildPreferences());
-    savedHint.value = '偏好修正已保存并回写档案';
     captureBaseline();
-    message.success('偏好修正已保存');
+    message.success('已保存到考生档案');
   } catch {
     // 全局 message.error 已由 request.ts 弹出，此处只做 inline 状态
     writeBackFailed.value = true;
@@ -649,13 +635,6 @@ function addGeoRegion(city: string) {
 
 <template>
   <div class="space-y-6">
-    <!-- W14-1：常驻保存栏（替换原来只在回写失败时出现的重试入口） -->
-    <div
-      v-if="savedHint"
-      class="rounded border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
-    >
-      {{ savedHint }}
-    </div>
     <div
       v-if="writeBackFailed"
       class="flex items-center gap-3 rounded border border-border bg-card px-3 py-2 text-sm text-card-foreground"
@@ -691,62 +670,31 @@ function addGeoRegion(city: string) {
           <span v-if="dirtyCount > 0" class="text-sm text-amber-600">
             有 {{ dirtyCount }} 处修改尚未保存
           </span>
-          <AButton :disabled="dirtyCount === 0" @click="discardEdits">撤销修改</AButton>
-          <AButton
-            :disabled="dirtyCount === 0"
-            :loading="saving"
-            type="primary"
-            @click="saveManualEdits"
-          >
-            保存偏好
-          </AButton>
           <AButton :loading="analyzing" type="primary" @click="startAnalysis">
             执行 AI 分析
           </AButton>
         </div>
       </div>
       <template v-if="hasResult">
-      <div class="mb-2 text-sm text-muted-foreground">
-        策略：{{ strategyLabel }}
-        <template v-if="result">
-          · 模型：{{ dash(result.metadata?.model) }}
-          · 耗时：{{ typeof result.duration === 'number' ? `${result.duration.toFixed(2)} 秒` : '—' }}
-        </template>
-      </div>
 
-      <ADescriptions :column="1" bordered size="middle">
-        <ADescriptionsItem label="学校类型">
-          <ATag v-if="prefs.sch_type" color="purple">{{ schType }}</ATag>
-          <span v-else>—</span>
-        </ADescriptionsItem>
-        <ADescriptionsItem label="职业目标">
-          <ATag v-if="prefs.career_goal" color="orange">{{ careerGoal }}</ATag>
-          <span v-else>—</span>
-        </ADescriptionsItem>
-        <ADescriptionsItem label="分数要求">
-          <template v-if="scoreReq">
-            期望 {{ dash(scoreReq.exp_score) }} / 位次 {{ dash(scoreReq.exp_rank) }}
-          </template>
-          <template v-else>—</template>
-        </ADescriptionsItem>
-        <ADescriptionsItem label="特殊要求">
-          <template v-if="specialReq.length > 0">{{ specialReqText }}</template>
-          <template v-else>无</template>
-        </ADescriptionsItem>
-        <ADescriptionsItem label="约束条件">
-          <template v-if="constraintReq">
-            {{ constraintReq.target_region_only ? '仅限目标地区 ' : '' }}
-            学费上限 {{ dash(constraintReq.tuition_max) }} {{ tuitionPrefText }}
-          </template>
-          <template v-else>—</template>
-        </ADescriptionsItem>
-      </ADescriptions>
-
-      <!-- ① 候选维度偏好（W14-1）：供候选池自动预选，不参与方案正文 -->
+      <!-- ① 候选维度偏好（v3）：以 AI 分析结果为底稿就地修改；本区单独保存 -->
       <div class="mt-4">
-        <h3 class="mb-2 text-sm font-semibold">
-          候选维度偏好
-        </h3>
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="flex flex-wrap items-center gap-2 text-sm font-semibold">
+            候选维度偏好
+            <span class="text-xs font-normal text-muted-foreground">
+              {{ dimStatusText }}
+            </span>
+          </h3>
+          <AButton
+            :disabled="dirtyCount === 0"
+            :loading="saving"
+            type="primary"
+            @click="saveManualEdits"
+          >
+            保存
+          </AButton>
+        </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           <div class="flex flex-col gap-1">
             <span class="text-xs text-muted-foreground">办学性质</span>
@@ -760,10 +708,21 @@ function addGeoRegion(city: string) {
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-xs text-muted-foreground">办学层次</span>
+            <span class="py-1 text-sm">
+              专科
+              <span class="ml-1 text-[10px] text-muted-foreground">本科批未开放</span>
+            </span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">
+              院校类别
+              <span class="ml-1 text-[10px] text-purple-600">仅参考</span>
+            </span>
             <ASelect
-              v-model:value="dimPref.education_level"
-              :options="EDU_LEVEL_OPTIONS"
+              v-model:value="dimPref.school_category"
+              :options="SCHOOL_CATEGORY_OPTIONS"
               allow-clear
+              mode="multiple"
               placeholder="不限"
             />
           </div>
@@ -790,16 +749,45 @@ function addGeoRegion(city: string) {
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-xs text-muted-foreground">
+              职业目标
+              <span class="ml-1 text-[10px] text-muted-foreground">报告口径</span>
+            </span>
+            <ASelect
+              v-model:value="dimPref.career_goal"
+              :options="CAREER_GOAL_OPTIONS"
+              allow-clear
+              placeholder="未识别"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">
+              特殊要求
+              <span class="ml-1 text-[10px] text-purple-600">仅参考</span>
+            </span>
+            <ASelect
+              v-model:value="dimPref.special_req"
+              :options="specialReqOptions"
+              allow-clear
+              mode="multiple"
+              placeholder="不限"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">
               其他
-              <span class="ml-1 text-[10px] text-purple-600">AI 兜底</span>
+              <span class="ml-1 text-[10px] text-purple-600">仅参考</span>
             </span>
             <ASelect
               v-model:value="dimPref.other"
               :options="otherCandidates"
               allow-clear
               mode="tags"
-              placeholder="不属于以上五项的自由偏好"
+              placeholder="不属于以上各项的自由偏好"
             />
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-foreground">报考批次</span>
+            <span class="py-1 text-sm">{{ BATCH_TEXT }}</span>
           </div>
         </div>
       </div>
