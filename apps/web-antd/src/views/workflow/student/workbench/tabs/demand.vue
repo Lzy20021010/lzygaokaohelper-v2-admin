@@ -164,8 +164,8 @@ function cityOptions(prv: string) {
 function filterOption(input: string, option: any) {
   return String(option?.label ?? '').toLowerCase().includes(input.toLowerCase());
 }
-// 缩略词→中文（后端 AI 写入的 lvl 码：EX 精确命中目录 / CA 大类展开 / KY 关键词规则）
-const MAJOR_LVL_TEXT: Record<string, string> = { CA: '大类展开', EX: '精确匹配', KY: '关键词匹配' };
+// 缩略词→中文（v3：lvl 只有三档，CA 大类 / SC 小类 / EX 专业）
+const MAJOR_LVL_TEXT: Record<string, string> = { CA: '大类', EX: '专业', SC: '小类' };
 function majorLvlText(lvl?: string) {
   return lvl ? (MAJOR_LVL_TEXT[lvl] ?? lvl) : '手动录入';
 }
@@ -512,18 +512,73 @@ function majorOptions(cat: string, sub?: string) {
       ?.subs.find((s) => s.name === sub)?.majors.map((n) => ({ label: n, value: n })) ?? []
   );
 }
-const SUB_BY_NAME = computed(() => {
-  const map: Record<string, string> = {};
-  for (const c of prefOptions.value.major_tree)
-    for (const s of c.subs) for (const n of s.majors) map[n] = s.name;
-  return map;
-});
+/**
+ * 次级文案由 lvl 唯一决定（v3 的 cat / sub 都是后端给的**名称**，直接用，不再查前端树）：
+ *   EX → 大类 · 小类   SC → 大类   CA → —（大类下无小类可言）
+ * 🔴 查不到就显示 —，禁止回退成大类代码（BE-W16-1 [3] 的原始缺陷就是这里回退出的代码）。
+ */
 function majorSubText(m: MajorPreference) {
-  return SUB_BY_NAME.value[m.name] ?? (m.cat ? dash(m.cat) : '—');
+  if (m.lvl === 'EX') return [m.cat, m.sub].filter(Boolean).join(' · ') || '—';
+  if (m.lvl === 'SC') return m.cat || '—';
+  return '—';
 }
 
 function removeMajor(index: number) {
   majors.value.splice(index, 1);
+}
+
+// ===== FE-W16-2：AI 未入库条目提示 =====
+/** 本次分析里被后端剔除的专业（reason 目前恒为 not_in_catalog） */
+const droppedList = computed(() => result.value?.dropped ?? []);
+const droppedText = computed(() =>
+  droppedList.value
+    .map((x) => String(x?.name ?? ''))
+    .filter(Boolean)
+    .join('、'),
+);
+
+// ===== FE-W16-2：行级脏判定与行内取消（取消只还原本行）=====
+function parseBaseline(): { majors: any[]; regions: any[] } {
+  try {
+    const b = JSON.parse(baseline.value);
+    return { majors: b?.majors ?? [], regions: b?.regions ?? [] };
+  } catch {
+    return { majors: [], regions: [] };
+  }
+}
+/** 行比较必须剔除 editing（它是 UI 态，不是数据） */
+function normalizeRow(row: any): string {
+  if (!row) return '';
+  const copy = { ...row };
+  delete copy.editing;
+  return JSON.stringify(copy);
+}
+function majorRowDirty(i: number): boolean {
+  const b = parseBaseline().majors[i];
+  if (!b) return true; // 新增行无基线 ⇒ 算脏
+  return normalizeRow(b) !== normalizeRow(majors.value[i]);
+}
+function regionRowDirty(i: number): boolean {
+  const b = parseBaseline().regions[i];
+  if (!b) return true;
+  return normalizeRow(b) !== normalizeRow(regions.value[i]);
+}
+/** 取消：既有行还原到基线；新增行直接移除 */
+function cancelMajor(i: number) {
+  const b = parseBaseline().majors[i];
+  if (!b) {
+    majors.value.splice(i, 1);
+    return;
+  }
+  majors.value.splice(i, 1, { ...b, editing: false });
+}
+function cancelRegion(i: number) {
+  const b = parseBaseline().regions[i];
+  if (!b) {
+    regions.value.splice(i, 1);
+    return;
+  }
+  regions.value.splice(i, 1, { ...b });
 }
 
 // ===== W14-1：树形展开 + 粒度推导 =====
@@ -828,7 +883,17 @@ function addGeoRegion(city: string) {
               controls-position="right"
               style="width: 72px"
             />
-            <span class="ml-auto flex gap-2">
+            <span class="ml-auto flex flex-wrap gap-2">
+              <AButton
+                :disabled="!regionRowDirty(i)"
+                :loading="saving"
+                @click="saveManualEdits()"
+              >
+                保存
+              </AButton>
+              <AButton :disabled="!regionRowDirty(i)" @click="cancelRegion(i)">
+                取消
+              </AButton>
               <AButton :disabled="i === 0" @click="moveRegion(i, -1)">↑</AButton>
               <AButton :disabled="i === regions.length - 1" @click="moveRegion(i, 1)">
                 ↓
@@ -874,6 +939,12 @@ function addGeoRegion(city: string) {
       <!-- ③ 专业偏好（W14-1）：树形上下级展示；粒度由条目 lvl 决定 -->
       <div class="mt-4">
         <h3 class="mb-2 text-sm font-semibold">专业偏好</h3>
+        <div
+          v-if="droppedList.length > 0"
+          class="mb-2 rounded border border-border bg-muted/40 px-3 py-2 text-xs text-amber-600"
+        >
+          以下 {{ droppedList.length }} 条专业不在当前专业库（仅专科）内，未导入：{{ droppedText }}
+        </div>
         <div class="divide-y divide-border rounded-lg border border-border">
           <div v-for="(m, i) in majors" :key="`${m.name}-${i}`">
             <div class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
@@ -902,13 +973,11 @@ function addGeoRegion(city: string) {
                   style="width: 220px"
                   @change="() => onPickMajor(m)"
                 />
-                <AButton size="small" type="primary" @click="confirmMajor(m)">确定</AButton>
               </template>
               <template v-else>
                 <AButton
                   v-if="hasChildren(m)"
                   type="text"
-                  size="small"
                   class="px-1"
                   @click="toggleExpand(m)"
                 >
@@ -916,7 +985,7 @@ function addGeoRegion(city: string) {
                 </AButton>
                 <span v-else class="w-[22px]"></span>
                 <ATag :color="m.lvl === 'CA' ? 'blue' : 'default'">
-                  {{ m.lvl === 'CA' ? '大类' : m.lvl === 'SC' ? '小类' : '专业' }}
+                  {{ majorLvlText(m.lvl) }}
                 </ATag>
                 <span class="font-medium">{{ m.name }}</span>
                 <span class="text-xs text-muted-foreground">{{ majorSubText(m) }}</span>
@@ -928,13 +997,29 @@ function addGeoRegion(city: string) {
                 controls-position="right"
                 style="width: 72px"
               />
-              <span class="ml-auto flex gap-2">
-                <AButton v-if="!m.editing" size="small" @click="m.editing = true">改</AButton>
-                <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
-                <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">
-                  ↓
-                </AButton>
-                <AButton danger @click="removeMajor(i)">删</AButton>
+              <span class="ml-auto flex flex-wrap gap-2">
+                <template v-if="m.editing">
+                  <AButton type="primary" @click="confirmMajor(m)">确定</AButton>
+                  <AButton @click="cancelMajor(i)">取消</AButton>
+                </template>
+                <template v-else>
+                  <AButton @click="m.editing = true">改</AButton>
+                  <AButton
+                    :disabled="!majorRowDirty(i)"
+                    :loading="saving"
+                    @click="saveManualEdits()"
+                  >
+                    保存
+                  </AButton>
+                  <AButton :disabled="!majorRowDirty(i)" @click="cancelMajor(i)">
+                    取消
+                  </AButton>
+                  <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
+                  <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">
+                    ↓
+                  </AButton>
+                  <AButton danger @click="removeMajor(i)">删</AButton>
+                </template>
               </span>
             </div>
             <!-- 展开区：纯展示，不产生新条目 -->
