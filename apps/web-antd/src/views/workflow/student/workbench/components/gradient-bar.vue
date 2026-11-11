@@ -61,9 +61,6 @@ const warns = computed(() => {
         尚未填入志愿（0/40）
       </div>
     </div>
-    <div class="mt-1.5 flex items-center gap-2 text-sm text-muted-foreground">
-      档位＝当年实际，参考位次＝前一年折算
-    </div>
     <div
       v-for="(w, i) in warns"
       :key="i"

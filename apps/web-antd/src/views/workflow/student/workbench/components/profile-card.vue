@@ -45,10 +45,11 @@ const fmt = (v: unknown) =>
 const items = computed(() => {
   const s = props.student;
   if (!s) return [];
+  const isVe = s.exam_type === 'VE';
   const list = [
     { k: '届次', v: fmt(s.admission_year) },
     { k: '考生类别', v: getEnumLabel(CANDIDATE_TYPE_OPTIONS, s.candidate_type) },
-    { k: '再选科目', v: optionalSubjectsText.value },
+    ...(isVe ? [] : [{ k: '再选科目', v: optionalSubjectsText.value }]),
     { k: '分数', v: fmt(s.score) },
     { k: '位次', v: fmt(s.rank) },
   ];

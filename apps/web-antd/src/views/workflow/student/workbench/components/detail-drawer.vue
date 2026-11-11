@@ -15,7 +15,7 @@ import {
 
 import { useVbenDrawer } from '@vben/common-ui';
 
-const props = defineProps<{ item: null | RankRecommendItem; open: boolean }>();
+const props = defineProps<{ isVe?: boolean; item: null | RankRecommendItem; open: boolean }>();
 const emit = defineEmits<{ (e: 'update:open', v: boolean): void }>();
 
 const [Drawer, drawerApi] = useVbenDrawer({
@@ -77,15 +77,13 @@ const onlyOneYear = computed(() => {
 function dash(v: unknown) {
   return v == null || v === '' ? '—' : String(v);
 }
-
-const extra = computed<any>(() => (props.item as any) ?? {});
 </script>
 
 <template>
   <Drawer>
     <template v-if="props.item">
       <div class="mb-4">
-        <div class="mb-2 font-semibold">三年走势（位次，条越长位次越靠前）</div>
+        <div class="mb-2 font-semibold">三年走势</div>
         <div v-if="onlyOneYear" class="mb-1.5 text-sm text-yellow-600">仅 {{ onlyOneYear }} 年数据</div>
         <div v-for="(h, i) in history" :key="i" class="mb-1 flex items-center gap-2 text-sm">
           <span class="w-10">{{ h.year ?? '—' }}</span>
@@ -103,44 +101,29 @@ const extra = computed<any>(() => (props.item as any) ?? {});
           </span>
         </div>
         <div v-if="history.length === 0" class="text-sm text-muted-foreground">
-          无走势数据（关键词通道行不含三年历史）
+          无走势数据
         </div>
       </div>
 
       <ADescriptions :column="1" bordered size="small">
-        <ADescriptionsItem label="院校">
-          {{ dash(props.item.university?.name) }}
-          （{{ dash(props.item.university?.education_level) }} ·
-          {{ dash(props.item.university?.school_nature) }} ·
-          {{ dash(props.item.university?.region) }}
-          {{ dash(props.item.university?.city) }}）
-        </ADescriptionsItem>
-        <ADescriptionsItem label="专业">
-          {{ dash(props.item.major?.name) }}
-        </ADescriptionsItem>
-        <ADescriptionsItem label="专业方向">{{ dash(props.item.major?.direction) }}</ADescriptionsItem>
-        <ADescriptionsItem label="目标区域">{{ dash(props.item.major?.target_region) }}</ADescriptionsItem>
+        <ADescriptionsItem label="学校名称">{{ dash(props.item.university?.name) }}</ADescriptionsItem>
+        <ADescriptionsItem label="办学层次">{{ dash(props.item.university?.education_level) }}</ADescriptionsItem>
+        <ADescriptionsItem label="办学性质">{{ dash(props.item.university?.school_nature) }}</ADescriptionsItem>
+        <ADescriptionsItem label="所在地区">{{ dash(props.item.university?.region) }}</ADescriptionsItem>
+        <ADescriptionsItem label="所在城市">{{ dash(props.item.university?.city) }}</ADescriptionsItem>
+        <ADescriptionsItem label="招生专业名称">{{ dash(props.item.major?.name) }}</ADescriptionsItem>
+        <ADescriptionsItem label="招生专业方向">{{ dash(props.item.major?.direction) }}</ADescriptionsItem>
+        <ADescriptionsItem label="面向（定向）地区">{{ dash(props.item.major?.target_region) }}</ADescriptionsItem>
         <ADescriptionsItem label="考生类别">{{ dash(props.item.major?.candidate_type_display) }}</ADescriptionsItem>
-        <ADescriptionsItem label="招生代码">{{ dash(props.item.project_code) }}</ADescriptionsItem>
-        <ADescriptionsItem label="招生项目名称">{{ dash(props.item.project_name) }}</ADescriptionsItem>
-        <ADescriptionsItem label="专业代码">{{ dash(props.item.major_code) }}</ADescriptionsItem>
-        <ADescriptionsItem label="当年计划/学费">
-          {{ dash(props.item.latest?.planned_enrollment) }} /
-          {{ dash(props.item.latest?.tuition_fee) }}
-        </ADescriptionsItem>
-        <ADescriptionsItem label="前一年最低分/投档位次">
-          {{ dash(props.item.prev_year?.lowest_score) }} /
-          {{ dash(props.item.prev_year?.admission_rank) }}
-        </ADescriptionsItem>
-        <ADescriptionsItem label="参考位次">{{ dash(props.item.ref_rank) }}</ADescriptionsItem>
-        <ADescriptionsItem label="走势年数">{{ dash(extra.hist_years_used ?? history.length) }}</ADescriptionsItem>
-        <ADescriptionsItem label="置信度">{{ dash(extra.confidence) }}</ADescriptionsItem>
-        <ADescriptionsItem label="数据来源">{{ dash(extra.source ?? 'rank-recommend 位次通道') }}</ADescriptionsItem>
+        <ADescriptionsItem label="招生院校（项目）代码">{{ dash(props.item.project_code) }}</ADescriptionsItem>
+        <ADescriptionsItem label="招生院校（项目）名称">{{ dash(props.item.project_name) }}</ADescriptionsItem>
+        <ADescriptionsItem label="招生专业代码">{{ dash(props.item.major_code) }}</ADescriptionsItem>
+        <ADescriptionsItem label="计划人数">{{ dash(props.item.latest?.planned_enrollment) }}</ADescriptionsItem>
+        <ADescriptionsItem label="收费标准">{{ dash(props.item.latest?.tuition_fee) }}</ADescriptionsItem>
+        <ADescriptionsItem label="最低分">{{ dash(props.item.prev_year?.lowest_score) }}</ADescriptionsItem>
+        <ADescriptionsItem label="投档位次">{{ dash(props.item.prev_year?.admission_rank) }}</ADescriptionsItem>
+        <ADescriptionsItem v-if="!props.isVe" label="参考位次">{{ dash(props.item.ref_rank) }}</ADescriptionsItem>
       </ADescriptions>
-
-      <div class="mt-3 text-sm text-muted-foreground">
-        档位＝当年实际，参考位次＝前一年折算，两者可能不一致（正常现象）。
-      </div>
     </template>
   </Drawer>
 </template>

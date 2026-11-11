@@ -32,7 +32,6 @@ import { createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow
 
 import CandidateModal from '../components/candidate-modal.vue';
 import DetailDrawer from '../components/detail-drawer.vue';
-import FavoritePanel from '../components/favorite-panel.vue';
 import GradientBar from '../components/gradient-bar.vue';
 import PlanDetailDrawer from '../components/plan-detail-drawer.vue';
 import PlanSavedTable from '../components/plan-saved-table.vue';
@@ -289,6 +288,8 @@ function prefillFrom(p: null | StudentProfile): RankRecommendFilters {
 }
 
 const prefill = computed(() => prefillFrom(props.profile));
+/** [4] VE 判定：profile 运行时携带 Student 字段（StudentProfile 类型未声明 exam_type，此处窄化读取） */
+const isVeStudent = computed(() => (props.profile as any)?.exam_type === 'VE');
 const favoriteKeys = computed(() =>
   favorites.value.map((f) => f.admission_data_id).filter((x) => x > 0),
 );
@@ -359,7 +360,7 @@ const volunteerCounts = computed(() => {
 });
 
 // ===== 持久化行结构（与 volunteer-table 的 toRow 同构；W3 词预告「W4 给统一抽取口径」，
-//       但本笔改动面仅 plan.vue + favorite-panel.vue，S1 恰好 2 行，无法就地统一——已回执上报） =====
+//       但本笔改动面仅 plan.vue + 收藏面板，S1 恰好 2 行，无法就地统一——已回执上报） =====
 /** AI 初稿的 major_code 是 `project_code + major_code` 拼接串（PlanGenerator.py:1206 产出）；
  *  schema 统一迁移前按前缀剥离取短码，避免「专业代码」列显示 7 位（如 8329004 → 004）。 */
 function pickMajorCode(raw: unknown, projectCode: unknown): null | string {
@@ -838,21 +839,11 @@ function applyExample(t: string) {
 }
 
 // ===== 收藏 =====
-function removeFavorite(index: number) {
-  favorites.value.splice(index, 1);
-}
-
-/** 收藏 → 志愿表（第二入口回流，同样去重+40 上限） */
-function favoriteToPlan(item: RankRecommendItem) {
-  if (volunteers.value.some((v) => v.admission_data_id === item.admission_data_id)) {
-    addHint.value = '该行已在志愿表中';
-    return;
-  }
-  if (volunteers.value.length >= MAX_VOLUNTEERS) {
-    addHint.value = `已达 ${MAX_VOLUNTEERS} 上限`;
-    return;
-  }
-  volunteers.value.push(item);
+function removeFavorite(item: RankRecommendItem) {
+  const idx = favorites.value.findIndex(
+    (f) => f.admission_data_id === item.admission_data_id,
+  );
+  if (idx >= 0) favorites.value.splice(idx, 1);
 }
 </script>
 
@@ -923,6 +914,7 @@ function favoriteToPlan(item: RankRecommendItem) {
         冲 {{ volunteerCounts.rush }} · 稳 {{ volunteerCounts.stable }} ·
         保 {{ volunteerCounts.safe }} · 垫 {{ volunteerCounts.pillow }}
       </span>
+      <span v-if="addHint" class="text-sm text-muted-foreground">{{ addHint }}</span>
       <span class="ml-auto flex flex-wrap items-center gap-2">
         <AButton danger type="primary" :loading="aiGenerating" @click="aiOneClickFill">AI 一键填报</AButton>
         <AButton class="!border-success !bg-success !text-white" @click="poolOpen = true">
@@ -935,8 +927,6 @@ function favoriteToPlan(item: RankRecommendItem) {
         </ATooltip>
       </span>
     </div>
-
-    <div v-if="addHint" class="rounded-md border border-success/40 bg-success/10 px-2.5 py-1.5 text-sm text-success">{{ addHint }}</div>
 
     <!-- B 方案 FE-2：参考依据漂移提示（只在 drifted 时出现，未迁移方案不显示） -->
     <AAlert
@@ -961,6 +951,8 @@ function favoriteToPlan(item: RankRecommendItem) {
       </template>
     </AAlert>
 
+    <GradientBar :counts="volunteerCounts" />
+
     <VolunteerTable
       :data-year="dataYear"
       :items="volunteers"
@@ -969,25 +961,19 @@ function favoriteToPlan(item: RankRecommendItem) {
       @remove="removeRow"
     />
 
-    <GradientBar :counts="volunteerCounts" />
-
-    <FavoritePanel
-      :favorites="favorites"
-      @add-to-plan="favoriteToPlan"
-      @remove="removeFavorite"
-    />
-
     <CandidateModal
       v-model:open="poolOpen"
       :favorite-keys="favoriteKeys"
+      :favorites="favorites"
       :prefill="prefill"
       :student-id="studentId"
       @commit="onPoolCommit"
       @favorite="onPoolFavorite"
       @loaded="onPoolLoaded"
+      @remove-favorite="removeFavorite"
     />
 
-    <DetailDrawer v-model:open="drawerOpen" :item="drawerItem" />
+    <DetailDrawer v-model:open="drawerOpen" :is-ve="isVeStudent" :item="drawerItem" />
 
     <PlanVersionsModal
       v-model:open="versionsOpen"

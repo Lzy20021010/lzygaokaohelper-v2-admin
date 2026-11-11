@@ -21,11 +21,11 @@ import { computed, ref, watch } from 'vue';
 
 import {
   Button as AButton,
-  Input as AInput,
   Segmented as ASegmented,
   TabPane as ATabPane,
   Tabs as ATabs,
   Tag as ATag,
+  Textarea as ATextarea,
 } from 'ant-design-vue';
 
 import { useVbenModal } from '@vben/common-ui';
@@ -41,6 +41,8 @@ import { isHighTuition } from '../constants';
 const props = defineProps<{
   /** 已收藏条目的 admission_data_id（用于 ★/☆ 回显） */
   favoriteKeys?: number[];
+  /** 收藏 Tab 数据源，默认 [] */
+  favorites?: RankRecommendItem[];
   /** 由 plan.vue 计算的自动预选条件（地域偏好反推 + 候选维度偏好） */
   prefill?: RankRecommendFilters;
   studentId: number;
@@ -51,6 +53,7 @@ const emit = defineEmits<{
   (e: 'commit', picked: RankRecommendItem[]): void;
   (e: 'favorite', item: RankRecommendItem): void;
   (e: 'loaded', meta: { bandCounts?: any; dataYear: number }): void;
+  (e: 'remove-favorite', item: RankRecommendItem): void;
   (e: 'update:open', v: boolean): void;
 }>();
 
@@ -66,7 +69,7 @@ const filters = ref<RankRecommendFilters>({});
 const resp = ref<null | RankRecommendResponse>(null);
 const loading = ref(false);
 const fetchError = ref('');
-const activeMode = ref<'filter' | 'rag'>('filter');
+const activeMode = ref<'favorite' | 'filter' | 'rag'>('filter');
 const options = ref<FilterOptions | null>(null);
 
 const dataYear = computed(() => resp.value?.data_year ?? new Date().getFullYear() - 1);
@@ -430,12 +433,18 @@ function togglePick(row: CandRow) {
   picked.value = map;
 }
 
-function clearPicked() {
-  picked.value = new Map();
+/** 收藏项的统一 key（与候选行 key 口径一致：admission_data_id，number） */
+function favoriteKeyOf(f: RankRecommendItem) {
+  return Number(f.admission_data_id ?? 0);
 }
-function commitNow() {
-  emit('commit', [...picked.value.values()]);
-  picked.value = new Map();
+
+function togglePickFavorite(f: RankRecommendItem) {
+  const key = favoriteKeyOf(f);
+  if (!key) return;
+  const map = new Map(picked.value);
+  if (map.has(key)) map.delete(key);
+  else map.set(key, f);
+  picked.value = map;
 }
 
 async function doSearch() {
@@ -488,15 +497,20 @@ function afterOpenChange(v: boolean) {
         </div>
       </ATabPane>
       <ATabPane key="rag" tab="RAG 智能检索">
-        <div class="mb-2 flex items-center gap-2">
-          <AInput
+        <div class="mb-2 flex items-start gap-2">
+          <ATextarea
             v-model:value="keyword"
+            :auto-size="{ minRows: 2, maxRows: 4 }"
             allow-clear
+            class="flex-1"
             placeholder="一句话描述想找的院校专业（语义检索）"
-            style="width: 420px"
-            @press-enter="doSearch"
           />
-          <AButton :loading="searching" @click="doSearch">检索</AButton>
+          <AButton :loading="searching" type="primary" @click="doSearch">检索</AButton>
+        </div>
+      </ATabPane>
+      <ATabPane key="favorite" :tab="`收藏（${props.favorites?.length ?? 0}）`">
+        <div class="text-sm text-muted-foreground">
+          反复比对用；加入志愿表与候选池同一路径（关闭弹窗时统一提交）。
         </div>
       </ATabPane>
     </ATabs>
@@ -538,6 +552,7 @@ function afterOpenChange(v: boolean) {
           <span v-if="!isVE">最低分</span>
           <span v-if="!isVE">参考位次</span>
         </div>
+        <template v-if="activeMode !== 'favorite'">
         <div
           v-for="c in displayRows"
           :key="c.key"
@@ -582,20 +597,55 @@ function afterOpenChange(v: boolean) {
             </AButton>
           </span>
         </div>
-        <div v-if="displayRows.length === 0" class="p-6 text-center text-muted-foreground">
-          当前档位暂无候选——调整上方筛选条件后点「打开候选池」重新拉取。
+        </template>
+        <template v-if="activeMode === 'favorite'">
+          <div
+            v-for="(f, i) in (props.favorites ?? [])"
+            :key="f.admission_data_id ?? i"
+            :class="['grid', GRID_COLS, 'items-center gap-1.5 border-b border-border px-2 py-1 text-center text-sm']"
+          >
+            <span>
+              <ATag v-if="BAND_META[f.suggest_band ?? '']" :color="BAND_META[f.suggest_band ?? ''].color" class="m-0 text-white">
+                {{ BAND_META[f.suggest_band ?? ''].text }}
+              </ATag>
+              <template v-else>—</template>
+            </span>
+            <span>{{ f.project_code || '—' }}</span>
+            <span :title="f.project_name ?? ''">{{ f.project_name || '—' }}</span>
+            <span>—</span>
+            <span :title="f.major?.name ?? ''">{{ f.major?.name || f.university?.name || '—' }}</span>
+            <span>—</span>
+            <span>—</span>
+            <span>—</span>
+            <span>—</span>
+            <span>—</span>
+            <span>{{ f.prev_year?.admission_rank ?? '—' }}</span>
+            <span v-if="!isVE">{{ f.ref_score ?? '—' }}</span>
+            <span v-if="!isVE">{{ f.ref_rank ?? '—' }}</span>
+            <span>—</span>
+            <span class="flex items-center justify-center gap-1">
+              <AButton size="small" type="text" @click="emit('remove-favorite', f)">★</AButton>
+              <AButton
+                :type="isPicked(favoriteKeyOf(f)) ? 'default' : 'primary'"
+                size="small"
+                @click="togglePickFavorite(f)"
+              >
+                {{ isPicked(favoriteKeyOf(f)) ? '已加' : '加入' }}
+              </AButton>
+            </span>
+          </div>
+        </template>
+        <div
+          v-if="
+            activeMode === 'favorite'
+              ? (props.favorites?.length ?? 0) === 0
+              : displayRows.length === 0
+          "
+          class="p-6 text-center text-muted-foreground"
+        >
+          {{ activeMode === 'favorite' ? '暂无收藏——在候选池行内点 ☆ 即可收藏' : '当前档位暂无候选——调整上方筛选条件后重新查询' }}
         </div>
       </div>
-    </div>
-    <div class="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-2 text-sm">
-      <span>已选 <b class="text-primary">{{ picked.size }}</b> 项</span>
-      <span class="text-muted-foreground">共 {{ displayRows.length }} 条（当前列表）</span>
-      <span class="ml-auto flex gap-2">
-        <AButton @click="clearPicked">清空选择</AButton>
-        <AButton type="primary" :disabled="picked.size === 0" @click="commitNow">
-          加入志愿表（{{ picked.size }}）
-        </AButton>
-      </span>
     </div>
   </Modal>
 </template>
