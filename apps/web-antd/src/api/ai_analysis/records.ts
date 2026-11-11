@@ -16,8 +16,8 @@ export interface AnalysisRecordSummary {
   school_nature?: null | string[];
   /** v3：办学层次（来自 dim_pref.school_level） */
   school_level?: null | string;
-  /** v3：职业目标（来自 dim_pref.career_goal） */
-  career_goal?: null | string;
+  /** v3：职业目标（来自 dim_pref.career_goal，可多选） */
+  career_goal?: null | string[];
 }
 
 export interface AnalysisRecord {

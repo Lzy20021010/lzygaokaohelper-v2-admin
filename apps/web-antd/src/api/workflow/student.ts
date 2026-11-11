@@ -83,7 +83,7 @@ export interface StudentProfile {
      */
     dim_pref?: {
       candidate_categories?: string[];
-      career_goal?: null | string;
+      career_goal?: string[];
       other?: string[];
       school_category?: string[];
       school_level?: string;

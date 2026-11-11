@@ -67,7 +67,8 @@ const regionEditing = ref<null | number>(null);
 // ===== W16：候选维度偏好 v3（8 键，与后端 DimPrefSerializer 一一对应）=====
 interface DimPref {
   candidate_categories: string[];
-  career_goal: null | string;
+  /** 职业目标（报告口径参考，可多选） */
+  career_goal: string[];
   other: string[];
   school_category: string[];
   school_level: null | string;
@@ -75,6 +76,20 @@ interface DimPref {
   special_req: string[];
   tuition_max: null | number;
 }
+
+// UAT-R6[(一)]：特殊要求七码（PU/LF/NH 已由办学性质/学费上限/地域偏好承载，前端不再展示）
+const SPECIAL_REQ_TEXT: Record<string, string> = {
+  PA: '包分配', HE: '好就业', HS: '工资高', ST: '稳定', PR: '体面',
+  MI: '当兵', LI: '考编',
+};
+
+/**
+ * 后端码集里前端不展示的码（UAT-R6：PU/LF/NH 已由办学性质/学费上限/地域偏好承载）。
+ * 注：LF/NH 已由 BE-W17-4 从后端码表裁掉并迁移存量，此后通常只剩 PU。
+ * 🔴 禁止静默丢弃：LF『学费低』在 tuition_max 为空时无其它控件承载（id18 即此情形），
+ *    洗掉会永久丢失该信号 ⇒ 回填时抽出暂存，保存时原样带回。
+ */
+const suppressedSpecial = ref<string[]>([]);
 
 const dimPref = ref<DimPref>(blankDim());
 const baseline = ref('');
@@ -107,10 +122,16 @@ const CANDIDATE_CATEGORY_OPTIONS = [
 // 分析请求固定批次码：按 BE-W16-1 §4.6，当前只开放专科批（BATCH_UG_ENABLED=False），非 JC 会 400
 const BATCH_CODE = 'JC';
 
+/** 职业目标读兼容：旧档案是单值字符串（或 null），新契约是数组；写一律数组 */
+function asCareerList(v: unknown): string[] {
+  if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string');
+  return typeof v === 'string' && v ? [v] : [];
+}
+
 function blankDim(): DimPref {
   return {
     candidate_categories: [],
-    career_goal: null,
+    career_goal: [],
     other: [],
     school_category: [],
     school_level: null,
@@ -266,14 +287,19 @@ async function applyProfile(p: null | StudentProfile, force = false) {
     rsn: x.rsn ?? '',
   }));
   const d = p.preferences?.dim_pref;
+  const rawSpecial = [...(d?.special_req ?? [])];
+  suppressedSpecial.value = rawSpecial.filter((c) => !(c in SPECIAL_REQ_TEXT));
   dimPref.value = {
     candidate_categories: [...(d?.candidate_categories ?? [])],
-    career_goal: d?.career_goal ?? null,
+    career_goal: asCareerList(d?.career_goal),
     other: [...(d?.other ?? [])],
     school_category: [...(d?.school_category ?? [])],
-    school_level: null,
+    // 🔴 回填库值：'不默认专科' 指『无值时不臆造』，不是『有值也不显示』。
+    //    硬置 null 会让 buildPreferences 把库里 'JC' 覆盖成 null（静默数据破坏）。
+    school_level:
+      d?.school_level === 'UG' || d?.school_level === 'JC' ? d.school_level : null,
     school_nature: [...(d?.school_nature ?? [])],
-    special_req: [...(d?.special_req ?? [])],
+    special_req: rawSpecial.filter((c) => c in SPECIAL_REQ_TEXT),
     tuition_max: d?.tuition_max ?? null,
   };
   captureBaseline();
@@ -296,22 +322,12 @@ function dash(v: unknown): string {
 
 const prefs = computed<any>(() => result.value ?? props.profile?.preferences ?? {});
 
-// UAT-R6[(一)]：特殊要求七码（PU/LF/NH 已由办学性质/学费上限/地域偏好承载，前端不再展示）
-const SPECIAL_REQ_TEXT: Record<string, string> = {
-  PA: '包分配', HE: '好就业', HS: '工资高', ST: '稳定', PR: '体面',
-  MI: '当兵', LI: '考编',
-};
 const specialReqOptions = computed(() =>
   Object.entries(SPECIAL_REQ_TEXT).map(([value, label]) => ({ label, value })),
 );
 
-/** 「其他」候选：AI 给出的特殊要求码中不属于已知十项的（有真实来源，不臆造） */
-const otherCandidates = computed(() => {
-  const codes = dimPref.value.special_req ?? [];
-  return codes
-    .filter((c) => !(c in SPECIAL_REQ_TEXT))
-    .map((c) => ({ label: c, value: c }));
-});
+/** 「其他」为 tags 自由输入，不提供候选；历史未知码由 suppressedSpecial 兜住，禁作为候选回流 */
+const OTHER_OPTIONS: Array<{ label: string; value: string }> = [];
 
 /** 候选维度偏好是否被填过（任一非空即算）——用于「执行 AI 分析」前的覆盖确认 */
 function hasManualDim(): boolean {
@@ -323,7 +339,7 @@ function hasManualDim(): boolean {
     (d.special_req?.length ?? 0) > 0 ||
     (d.other?.length ?? 0) > 0 ||
     d.tuition_max != null ||
-    !!d.career_goal
+    (d.career_goal?.length ?? 0) > 0
   );
 }
 
@@ -416,7 +432,11 @@ function buildPreferences(): StudentProfile['preferences'] {
       sub: m.sub ?? '',
     })),
     region_preference: regions.value.map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PR' })),
-    dim_pref: { ...dimPref.value },
+    dim_pref: {
+      ...dimPref.value,
+      // 隐藏码回带：可选码在前、暂存码在后（属预期归一，下游 QwenAnalyzer 只做 join，不依赖顺序）
+      special_req: [...dimPref.value.special_req, ...suppressedSpecial.value],
+    },
     metadata: base.metadata ?? {},
   };
 }
@@ -820,14 +840,6 @@ function addGeoRegion(city: string) {
               {{ dimStatusText }}
             </span>
           </h3>
-          <AButton
-            :disabled="dirtyCount === 0"
-            :loading="saving"
-            type="primary"
-            @click="saveManualEdits"
-          >
-            保存
-          </AButton>
         </div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           <div class="flex flex-col gap-1">
@@ -886,7 +898,8 @@ function addGeoRegion(city: string) {
               v-model:value="dimPref.career_goal"
               :options="CAREER_GOAL_OPTIONS"
               allow-clear
-              placeholder="未识别"
+              mode="multiple"
+              placeholder="不限"
             />
           </div>
           <div class="flex flex-col gap-1">
@@ -903,12 +916,22 @@ function addGeoRegion(city: string) {
             <span class="text-xs text-muted-foreground">其他</span>
             <ASelect
               v-model:value="dimPref.other"
-              :options="otherCandidates"
+              :options="OTHER_OPTIONS"
               allow-clear
               mode="tags"
               placeholder="不属于以上各项的自由偏好"
             />
           </div>
+        </div>
+        <div class="mt-3 flex justify-end">
+          <AButton
+            :disabled="dirtyCount === 0"
+            :loading="saving"
+            type="primary"
+            @click="saveManualEdits"
+          >
+            保存
+          </AButton>
         </div>
       </div>
 

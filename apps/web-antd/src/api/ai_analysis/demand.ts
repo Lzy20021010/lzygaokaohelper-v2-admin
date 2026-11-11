@@ -50,8 +50,8 @@ export interface DimPref {
   candidate_categories: string[];
   /** 收费标准上限（元/年，进候选池） */
   tuition_max: number | null;
-  /** 职业目标（报告口径参考） */
-  career_goal: string | null;
+  /** 职业目标（报告口径参考，可多选） */
+  career_goal: string[];
   /** 特殊要求（仅参考，不进候选池） */
   special_req: string[];
   /** 其他（仅参考，不进候选池） */

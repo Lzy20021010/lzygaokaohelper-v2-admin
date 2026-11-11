@@ -69,8 +69,12 @@ const tuitionMax = computed(() => {
   return typeof n === 'number' ? `¥${n.toLocaleString()} 以内` : DASH;
 });
 const careerGoal = computed(() => {
-  const v = (prefs.value as any)?.dim_pref?.career_goal;
-  return v ? getEnumLabel(CAREER_GOAL_OPTIONS, String(v)) : DASH;
+  // BE-W17-4：career_goal 改数组；读兼容旧字符串
+  const raw = (prefs.value as any)?.dim_pref?.career_goal;
+  const codes: string[] = Array.isArray(raw) ? raw : raw ? [String(raw)] : [];
+  return codes.length > 0
+    ? codes.map((c) => getEnumLabel(CAREER_GOAL_OPTIONS, c)).join('、')
+    : DASH;
 });
 const hasDemand = computed(
   () => majorTop3.value.length > 0 || regionTop3.value.length > 0,
