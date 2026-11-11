@@ -49,7 +49,19 @@ const profile = ref<null | StudentProfile>(null);
 const plans = ref<Plan[]>([]);
 const progress = ref<null | StudentProgress>(null);
 
-const activeTab = ref('overview');
+/** 刷新/重进工作台时保持原 Tab（按考生分键，切考生不串味） */
+function readStoredTab(studentId: number): string {
+  try {
+    const raw = sessionStorage.getItem(`wb_active_tab_${studentId}`);
+    return raw && ['delivery', 'demand', 'overview', 'plan', 'report'].includes(raw)
+      ? raw
+      : 'overview';
+  } catch {
+    return 'overview';
+  }
+}
+
+const activeTab = ref(readStoredTab(studentId.value));
 
 /** 需求 Tab 的未保存改动数，由 DemandTab 经 update:dirty 上报 */
 const demandDirty = ref(0);
@@ -64,6 +76,11 @@ function onTabChange(key: string) {
     return;
   }
   activeTab.value = key;
+  try {
+    sessionStorage.setItem(`wb_active_tab_${studentId.value}`, key);
+  } catch {
+    /* 隐私模式等写入失败不影响功能 */
+  }
 }
 
 /**

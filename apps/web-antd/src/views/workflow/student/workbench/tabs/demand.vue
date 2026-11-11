@@ -59,13 +59,15 @@ const writeBackFailed = ref(false);
 type MajorRow = MajorPreference & { editing?: boolean };
 const majors = ref<MajorRow[]>([]);
 const regions = ref<RegionPreference[]>([]);
+/** 地域偏好当前处于编辑态的行索引（null＝无）。与专业偏好的 m.editing 同一节奏，但不污染 RegionPreference 类型 */
+const regionEditing = ref<null | number>(null);
 // ===== W16：候选维度偏好 v3（8 键，与后端 DimPrefSerializer 一一对应）=====
 interface DimPref {
   candidate_categories: string[];
   career_goal: null | string;
   other: string[];
   school_category: string[];
-  school_level: string;
+  school_level: null | string;
   school_nature: string[];
   special_req: string[];
   tuition_max: null | number;
@@ -85,6 +87,11 @@ const SCHOOL_NATURE_OPTIONS = [
   { label: '港澳合作', value: 'HM' },
   { label: '境外分校', value: 'OB' },
 ];
+// 办学层次码值来自 University.EDUCATION_LEVEL_CHOICES（UG/JC）
+const SCHOOL_LEVEL_OPTIONS = [
+  { label: '本科', value: 'UG' },
+  { label: '专科', value: 'JC' },
+];
 // 招生类别：由 project_name 括号后缀派生，6 类与后端 BE-W14-3 口径一致（禁增删）
 const CANDIDATE_CATEGORY_OPTIONS = [
   { label: '高本贯通', value: '高本贯通' },
@@ -94,9 +101,8 @@ const CANDIDATE_CATEGORY_OPTIONS = [
   { label: '公费师范', value: '公费师范' },
   { label: '面向招生', value: '面向招生' },
 ];
-// 报考批次：按 BE-W16-1 §4.6，当前只开放专科批（BATCH_UG_ENABLED=False）⇒ UI 只读、不出下拉
+// 分析请求固定批次码：按 BE-W16-1 §4.6，当前只开放专科批（BATCH_UG_ENABLED=False），非 JC 会 400
 const BATCH_CODE = 'JC';
-const BATCH_TEXT = '专科批';
 
 function blankDim(): DimPref {
   return {
@@ -104,7 +110,7 @@ function blankDim(): DimPref {
     career_goal: null,
     other: [],
     school_category: [],
-    school_level: BATCH_CODE,
+    school_level: null,
     school_nature: [],
     special_req: [],
     tuition_max: null,
@@ -262,7 +268,7 @@ async function applyProfile(p: null | StudentProfile, force = false) {
     career_goal: d?.career_goal ?? null,
     other: [...(d?.other ?? [])],
     school_category: [...(d?.school_category ?? [])],
-    school_level: d?.school_level ?? BATCH_CODE,
+    school_level: null,
     school_nature: [...(d?.school_nature ?? [])],
     special_req: [...(d?.special_req ?? [])],
     tuition_max: d?.tuition_max ?? null,
@@ -287,10 +293,10 @@ function dash(v: unknown): string {
 
 const prefs = computed<any>(() => result.value ?? props.profile?.preferences ?? {});
 
-// UAT-R6[(一)]：特殊要求十码（源＝AI prompt 码表 v3）
+// UAT-R6[(一)]：特殊要求七码（PU/LF/NH 已由办学性质/学费上限/地域偏好承载，前端不再展示）
 const SPECIAL_REQ_TEXT: Record<string, string> = {
   PA: '包分配', HE: '好就业', HS: '工资高', ST: '稳定', PR: '体面',
-  MI: '当兵', LI: '考编', PU: '公办', LF: '学费低', NH: '离家近',
+  MI: '当兵', LI: '考编',
 };
 const specialReqOptions = computed(() =>
   Object.entries(SPECIAL_REQ_TEXT).map(([value, label]) => ({ label, value })),
@@ -481,6 +487,29 @@ async function saveManualEdits() {
   }
 }
 
+/**
+ * 行级操作（删 / 上 / 下 / 确定）后的即时持久化。
+ * 与 saveManualEdits 的区别：不做全表单 validate、不校验专业行完整性、不弹成功 toast，
+ * 只把当前 preferences 整份 PUT（与手册"逐条保存仍是整份 PUT"口径一致）。
+ */
+async function persistRows() {
+  if (saving.value) return;
+  if (!String(lastForm.value.raw_demand ?? '').trim()) {
+    message.warning('原始需求不能为空，无法保存');
+    return;
+  }
+  saving.value = true;
+  writeBackFailed.value = false;
+  try {
+    await persistProfile(buildPreferences());
+    captureBaseline();
+  } catch {
+    writeBackFailed.value = true;
+  } finally {
+    saving.value = false;
+  }
+}
+
 function moveMajor(index: number, delta: number) {
   const target = index + delta;
   if (target < 0 || target >= majors.value.length) return;
@@ -488,6 +517,7 @@ function moveMajor(index: number, delta: number) {
   [list[index], list[target]] = [list[target]!, list[index]!];
   // W14-2：交换后按数组顺序重算全表 pri（原来只换位置不动 pri ⇒ 保存后顺序回弹）
   majors.value = list.map((m, i) => ({ ...m, pri: i + 1 }));
+  void persistRows();
 }
 
 // ===== 专业偏好（UAT-R5[(一)<2>]：新增嵌入列表，与地域偏好一致；行内大类→小类→专业三级级联）=====
@@ -525,6 +555,7 @@ function majorSubText(m: MajorPreference) {
 
 function removeMajor(index: number) {
   majors.value.splice(index, 1);
+  void persistRows();
 }
 
 // ===== FE-W16-2：AI 未入库条目提示 =====
@@ -546,23 +577,6 @@ function parseBaseline(): { majors: any[]; regions: any[] } {
     return { majors: [], regions: [] };
   }
 }
-/** 行比较必须剔除 editing（它是 UI 态，不是数据） */
-function normalizeRow(row: any): string {
-  if (!row) return '';
-  const copy = { ...row };
-  delete copy.editing;
-  return JSON.stringify(copy);
-}
-function majorRowDirty(i: number): boolean {
-  const b = parseBaseline().majors[i];
-  if (!b) return true; // 新增行无基线 ⇒ 算脏
-  return normalizeRow(b) !== normalizeRow(majors.value[i]);
-}
-function regionRowDirty(i: number): boolean {
-  const b = parseBaseline().regions[i];
-  if (!b) return true;
-  return normalizeRow(b) !== normalizeRow(regions.value[i]);
-}
 /** 取消：既有行还原到基线；新增行直接移除 */
 function cancelMajor(i: number) {
   const b = parseBaseline().majors[i];
@@ -572,13 +586,25 @@ function cancelMajor(i: number) {
   }
   majors.value.splice(i, 1, { ...b, editing: false });
 }
+/** 地域偏好行「保存」：退出编辑态并整份 PUT preferences */
+async function confirmRegion(i: number) {
+  if (!String(regions.value[i]?.prv ?? '').trim()) {
+    message.warning('省份为必选项，请先选择省份');
+    return;
+  }
+  regionEditing.value = null;
+  await persistRows();
+}
+
 function cancelRegion(i: number) {
   const b = parseBaseline().regions[i];
   if (!b) {
     regions.value.splice(i, 1);
+    regionEditing.value = null;
     return;
   }
   regions.value.splice(i, 1, { ...b });
+  regionEditing.value = null;
 }
 
 // ===== W14-1：树形展开 + 粒度推导 =====
@@ -629,6 +655,7 @@ function onPickMajor(m: MajorRow) {
 function confirmMajor(m: MajorRow) {
   if (!m.name) m.name = m.sub || m.cat || '';
   m.editing = false;
+  void persistRows();
 }
 
 function addRegion() {
@@ -638,6 +665,7 @@ function addRegion() {
 
 function removeRegion(index: number) {
   regions.value.splice(index, 1);
+  void persistRows();
 }
 
 // ===== W14-1：离开前拦截（路由内切换 + 关闭/刷新）=====
@@ -663,6 +691,7 @@ function moveRegion(index: number, delta: number) {
   const list = regions.value;
   [list[index], list[target]] = [list[target]!, list[index]!];
   regions.value = list.map((r, i) => ({ ...r, pri: i + 1 }));
+  void persistRows();
 }
 
 /** 「AI 地理推荐」标签 → 地域偏好（城市反查省份；查不到省份则不添加并提示） */
@@ -763,16 +792,15 @@ function addGeoRegion(city: string) {
           </div>
           <div class="flex flex-col gap-1">
             <span class="text-xs text-muted-foreground">办学层次</span>
-            <span class="py-1 text-sm">
-              专科
-              <span class="ml-1 text-[10px] text-muted-foreground">本科批未开放</span>
-            </span>
+            <ASelect
+              v-model:value="dimPref.school_level"
+              :options="SCHOOL_LEVEL_OPTIONS"
+              allow-clear
+              placeholder="不限"
+            />
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">
-              院校类别
-              <span class="ml-1 text-[10px] text-purple-600">仅参考</span>
-            </span>
+            <span class="text-xs text-muted-foreground">院校类别</span>
             <ASelect
               v-model:value="dimPref.school_category"
               :options="SCHOOL_CATEGORY_OPTIONS"
@@ -803,10 +831,7 @@ function addGeoRegion(city: string) {
             />
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">
-              职业目标
-              <span class="ml-1 text-[10px] text-muted-foreground">报告口径</span>
-            </span>
+            <span class="text-xs text-muted-foreground">职业目标</span>
             <ASelect
               v-model:value="dimPref.career_goal"
               :options="CAREER_GOAL_OPTIONS"
@@ -815,10 +840,7 @@ function addGeoRegion(city: string) {
             />
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">
-              特殊要求
-              <span class="ml-1 text-[10px] text-purple-600">仅参考</span>
-            </span>
+            <span class="text-xs text-muted-foreground">特殊要求</span>
             <ASelect
               v-model:value="dimPref.special_req"
               :options="specialReqOptions"
@@ -828,10 +850,7 @@ function addGeoRegion(city: string) {
             />
           </div>
           <div class="flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">
-              其他
-              <span class="ml-1 text-[10px] text-purple-600">仅参考</span>
-            </span>
+            <span class="text-xs text-muted-foreground">其他</span>
             <ASelect
               v-model:value="dimPref.other"
               :options="otherCandidates"
@@ -839,10 +858,6 @@ function addGeoRegion(city: string) {
               mode="tags"
               placeholder="不属于以上各项的自由偏好"
             />
-          </div>
-          <div class="flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">报考批次</span>
-            <span class="py-1 text-sm">{{ BATCH_TEXT }}</span>
           </div>
         </div>
       </div>
@@ -858,6 +873,7 @@ function addGeoRegion(city: string) {
           >
             <ASelect
               v-model:value="r.prv"
+              :disabled="regionEditing !== i"
               :filter-option="filterOption"
               :options="provinceOptions"
               placeholder="省份"
@@ -867,6 +883,7 @@ function addGeoRegion(city: string) {
             />
             <ASelect
               v-model:value="r.cty"
+              :disabled="regionEditing !== i"
               :filter-option="filterOption"
               :options="cityOptions(r.prv ?? '')"
               allow-clear
@@ -879,26 +896,22 @@ function addGeoRegion(city: string) {
             </ATag>
             <AInputNumber
               v-model:value="r.pri"
+              :disabled="regionEditing !== i"
               :min="1"
               controls-position="right"
               style="width: 72px"
             />
             <span class="ml-auto flex flex-wrap gap-2">
-              <AButton
-                :disabled="!regionRowDirty(i)"
-                :loading="saving"
-                @click="saveManualEdits()"
-              >
-                保存
-              </AButton>
-              <AButton :disabled="!regionRowDirty(i)" @click="cancelRegion(i)">
-                取消
-              </AButton>
-              <AButton :disabled="i === 0" @click="moveRegion(i, -1)">↑</AButton>
-              <AButton :disabled="i === regions.length - 1" @click="moveRegion(i, 1)">
-                ↓
-              </AButton>
-              <AButton danger @click="removeRegion(i)">删</AButton>
+              <template v-if="regionEditing === i">
+                <AButton type="primary" :loading="saving" @click="confirmRegion(i)">保存</AButton>
+                <AButton @click="cancelRegion(i)">取消</AButton>
+              </template>
+              <template v-else>
+                <AButton @click="regionEditing = i">改</AButton>
+                <AButton :disabled="i === 0" @click="moveRegion(i, -1)">↑</AButton>
+                <AButton :disabled="i === regions.length - 1" @click="moveRegion(i, 1)">↓</AButton>
+                <AButton danger @click="removeRegion(i)">删</AButton>
+              </template>
             </span>
           </div>
           <AEmpty
@@ -1004,16 +1017,6 @@ function addGeoRegion(city: string) {
                 </template>
                 <template v-else>
                   <AButton @click="m.editing = true">改</AButton>
-                  <AButton
-                    :disabled="!majorRowDirty(i)"
-                    :loading="saving"
-                    @click="saveManualEdits()"
-                  >
-                    保存
-                  </AButton>
-                  <AButton :disabled="!majorRowDirty(i)" @click="cancelMajor(i)">
-                    取消
-                  </AButton>
                   <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
                   <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">
                     ↓
