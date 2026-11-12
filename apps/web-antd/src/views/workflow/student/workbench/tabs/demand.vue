@@ -433,7 +433,9 @@ function buildPreferences(): StudentProfile['preferences'] {
       pri: m.pri,
       sub: m.sub ?? '',
     })),
-    region_preference: regions.value.map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PV' })),
+    region_preference: regions.value
+      .filter((r) => String(r.prv ?? '').trim())
+      .map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PV' })),
     dim_pref: {
       ...dimPref.value,
       // 隐藏码回带：可选码在前、暂存码在后（属预期归一，下游 QwenAnalyzer 只做 join，不依赖顺序）
@@ -733,10 +735,14 @@ function confirmMajor(m: MajorRow) {
 function addRegion() {
   const maxPri = regions.value.reduce((m, r) => Math.max(m, r.pri ?? 0), 0);
   regions.value.push({ cty: null, lvl: '', pri: maxPri + 1, prv: '', rsn: '' });
+  // 新增行必须立刻进入编辑态，否则三个控件按 regionEditing!==i 全部禁用，用户无从下手
+  regionEditing.value = regions.value.length - 1;
 }
 
 function removeRegion(index: number) {
   regions.value.splice(index, 1);
+  // 删行后索引整体前移，编辑态索引必须失效，否则会指到相邻行
+  regionEditing.value = null;
   void persistRows();
 }
 
@@ -763,6 +769,8 @@ function moveRegion(index: number, delta: number) {
   const list = regions.value;
   [list[index], list[target]] = [list[target]!, list[index]!];
   regions.value = list.map((r, i) => ({ ...r, pri: i + 1 }));
+  // 换序后索引已变，同上：编辑态必须退出
+  regionEditing.value = null;
   void persistRows();
 }
 
