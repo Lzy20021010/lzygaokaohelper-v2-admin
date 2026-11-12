@@ -766,19 +766,58 @@ function cancelRegion(i: number) {
 
 // ===== W14-1：树形展开 + 粒度推导 =====
 const expandedNames = ref<Set<string>>(new Set());
+/** 大类行展开后，小类再展开的键（`大类名|小类名`）——FE-W20-5 多级展开 */
+const expandedSubKeys = ref<Set<string>>(new Set());
 
 const fullTree = computed(() => prefOptions.value.major_tree_full ?? []);
 
+/** 小类行展开：直接列其下专业（大类行在模板中走独立分支） */
 function childrenOf(m: MajorPreference) {
+  if (m.lvl !== 'SC') return [];
   const cat = fullTree.value.find((c) => c.name === m.cat || c.name === m.name);
-  if (m.lvl === 'CA' && cat) {
-    return cat.subs.map((s) => ({ label: s.name, count: `${s.majors.length} 个专业` }));
-  }
   const sub = cat?.subs.find((s) => s.name === m.sub || s.name === m.name);
-  if (m.lvl === 'SC' && sub) {
-    return sub.majors.map((x) => ({ code: x.code, label: x.name }));
+  return (sub?.majors ?? []).map((x) => ({ code: x.code, label: x.name }));
+}
+
+/** 大类行展开：先列其下小类（FE-W20-5：小类可再展开看专业） */
+function catSubsOf(m: MajorPreference) {
+  if (m.lvl !== 'CA') return [];
+  return fullTree.value.find((c) => c.name === m.cat || c.name === m.name)?.subs ?? [];
+}
+
+/** 小类下的专业（带国标代码） */
+function majorsOfSub(cat: string, sub: string) {
+  return fullTree.value.find((c) => c.name === cat)?.subs.find((s) => s.name === sub)?.majors ?? [];
+}
+
+function isSubExpanded(m: MajorPreference, sub: string) {
+  return expandedSubKeys.value.has(`${m.name}|${sub}`);
+}
+
+function toggleSubExpand(m: MajorPreference, sub: string) {
+  const key = `${m.name}|${sub}`;
+  const s = new Set(expandedSubKeys.value);
+  if (s.has(key)) s.delete(key);
+  else s.add(key);
+  expandedSubKeys.value = s;
+}
+
+/** 该大类下的小类是否已全部展开（决定「展开全部/收起全部」的文案） */
+function allSubsExpanded(m: MajorPreference) {
+  const subs = catSubsOf(m);
+  return subs.length > 0 && subs.every((s) => isSubExpanded(m, s.name));
+}
+
+/** 一键展开/收起本大类下的全部小类（小类多的大类不必逐个点） */
+function toggleAllSubs(m: MajorPreference) {
+  const open = allSubsExpanded(m);
+  const s = new Set(expandedSubKeys.value);
+  for (const x of catSubsOf(m)) {
+    const key = `${m.name}|${x.name}`;
+    if (open) s.delete(key);
+    else s.add(key);
   }
-  return [];
+  expandedSubKeys.value = s;
 }
 
 function hasChildren(m: MajorPreference) {
@@ -1208,18 +1247,50 @@ function addGeoRegion(city: string) {
                 </template>
               </span>
             </div>
-            <!-- 展开区：纯展示，不产生新条目 -->
+            <!-- 展开区：纯展示，不产生新条目；大类→小类→专业 多级展开（FE-W20-5） -->
             <div v-if="isExpanded(m)" class="border-t border-dashed border-border bg-muted/30">
-              <div
-                v-for="kid in childrenOf(m)"
-                :key="kid.label"
-                class="flex items-center gap-2 py-1 pl-11 pr-3 text-xs text-muted-foreground"
-              >
-                <span class="h-px w-2 shrink-0 bg-border"></span>
-                <span>{{ kid.label }}</span>
-                <span v-if="kid.code" class="ml-auto font-mono text-[11px]">{{ kid.code }}</span>
-                <span v-else-if="kid.count" class="ml-auto">{{ kid.count }}</span>
-              </div>
+              <!-- 大类：先列小类，点小类再列其下专业 -->
+              <template v-if="m.lvl === 'CA'">
+                <div class="flex items-center gap-2 py-1 pl-11 pr-3 text-[11px] text-muted-foreground">
+                  <span>共 {{ catSubsOf(m).length }} 个小类</span>
+                  <AButton type="text" size="small" @click="toggleAllSubs(m)">
+                    {{ allSubsExpanded(m) ? '收起全部小类' : '展开全部小类' }}
+                  </AButton>
+                </div>
+                <div v-for="s in catSubsOf(m)" :key="s.name">
+                  <div
+                    class="flex cursor-pointer items-center gap-2 py-1 pl-11 pr-3 text-xs text-muted-foreground hover:bg-muted/60"
+                    @click="toggleSubExpand(m, s.name)"
+                  >
+                    <span class="w-3 shrink-0">{{ isSubExpanded(m, s.name) ? '▾' : '▸' }}</span>
+                    <span class="text-card-foreground">{{ s.name }}</span>
+                    <span class="ml-auto">{{ s.majors.length }} 个专业</span>
+                  </div>
+                  <div v-if="isSubExpanded(m, s.name)">
+                    <div
+                      v-for="x in majorsOfSub(m.cat || m.name, s.name)"
+                      :key="x.code"
+                      class="flex items-center gap-2 py-0.5 pl-16 pr-3 text-xs text-muted-foreground"
+                    >
+                      <span class="h-px w-2 shrink-0 bg-border"></span>
+                      <span>{{ x.name }}</span>
+                      <span class="ml-auto font-mono text-[11px]">{{ x.code }}</span>
+                    </div>
+                  </div>
+                </div>
+              </template>
+              <!-- 小类：直接列其下专业 -->
+              <template v-else>
+                <div
+                  v-for="kid in childrenOf(m)"
+                  :key="kid.label"
+                  class="flex items-center gap-2 py-1 pl-11 pr-3 text-xs text-muted-foreground"
+                >
+                  <span class="h-px w-2 shrink-0 bg-border"></span>
+                  <span>{{ kid.label }}</span>
+                  <span v-if="kid.code" class="ml-auto font-mono text-[11px]">{{ kid.code }}</span>
+                </div>
+              </template>
             </div>
           </div>
           <AEmpty

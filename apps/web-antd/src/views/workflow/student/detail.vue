@@ -274,9 +274,6 @@ onMounted(() => {
               >
                 保存
               </AButton>
-              <span v-if="student.manual_eq_score" class="text-xs text-muted-foreground">
-                已录入（{{ student.manual_eq_source === 'import' ? '批量导入' : '顾问录入' }}）
-              </span>
             </div>
           </ADescriptionsItem>
           <ADescriptionsItem label="生源地">
