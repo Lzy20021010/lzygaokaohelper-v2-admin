@@ -61,9 +61,9 @@ const resultError = ref<null | { message: string; status?: number }>(null);
 const writeBackFailed = ref(false);
 
 // 人工修正的可编辑副本（专业优先级 / 地域增删）
-type MajorRow = MajorPreference & { editing?: boolean };
+type MajorRow = MajorPreference & { editing?: boolean; isDraft?: boolean };
 /** 地域行同样带行级编辑标记：多行可并行编辑，不再共用一个全局索引（FE-W20-3） */
-type RegionRow = RegionPreference & { editing?: boolean };
+type RegionRow = RegionPreference & { editing?: boolean; isDraft?: boolean };
 const majors = ref<MajorRow[]>([]);
 const regions = ref<RegionRow[]>([]);
 // ===== W16：候选维度偏好 v3（8 键，与后端 DimPrefSerializer 一一对应）=====
@@ -144,10 +144,13 @@ function blankDim(): DimPref {
 }
 
 /** 编辑态标记不参与脏判定：进出编辑态不算改动，只有内容变化才算（FE-W20-3） */
-function stripEditing<T extends { editing?: boolean }>(list: T[]): Array<Omit<T, 'editing'>> {
+function stripEditing<T extends { editing?: boolean; isDraft?: boolean }>(
+  list: T[],
+): Array<Omit<T, 'editing' | 'isDraft'>> {
   return list.map((row) => {
     const copy: any = { ...row };
     delete copy.editing;
+    delete copy.isDraft;
     return copy;
   });
 }
@@ -437,7 +440,7 @@ function buildPreferences(): StudentProfile['preferences'] {
   //    同名专业 / 同省份+城市 的地域各保留首条，堵住重复录入（FE-W20-3）
   const seenMajor = new Set<string>();
   const majorList = majors.value
-    .filter((m) => !m.editing && String(m.name ?? '').trim())
+    .filter((m) => !m.isDraft && String(m.name ?? '').trim())
     .filter((m) => {
       const key = String(m.name).trim();
       if (seenMajor.has(key)) return false;
@@ -454,7 +457,7 @@ function buildPreferences(): StudentProfile['preferences'] {
     }));
   const seenRegion = new Set<string>();
   const regionList = regions.value
-    .filter((r) => !r.editing && String(r.prv ?? '').trim())
+    .filter((r) => !r.isDraft && String(r.prv ?? '').trim())
     .filter((r) => {
       const key = `${String(r.prv).trim()}|${String(r.cty ?? '').trim()}`;
       if (seenRegion.has(key)) return false;
@@ -554,10 +557,16 @@ async function saveManualEdits() {
     majors.value.forEach((m) => {
       if (!m.editing) return;
       if (!String(m.name ?? '').trim()) m.name = m.sub || m.cat || '';
-      if (String(m.name ?? '').trim()) m.editing = false;
+      if (String(m.name ?? '').trim()) {
+        m.editing = false;
+        m.isDraft = false;
+      }
     });
     regions.value.forEach((r) => {
-      if (r.editing && String(r.prv ?? '').trim()) r.editing = false;
+      if (r.editing && String(r.prv ?? '').trim()) {
+        r.editing = false;
+        r.isDraft = false;
+      }
     });
     if (majors.value.some((m) => !String(m.name ?? '').trim())) {
       message.warning('存在未选定大类/专业的行，请完成选择或删除该行');
@@ -614,8 +623,8 @@ async function persistRows() {
     if (lastSaved) {
       // 草稿行不进 PUT（见 buildPreferences），但 applyProfile 会用库值整体覆盖数组 ⇒
       // 回显前再摘一次（await 期间用户可能又新增），回显后原样追加回去，避免「存一行、其余凭空消失」
-      const keepMajors = majors.value.filter((m) => m.editing);
-      const keepRegions = regions.value.filter((r) => r.editing);
+      const keepMajors = majors.value.filter((m) => m.isDraft);
+      const keepRegions = regions.value.filter((r) => r.isDraft);
       await applyProfile(lastSaved, true);
       if (keepMajors.length > 0) majors.value = [...majors.value, ...keepMajors];
       if (keepRegions.length > 0) regions.value = [...regions.value, ...keepRegions];
@@ -648,7 +657,16 @@ function moveMajor(index: number, delta: number) {
 // ===== 专业偏好（UAT-R5[(一)<2>]：新增嵌入列表，与地域偏好一致；行内大类→小类→专业三级级联）=====
 function addMajor() {
   const maxPri = majors.value.reduce((mx, m) => Math.max(mx, m.pri ?? 0), 0);
-  majors.value.push({ cat: '', conf: null as any, editing: true, lvl: '', name: '', pri: maxPri + 1, sub: '' });
+  majors.value.push({
+    cat: '',
+    conf: null as any,
+    editing: true,
+    isDraft: true,
+    lvl: '',
+    name: '',
+    pri: maxPri + 1,
+    sub: '',
+  });
 }
 
 const catOptions = computed(() =>
@@ -733,6 +751,7 @@ async function confirmRegion(i: number) {
     return;
   }
   row.editing = false;
+  row.isDraft = false;
   await persistRows();
 }
 
@@ -806,13 +825,22 @@ function confirmMajor(m: MajorRow) {
     return;
   }
   m.editing = false;
+  m.isDraft = false;
   void persistRows();
 }
 
 function addRegion() {
   const maxPri = regions.value.reduce((m, r) => Math.max(m, r.pri ?? 0), 0);
   // 行级编辑标记：新增即进入编辑态，且不影响其它正在编辑的行（支持多条并行）
-  regions.value.push({ cty: null, editing: true, lvl: '', pri: maxPri + 1, prv: '', rsn: '' });
+  regions.value.push({
+    cty: null,
+    editing: true,
+    isDraft: true,
+    lvl: '',
+    pri: maxPri + 1,
+    prv: '',
+    rsn: '',
+  });
 }
 
 function removeRegion(index: number) {
