@@ -80,14 +80,17 @@ interface DimPref {
 }
 
 // UAT-R6[(一)]：特殊要求七码（PU/LF/NH 已由办学性质/学费上限/地域偏好承载，前端不再展示）
+// BE-W18：PR(体面) 已换码 DC —— PR 在 school_nature 是「民办」、在地域 lvl 是「仅省份」，
+//    多字段重码极易串味，故本字段改用 DC(decent)。历史档案由后端迁移命令统一改码。
 const SPECIAL_REQ_TEXT: Record<string, string> = {
-  PA: '包分配', HE: '好就业', HS: '工资高', ST: '稳定', PR: '体面',
+  PA: '包分配', HE: '好就业', HS: '工资高', ST: '稳定', DC: '体面',
   MI: '当兵', LI: '考编',
 };
 
 /**
  * 后端码集里前端不展示的码（UAT-R6：PU/LF/NH 已由办学性质/学费上限/地域偏好承载）。
- * 注：LF/NH 已由 BE-W17-4 从后端码表裁掉并迁移存量，此后通常只剩 PU。
+ * 注：LF/NH 已由 BE-W17-4 裁掉并迁移存量；PU 已由 BE-W18 归位 school_nature。
+ *    ⇒ 新数据通常不再产生被抑制的码，本兜底仅用于尚未迁移的历史档案。
  * 🔴 禁止静默丢弃：LF『学费低』在 tuition_max 为空时无其它控件承载（id18 即此情形），
  *    洗掉会永久丢失该信号 ⇒ 回填时抽出暂存，保存时原样带回。
  */
@@ -430,7 +433,7 @@ function buildPreferences(): StudentProfile['preferences'] {
       pri: m.pri,
       sub: m.sub ?? '',
     })),
-    region_preference: regions.value.map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PR' })),
+    region_preference: regions.value.map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PV' })),
     dim_pref: {
       ...dimPref.value,
       // 隐藏码回带：可选码在前、暂存码在后（属预期归一，下游 QwenAnalyzer 只做 join，不依赖顺序）
