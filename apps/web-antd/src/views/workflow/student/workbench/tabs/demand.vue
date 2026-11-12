@@ -62,10 +62,10 @@ const writeBackFailed = ref(false);
 
 // 人工修正的可编辑副本（专业优先级 / 地域增删）
 type MajorRow = MajorPreference & { editing?: boolean };
+/** 地域行同样带行级编辑标记：多行可并行编辑，不再共用一个全局索引（FE-W20-3） */
+type RegionRow = RegionPreference & { editing?: boolean };
 const majors = ref<MajorRow[]>([]);
-const regions = ref<RegionPreference[]>([]);
-/** 地域偏好当前处于编辑态的行索引（null＝无）。与专业偏好的 m.editing 同一节奏，但不污染 RegionPreference 类型 */
-const regionEditing = ref<null | number>(null);
+const regions = ref<RegionRow[]>([]);
 // ===== W16：候选维度偏好 v3（8 键，与后端 DimPrefSerializer 一一对应）=====
 interface DimPref {
   candidate_categories: string[];
@@ -143,14 +143,23 @@ function blankDim(): DimPref {
   };
 }
 
+/** 编辑态标记不参与脏判定：进出编辑态不算改动，只有内容变化才算（FE-W20-3） */
+function stripEditing<T extends { editing?: boolean }>(list: T[]): Array<Omit<T, 'editing'>> {
+  return list.map((row) => {
+    const copy: any = { ...row };
+    delete copy.editing;
+    return copy;
+  });
+}
+
 function snapshot(): string {
   const v = lastForm.value;
   return JSON.stringify({
     dim: dimPref.value,
-    majors: majors.value,
+    majors: stripEditing(majors.value),
     notes: v.notes ?? '',
     raw: v.raw_demand ?? '',
-    regions: regions.value,
+    regions: stripEditing(regions.value),
   });
 }
 
@@ -424,18 +433,44 @@ async function saveProfileSilently(preferences: StudentProfile['preferences']) {
  */
 function buildPreferences(): StudentProfile['preferences'] {
   const base: any = result.value ?? props.profile?.preferences ?? {};
-  return {
-    major_preference: majors.value.map((m) => ({
-      name: m.name,
+  // 🔴 只落库「已确认」的行：editing 行是还没点确定的草稿，不得被整份 PUT 顺手带走；
+  //    同名专业 / 同省份+城市 的地域各保留首条，堵住重复录入（FE-W20-3）
+  const seenMajor = new Set<string>();
+  const majorList = majors.value
+    .filter((m) => !m.editing && String(m.name ?? '').trim())
+    .filter((m) => {
+      const key = String(m.name).trim();
+      if (seenMajor.has(key)) return false;
+      seenMajor.add(key);
+      return true;
+    })
+    .map((m) => ({
+      name: String(m.name).trim(),
       cat: m.cat ?? '',
       conf: m.conf,
       lvl: m.lvl ?? '',
       pri: m.pri,
       sub: m.sub ?? '',
-    })),
-    region_preference: regions.value
-      .filter((r) => String(r.prv ?? '').trim())
-      .map((r) => ({ ...r, lvl: r.cty ? 'CI' : 'PV' })),
+    }));
+  const seenRegion = new Set<string>();
+  const regionList = regions.value
+    .filter((r) => !r.editing && String(r.prv ?? '').trim())
+    .filter((r) => {
+      const key = `${String(r.prv).trim()}|${String(r.cty ?? '').trim()}`;
+      if (seenRegion.has(key)) return false;
+      seenRegion.add(key);
+      return true;
+    })
+    .map((r) => ({
+      cty: r.cty ?? null,
+      lvl: r.cty ? 'CI' : 'PV',
+      pri: r.pri,
+      prv: String(r.prv).trim(),
+      rsn: r.rsn ?? '',
+    }));
+  return {
+    major_preference: majorList,
+    region_preference: regionList,
     dim_pref: {
       ...dimPref.value,
       // 隐藏码回带：可选码在前、暂存码在后（属预期归一，下游 QwenAnalyzer 只做 join，不依赖顺序）
@@ -515,8 +550,14 @@ async function saveManualEdits() {
   try {
     await formApi.validate();
     // W15-3：编辑中的行先自动确认粒度；仍未选出名称 ⇒ 阻止保存
+    // FE-W20-3：这里只做本地兜底，不逐行调 confirmMajor —— 那会让每行各发一次 PUT + 回显，互相打架
     majors.value.forEach((m) => {
-      if (m.editing) confirmMajor(m);
+      if (!m.editing) return;
+      if (!String(m.name ?? '').trim()) m.name = m.sub || m.cat || '';
+      if (String(m.name ?? '').trim()) m.editing = false;
+    });
+    regions.value.forEach((r) => {
+      if (r.editing && String(r.prv ?? '').trim()) r.editing = false;
     });
     if (majors.value.some((m) => !String(m.name ?? '').trim())) {
       message.warning('存在未选定大类/专业的行，请完成选择或删除该行');
@@ -570,8 +611,18 @@ async function persistRows() {
       persistPending = false;
       lastSaved = await saveProfileSilently(buildPreferences());
     }
-    if (lastSaved) await applyProfile(lastSaved, true);
-    captureBaseline();
+    if (lastSaved) {
+      // 草稿行不进 PUT（见 buildPreferences），但 applyProfile 会用库值整体覆盖数组 ⇒
+      // 回显前再摘一次（await 期间用户可能又新增），回显后原样追加回去，避免「存一行、其余凭空消失」
+      const keepMajors = majors.value.filter((m) => m.editing);
+      const keepRegions = regions.value.filter((r) => r.editing);
+      await applyProfile(lastSaved, true);
+      if (keepMajors.length > 0) majors.value = [...majors.value, ...keepMajors];
+      if (keepRegions.length > 0) regions.value = [...regions.value, ...keepRegions];
+      // 基线已由 applyProfile 以库值捕获；草稿行留在数组里 ⇒ dirty 继续为真，不会被误判成已保存
+    } else {
+      captureBaseline();
+    }
   } catch {
     writeBackFailed.value = true;
     persistPending = false;
@@ -660,13 +711,28 @@ function cancelMajor(i: number) {
   }
   majors.value.splice(i, 1, { ...b, editing: false });
 }
-/** 地域偏好行「保存」：退出编辑态并整份 PUT preferences */
+/** 地域偏好行「保存」：只确认本行，其它未确认的编辑行原样保留（FE-W20-3） */
 async function confirmRegion(i: number) {
-  if (!String(regions.value[i]?.prv ?? '').trim()) {
+  const row = regions.value[i];
+  if (!row) return;
+  const prv = String(row.prv ?? '').trim();
+  if (!prv) {
     message.warning('省份为必选项，请先选择省份');
     return;
   }
-  regionEditing.value = null;
+  const key = `${prv}|${String(row.cty ?? '').trim()}`;
+  const dup = regions.value.some(
+    (r, j) =>
+      j !== i &&
+      !r.editing &&
+      `${String(r.prv ?? '').trim()}|${String(r.cty ?? '').trim()}` === key,
+  );
+  if (dup) {
+    message.warning(`「${row.cty || prv}」已在地域偏好中，本条已丢弃`);
+    regions.value.splice(i, 1);
+    return;
+  }
+  row.editing = false;
   await persistRows();
 }
 
@@ -674,11 +740,9 @@ function cancelRegion(i: number) {
   const b = parseBaseline().regions[i];
   if (!b) {
     regions.value.splice(i, 1);
-    regionEditing.value = null;
     return;
   }
-  regions.value.splice(i, 1, { ...b });
-  regionEditing.value = null;
+  regions.value.splice(i, 1, { ...b, editing: false });
 }
 
 // ===== W14-1：树形展开 + 粒度推导 =====
@@ -725,24 +789,34 @@ function onPickSub(m: MajorRow) {
 function onPickMajor(m: MajorRow) {
   if (m.name) m.lvl = 'EX';
 }
-/** W15-3：显式确认粒度并退出编辑态（未选到专业 ⇒ 以所选小类/大类兜底） */
+/** W15-3：显式确认粒度并退出编辑态（未选到专业 ⇒ 以所选小类/大类兜底）
+ *  FE-W20-3：只确认本行 —— 没选任何层级的行保持编辑态、不进 PUT；同名行拒绝入库 */
 function confirmMajor(m: MajorRow) {
   if (!m.name) m.name = m.sub || m.cat || '';
+  const name = String(m.name ?? '').trim();
+  if (!name) {
+    message.warning('请先选择大类 / 小类 / 专业，再点确定');
+    m.editing = true;
+    return;
+  }
+  if (majors.value.some((x) => x !== m && String(x.name ?? '').trim() === name)) {
+    message.warning(`「${name}」已在专业偏好中，本条已丢弃`);
+    const idx = majors.value.indexOf(m);
+    if (idx >= 0) majors.value.splice(idx, 1);
+    return;
+  }
   m.editing = false;
   void persistRows();
 }
 
 function addRegion() {
   const maxPri = regions.value.reduce((m, r) => Math.max(m, r.pri ?? 0), 0);
-  regions.value.push({ cty: null, lvl: '', pri: maxPri + 1, prv: '', rsn: '' });
-  // 新增行必须立刻进入编辑态，否则三个控件按 regionEditing!==i 全部禁用，用户无从下手
-  regionEditing.value = regions.value.length - 1;
+  // 行级编辑标记：新增即进入编辑态，且不影响其它正在编辑的行（支持多条并行）
+  regions.value.push({ cty: null, editing: true, lvl: '', pri: maxPri + 1, prv: '', rsn: '' });
 }
 
 function removeRegion(index: number) {
   regions.value.splice(index, 1);
-  // 删行后索引整体前移，编辑态索引必须失效，否则会指到相邻行
-  regionEditing.value = null;
   void persistRows();
 }
 
@@ -768,9 +842,8 @@ function moveRegion(index: number, delta: number) {
   if (target < 0 || target >= regions.value.length) return;
   const list = regions.value;
   [list[index], list[target]] = [list[target]!, list[index]!];
+  // 行级编辑标记跟着行对象走，换序不需要再维护全局索引
   regions.value = list.map((r, i) => ({ ...r, pri: i + 1 }));
-  // 换序后索引已变，同上：编辑态必须退出
-  regionEditing.value = null;
   void persistRows();
 }
 
@@ -924,6 +997,7 @@ function addGeoRegion(city: string) {
             <span class="text-xs text-muted-foreground">其他</span>
             <ASelect
               v-model:value="dimPref.other"
+              :not-found-content="null"
               :options="OTHER_OPTIONS"
               allow-clear
               mode="tags"
@@ -954,7 +1028,7 @@ function addGeoRegion(city: string) {
           >
             <ASelect
               v-model:value="r.prv"
-              :disabled="regionEditing !== i"
+              :disabled="!r.editing"
               :filter-option="filterOption"
               :options="provinceOptions"
               placeholder="省份"
@@ -964,7 +1038,7 @@ function addGeoRegion(city: string) {
             />
             <ASelect
               v-model:value="r.cty"
-              :disabled="regionEditing !== i"
+              :disabled="!r.editing"
               :filter-option="filterOption"
               :options="cityOptions(r.prv ?? '')"
               allow-clear
@@ -977,18 +1051,18 @@ function addGeoRegion(city: string) {
             </ATag>
             <AInputNumber
               v-model:value="r.pri"
-              :disabled="regionEditing !== i"
+              :disabled="!r.editing"
               :min="1"
               controls-position="right"
               style="width: 72px"
             />
             <span class="ml-auto flex flex-wrap gap-2">
-              <template v-if="regionEditing === i">
+              <template v-if="r.editing">
                 <AButton type="primary" :loading="saving" @click="confirmRegion(i)">保存</AButton>
                 <AButton @click="cancelRegion(i)">取消</AButton>
               </template>
               <template v-else>
-                <AButton @click="regionEditing = i">改</AButton>
+                <AButton @click="r.editing = true">改</AButton>
                 <AButton :disabled="i === 0" @click="moveRegion(i, -1)">↑</AButton>
                 <AButton :disabled="i === regions.length - 1" @click="moveRegion(i, 1)">↓</AButton>
                 <AButton danger @click="removeRegion(i)">删</AButton>
@@ -1081,7 +1155,7 @@ function addGeoRegion(city: string) {
                 <ATag :color="m.lvl === 'CA' ? 'blue' : 'default'">
                   {{ majorLvlText(m.lvl) }}
                 </ATag>
-                <span class="font-medium">{{ m.name }}</span>
+                <span class="font-medium">{{ m.name || '（未命名）' }}</span>
                 <span class="text-xs text-muted-foreground">{{ majorSubText(m) }}</span>
                 <span class="text-xs text-muted-foreground">优先级 {{ m.pri }}</span>
               </template>
