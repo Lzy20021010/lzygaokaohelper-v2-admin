@@ -74,7 +74,14 @@ const props = defineProps<{ plans: Plan[]; profile: null | StudentProfile; stude
 const emit = defineEmits<{ refresh: [] }>();
 /** 志愿上限（按考试类型）：优先取后端 settings 下发值，取不到用本地兜底 */
 const FALLBACK_SLOTS: Record<string, number> = { GK: 40, VE: 30 };
-const maxVolunteers = ref<number>(40);
+/** 后端下发值（按考试类型）；未取到为 null，全部走本地兜底 */
+const cfgSlots = ref<null | Record<string, number>>(null);
+/** FE-W19-3：上限改为派生值——profile 迟到（如 Tab 记忆直落方案页）时自动落对，无需重载 */
+const maxVolunteers = computed(() => {
+  const key = ((props.profile as any)?.exam_type as string) || 'GK';
+  const v = cfgSlots.value?.[key];
+  return typeof v === 'number' && v > 0 ? v : (FALLBACK_SLOTS[key] ?? 40);
+});
 const DRAFT_INTERVAL_MS = 10000;
 
 const volunteers = ref<RankRecommendItem[]>([]);
@@ -570,14 +577,12 @@ onMounted(() => {
   loadVolunteerLimit();
 });
 
-/** 志愿上限：后端 settings 下发（改配置即生效）；失败按考试类型回退本地表 */
+/** 志愿上限配置：拉一次后端 settings 下发值；失败保持 null，全部走本地兜底 */
 async function loadVolunteerLimit() {
-  const key = ((props.profile as any)?.exam_type as string) || 'GK';
-  maxVolunteers.value = FALLBACK_SLOTS[key] ?? 40;
   try {
     const cfg = await getPlanConfig();
-    const v = cfg?.volunteer_slots?.[key];
-    if (typeof v === 'number' && v > 0) maxVolunteers.value = v;
+    const slots = cfg?.volunteer_slots;
+    if (slots && typeof slots === 'object') cfgSlots.value = slots;
   } catch {
     // 端点不可用/无权限：保持本地兜底，不阻塞方案编辑
   }
