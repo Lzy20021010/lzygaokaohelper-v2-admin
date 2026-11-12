@@ -823,9 +823,6 @@ function addGeoRegion(city: string) {
           结构化分析
         </h2>
         <div class="flex flex-wrap items-center gap-2">
-          <span v-if="dirtyCount > 0" class="text-sm text-amber-600">
-            有 {{ dirtyCount }} 处修改尚未保存
-          </span>
           <AButton :loading="analyzing" type="primary" @click="startAnalysis">
             执行 AI 分析
           </AButton>

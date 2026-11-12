@@ -32,7 +32,7 @@ import {
 } from 'ant-design-vue';
 
 import { runAgentCommand } from '#/api/agent/command';
-import { generatePlan } from '#/api/ai_analysis/plan';
+import { generatePlan, getPlanConfig } from '#/api/ai_analysis/plan';
 import { requestClient } from '#/api/request';
 import { createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';
 
@@ -72,7 +72,9 @@ async function recalcRef(planId: number) {
 
 const props = defineProps<{ plans: Plan[]; profile: null | StudentProfile; studentId: number }>();
 const emit = defineEmits<{ refresh: [] }>();
-const MAX_VOLUNTEERS = 40;
+/** 志愿上限（按考试类型）：优先取后端 settings 下发值，取不到用本地兜底 */
+const FALLBACK_SLOTS: Record<string, number> = { GK: 40, VE: 30 };
+const maxVolunteers = ref<number>(40);
 const DRAFT_INTERVAL_MS = 10000;
 
 const volunteers = ref<RankRecommendItem[]>([]);
@@ -316,7 +318,7 @@ function onPoolLoaded(meta: { bandCounts?: any; dataYear: number }) {
 }
 const dataYear = computed(() => poolDataYear.value);
 
-/** 关闭候选池统一提交：按 admission_data_id 去重、40 上限 */
+/** 关闭候选池统一提交：按 admission_data_id 去重、上限按考试类型 */
 function onPoolCommit(picked: RankRecommendItem[]) {
   if (picked.length === 0) return;
   let skippedDup = 0;
@@ -326,13 +328,13 @@ function onPoolCommit(picked: RankRecommendItem[]) {
       skippedDup++;
       continue;
     }
-    if (volunteers.value.length >= MAX_VOLUNTEERS) {
+    if (volunteers.value.length >= maxVolunteers.value) {
       skippedFull++;
       continue;
     }
     volunteers.value.push(p);
   }
-  const parts = [`已填 ${volunteers.value.length}/${MAX_VOLUNTEERS}`];
+  const parts = [`已填 ${volunteers.value.length}/${maxVolunteers.value}`];
   if (skippedDup > 0) parts.push(`跳过重复 ${skippedDup} 条`);
   if (skippedFull > 0) parts.push(`超出上限丢弃 ${skippedFull} 条`);
   addHint.value = parts.join('，');
@@ -565,7 +567,21 @@ function offerRestore() {
 onMounted(() => {
   draftTimer = setInterval(writeDraft, DRAFT_INTERVAL_MS);
   offerRestore();
+  loadVolunteerLimit();
 });
+
+/** 志愿上限：后端 settings 下发（改配置即生效）；失败按考试类型回退本地表 */
+async function loadVolunteerLimit() {
+  const key = ((props.profile as any)?.exam_type as string) || 'GK';
+  maxVolunteers.value = FALLBACK_SLOTS[key] ?? 40;
+  try {
+    const cfg = await getPlanConfig();
+    const v = cfg?.volunteer_slots?.[key];
+    if (typeof v === 'number' && v > 0) maxVolunteers.value = v;
+  } catch {
+    // 端点不可用/无权限：保持本地兜底，不阻塞方案编辑
+  }
+}
 
 onUnmounted(() => {
   if (draftTimer) clearInterval(draftTimer);
@@ -677,7 +693,7 @@ async function aiOneClickFill() {
         message.warning('AI 未生成任何志愿行');
         return;
       }
-      volunteers.value = rows.slice(0, MAX_VOLUNTEERS).map((x, i) => aiRowToItem(x, i));
+      volunteers.value = rows.slice(0, maxVolunteers.value).map((x, i) => aiRowToItem(x, i));
       // 🔴 W15-4：AI 方案不再落库 ⇒ 无 planId；保存时走 create（不是 PATCH 旧方案）
       planId.value = null;
       snapshotStack.value = [];
@@ -702,7 +718,7 @@ async function aiOneClickFill() {
   });
 }
 
-/** 导入合并：按 admission_data_id 与「院校|专业」双键去重，40 上限 */
+/** 导入合并：按 admission_data_id 与「院校|专业」双键去重，上限按考试类型 */
 function mergeImport(
   base: RankRecommendItem[],
   incoming: RankRecommendItem[],
@@ -711,7 +727,7 @@ function mergeImport(
   const idSet = new Set(out.map((v) => v.admission_data_id));
   const nameSet = new Set(out.map((v) => `${v.university?.name}|${v.major?.name}`));
   for (const item of incoming) {
-    if (out.length >= MAX_VOLUNTEERS) break;
+    if (out.length >= maxVolunteers.value) break;
     const nameKey = `${item.university?.name}|${item.major?.name}`;
     if (idSet.has(item.admission_data_id) || nameSet.has(nameKey)) continue;
     idSet.add(item.admission_data_id);
@@ -842,7 +858,7 @@ function applyActions(actions: AgentAction[], importMode: 'append' | 'overwrite'
           const rows = (a.rows ?? []).map((r, i) => savedRowToItem(r, i));
           volunteers.value =
             importMode === 'overwrite'
-              ? rows.slice(0, MAX_VOLUNTEERS)
+              ? rows.slice(0, maxVolunteers.value)
               : mergeImport(volunteers.value, rows);
           break;
         }
@@ -864,7 +880,7 @@ function applyActions(actions: AgentAction[], importMode: 'append' | 'overwrite'
           break;
         }
         case 'move_to': {
-          const pos = Math.max(1, Math.min(MAX_VOLUNTEERS, Number(a.position ?? 1)));
+          const pos = Math.max(1, Math.min(maxVolunteers.value, Number(a.position ?? 1)));
           const hits = volunteers.value.filter((v) => matchWhere(v, a.where));
           if (hits.length === 0) break;
           const hitSet = new Set(hits);
@@ -905,7 +921,7 @@ function applyActions(actions: AgentAction[], importMode: 'append' | 'overwrite'
           break;
         }
         case 'truncate': {
-          const count = Math.max(0, Math.min(MAX_VOLUNTEERS, Number(a.count ?? 0)));
+          const count = Math.max(0, Math.min(maxVolunteers.value, Number(a.count ?? 0)));
           volunteers.value = volunteers.value.slice(0, count);
           break;
         }
@@ -1065,9 +1081,8 @@ function removeFavorite(item: RankRecommendItem) {
     <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-5 py-3">
       <span class="flex gap-1">
         <AButton type="primary">专科批</AButton>
-        <AButton disabled>本科批</AButton>
       </span>
-      <span class="font-semibold">已填 {{ volunteers.length }}/40</span>
+      <span class="font-semibold">已填 {{ volunteers.length }}/{{ maxVolunteers }}</span>
       <span class="text-sm text-muted-foreground">
         冲 {{ volunteerCounts.rush }} · 稳 {{ volunteerCounts.stable }} ·
         保 {{ volunteerCounts.safe }} · 垫 {{ volunteerCounts.pillow }}

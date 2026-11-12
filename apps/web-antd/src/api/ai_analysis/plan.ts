@@ -68,3 +68,19 @@ export async function getPlanReferenceData(studentId: number) {
   );
   return unwrap<PlanReferenceResponse>(response);
 }
+
+/**
+ * 志愿上限配置（按考试类型）：后端 settings 可调，前端只读
+ * GET /plan-config/ data = { volunteer_slots: { GK: 40, VE: 30 } }
+ */
+export async function getPlanConfig(): Promise<{
+  volunteer_slots: Record<string, number>;
+}> {
+  const response = await requestClient.get<any>(
+    '/ai_analysis/api/plan-config/',
+  );
+  const payload = unwrap<{ volunteer_slots: Record<string, number> }>(
+    response,
+  );
+  return payload ?? { volunteer_slots: {} };
+}
