@@ -1124,7 +1124,7 @@ function removeFavorite(item: RankRecommendItem) {
       </template>
     </AAlert>
 
-    <GradientBar :counts="volunteerCounts" />
+    <GradientBar :counts="volunteerCounts" :limit="maxVolunteers" />
 
     <VolunteerTable
       :data-year="dataYear"
