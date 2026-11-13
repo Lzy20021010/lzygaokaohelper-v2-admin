@@ -40,6 +40,8 @@ export interface RagSearchItem {
   /** BE-W15-2：参考折算键（后端按候选池同口径计算；算不出为 null） */
   ref_rank?: null | number;
   ref_score?: null | number;
+  /** 档位建议（后端按候选池同口径算；算不出为 null） */
+  suggest_band?: null | string;
   /** 实际后端把展示补充键放在 source 子对象（与顶层并存时以顶层为准） */
   source?: null | {
     admission_major_id?: null | number;

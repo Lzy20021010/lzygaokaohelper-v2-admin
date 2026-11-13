@@ -366,7 +366,7 @@ function fromRagItem(r: RagSearchItem): RankRecommendItem {
     },
     ref_rank: r.ref_rank ?? null,
     ref_score: r.ref_score ?? null,
-    suggest_band: '',
+    suggest_band: r.suggest_band ?? '',
     university: { name: r.university_name },
   } as RankRecommendItem;
 }
