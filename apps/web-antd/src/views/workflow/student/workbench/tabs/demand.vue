@@ -681,6 +681,26 @@ function moveMajor(index: number, delta: number) {
   void persistRows();
 }
 
+/**
+ * 手改优先级：把该行移到「输入值」所指位置，并按数组顺序整表重编号 1..N
+ * —— 与 ↑↓ 同一套语义（移动＋重编号），保证「数字＝行序」，也保证落库。
+ * 越界夹紧：>N → N；空值/非正数（清空、0、负数）回退到原位置。
+ * 🔴 按行对象定位而非下标：数组换序后行对象被浅拷贝替换，陈旧闭包再触发时
+ *    indexOf 返回 -1 直接忽略，天然幂等，不会误移别的行。
+ */
+function applyMajorPri(row: MajorRow) {
+  const len = majors.value.length;
+  const index = majors.value.indexOf(row);
+  if (index < 0 || len === 0) return;
+  const n = Number(row.pri);
+  const to = Number.isFinite(n) && n > 0 ? Math.min(Math.trunc(n), len) : index + 1;
+  const before = majors.value.map((m) => m.pri).join(',');
+  const list = majors.value.filter((m) => m !== row);
+  list.splice(to - 1, 0, row);
+  majors.value = list.map((m, k) => ({ ...m, pri: k + 1 }));
+  if (majors.value.map((m) => m.pri).join(',') !== before) void persistRows();
+}
+
 // ===== 专业偏好（UAT-R5[(一)<2>]：新增嵌入列表，与地域偏好一致；行内大类→小类→专业三级级联）=====
 function addMajor() {
   const maxPri = majors.value.reduce((mx, m) => Math.max(mx, m.pri ?? 0), 0);
@@ -938,6 +958,26 @@ function moveRegion(index: number, delta: number) {
   void persistRows();
 }
 
+/**
+ * 手改地域优先级：把该行移到「输入值」所指位置，并按数组顺序整表重编号 1..N
+ * —— 与 ↑↓ 同一套语义（移动＋重编号），保证「数字＝行序」，也保证落库。
+ * 越界夹紧：>N → N；空值/非正数（清空、0、负数）回退到原位置。
+ * 🔴 优先级不是行内容：调序不需要先点「改」，故本框取消 :disabled，任何态可调；
+ *    行内容（省份／城市）仍只在编辑态可改。
+ */
+function applyRegionPri(row: RegionRow) {
+  const len = regions.value.length;
+  const index = regions.value.indexOf(row);
+  if (index < 0 || len === 0) return;
+  const n = Number(row.pri);
+  const to = Number.isFinite(n) && n > 0 ? Math.min(Math.trunc(n), len) : index + 1;
+  const before = regions.value.map((r) => r.pri).join(',');
+  const list = regions.value.filter((r) => r !== row);
+  list.splice(to - 1, 0, row);
+  regions.value = list.map((r, k) => ({ ...r, pri: k + 1 }));
+  if (regions.value.map((r) => r.pri).join(',') !== before) void persistRows();
+}
+
 /** 「AI 地理推荐」标签 → 地域偏好（城市反查省份；查不到省份则不添加并提示） */
 function addGeoRegion(city: string) {
   if (regions.value.some((r) => r.prv === city || r.cty === city)) {
@@ -1159,10 +1199,11 @@ function addGeoRegion(city: string) {
             </ATag>
             <AInputNumber
               v-model:value="r.pri"
-              :disabled="!r.editing"
               :min="1"
+              :max="regions.length"
               controls-position="right"
               style="width: 72px"
+              @blur="() => applyRegionPri(r)"
             />
             <span class="ml-auto flex flex-wrap gap-2">
               <template v-if="r.editing">
@@ -1270,8 +1311,10 @@ function addGeoRegion(city: string) {
               <AInputNumber
                 v-model:value="m.pri"
                 :min="1"
+                :max="majors.length"
                 controls-position="right"
                 style="width: 72px"
+                @blur="() => applyMajorPri(m)"
               />
               <span class="ml-auto flex flex-wrap gap-2">
                 <template v-if="m.editing">
