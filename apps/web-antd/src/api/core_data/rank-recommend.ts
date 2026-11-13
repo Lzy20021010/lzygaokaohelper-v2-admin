@@ -27,10 +27,10 @@ export interface RankRecommendFilters {
   city_type?: string[];
   /** W14-3：所在城市（多选，University.city 原值，如「厦门」不带「市」） */
   city?: string[];
-  /** W14-3：专业大类（单选，MajorCatalog.major_category） */
-  major_category?: string;
-  /** W14-3：专业小类（单选，MajorCatalog.sub_category） */
-  sub_category?: string;
+  /** W14-3：专业大类（多选，MajorCatalog.major_category；BE-W20-9 起后端 __in 多值） */
+  major_category?: string[];
+  /** W14-3：专业小类（多选，MajorCatalog.sub_category；BE-W20-9 起后端 __in 多值） */
+  sub_category?: string[];
   /** W14-3：招生类别（多选，6 类派生值，取值见 filter-options.candidate_categories） */
   candidate_category?: string[];
   /** W14-3：综合关键词（院校名 / 专业名 / 招生项目名，区别于只搜专业名的 major_keyword） */

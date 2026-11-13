@@ -37,7 +37,12 @@ interface VolunteerRow {
   tuition: null | string;
 }
 
-const props = defineProps<{ dataYear: number; items: RankRecommendItem[] }>();
+const props = defineProps<{
+  dataYear: number;
+  /** 考试类型：VE 无一分一段表 ⇒ `{Y} 年参考数据`（参考最低分／参考位次）恒空，整列不渲染 */
+  examType?: string;
+  items: RankRecommendItem[];
+}>();
 
 const emit = defineEmits<{
   (e: 'detail', index: number): void;
@@ -86,8 +91,8 @@ function dashFormatter({ cellValue }: { cellValue: any }) {
 }
 
 /** 分组表头：2–5 列平铺；招生计划(6–7)与「{Y-1} 年录取数据」(8–11)两个母头；第 12 列列名 {Y}参考位次 */
-function buildColumns(y: number): any[] {
-  return [
+function buildColumns(y: number, examType?: string): any[] {
+  const cols: any[] = [
     // 🔴 档位前置（Lzy 11-07 [6]<6>）：档位第 1 列、志愿号第 2 列，两列固定左侧
     { field: 'band', title: '档位', width: 80, fixed: 'left', slots: { default: 'band' } },
     { field: 'seq', title: '志愿号', width: 70, fixed: 'left' },
@@ -111,22 +116,29 @@ function buildColumns(y: number): any[] {
         { field: 'prev_rank', title: '投档位次', width: 100, formatter: dashFormatter },
       ],
     },
-    // 🔴 合并表头（Lzy 15:16 裁定 [1]）：大表头「{Y} 年参考数据」，子列＝最低分、参考位次
-    {
+    { field: 'tuition', slots: { default: 'tuition' }, title: '学费', width: 90 },
+    { field: 'action', title: '操作', width: 120, fixed: 'right', slots: { default: 'action' } },
+  ];
+  // 🔴 VE 无一分一段表：`calc_ref_rank` / `calc_ref_score` 对 exam_type != 'GK' 恒返回 None
+  //    ⇒「{Y} 年参考数据」两列必然全「—」，整列不渲染（Lzy 20:50 [1]）。
+  //    位置：插在学费之前，「{Y-1} 年录取数据」之后，非 VE 时列序与旧版逐列一致。
+  if (examType !== 'VE') {
+    const at = cols.findIndex((c) => c.field === 'tuition');
+    cols.splice(at < 0 ? cols.length : at, 0, {
+      // 🔴 合并表头（Lzy 15:16 裁定 [1]）：大表头「{Y} 年参考数据」，子列＝最低分、参考位次
       title: `${y} 年参考数据`,
       children: [
         { field: 'ref_score', title: '最低分', width: 80, formatter: dashFormatter },
         { field: 'ref_rank', title: '参考位次', width: 100, formatter: dashFormatter },
       ],
-    },
-    { field: 'tuition', slots: { default: 'tuition' }, title: '学费', width: 90 },
-    { field: 'action', title: '操作', width: 120, fixed: 'right', slots: { default: 'action' } },
-  ];
+    });
+  }
+  return cols;
 }
 
 const gridOptions: any = {
   border: true,
-  columns: buildColumns(props.dataYear || 0),
+  columns: buildColumns(props.dataYear || 0, props.examType),
   emptyText: '志愿表为空——点上方「打开候选池」挑选院校专业',
   // 🔴 项目约定：关分页（志愿表不分页）
   pagerConfig: { enabled: false },
@@ -154,9 +166,9 @@ watch(
 
 // data_year 到手后列头（含「{Y} 年参考数据」）随真实年份重建
 watch(
-  () => props.dataYear,
-  (y) => {
-    gridApi.setGridOptions({ columns: buildColumns(y || 0) });
+  [() => props.dataYear, () => props.examType],
+  ([y, et]) => {
+    gridApi.setGridOptions({ columns: buildColumns((y as number) || 0, et as string) });
   },
 );
 </script>

@@ -288,14 +288,18 @@ function prefillFrom(p: null | StudentProfile): RankRecommendFilters {
   const cities = [
     ...new Set((prefs?.region_preference ?? []).map((r) => r.cty).filter(Boolean)),
   ] as string[];
-  // 专业偏好 → 专业大类（取第一条有 cat 的；多条不叠加，避免过窄）
-  const cat = (prefs?.major_preference ?? []).find((m) => m.cat)?.cat ?? undefined;
+  // 专业偏好 → 专业大类（多选：候选池按并集识别，同一考生多个大类都要带上）
+  const cats = [
+    ...new Set(
+      (prefs?.major_preference ?? []).map((m) => m.cat).filter(Boolean),
+    ),
+  ] as string[];
   // 🔴 v3：school_category / special_req / other 是「仅参考」字段，**禁止**带进候选池
   return {
     candidate_category: d.candidate_categories?.length ? d.candidate_categories : undefined,
     city: cities.length > 0 ? cities : undefined,
     education_level: d.school_level?.length ? d.school_level : undefined,
-    major_category: cat,
+    major_category: cats.length > 0 ? cats : undefined,
     region: provinces.length > 0 ? provinces : undefined,
     school_nature: d.school_nature?.length ? d.school_nature : undefined,
     tuition_max: d.tuition_max ?? undefined,
@@ -651,7 +655,18 @@ async function savePlan() {
 }
 
 // ===== AI 初稿导入（追加不覆盖，按 admission_major_id 去重；无该键的行按 院校|专业 兜底去重） =====
-const BAND_BY_LABEL: Record<string, string> = { 保: 'safe', 垫: 'pillow', 冲: 'rush', 稳: 'stable' };
+// 🔴 后端 `_get_gradient_chinese_label` 返回**双字**（冲刺／稳妥／保底）＋单字「垫」；
+//    本表若只收单字，「冲刺／稳妥／保底」三条全部落空 ⇒ AI 一键填报导入时 band 存空串，
+//    志愿表「档位」一栏恒「—」（VE 考生必现，GK 走 AI 一键填报同样中招）。
+const BAND_BY_LABEL: Record<string, string> = {
+  冲: 'rush',
+  冲刺: 'rush',
+  稳: 'stable',
+  稳妥: 'stable',
+  保: 'safe',
+  保底: 'safe',
+  垫: 'pillow',
+};
 
 function aiRowToItem(r: Record<string, unknown>, idx: number): RankRecommendItem {
   const uniName = (r.university_name ?? r.university ?? null) as null | string;
@@ -1133,6 +1148,7 @@ function removeFavorite(item: RankRecommendItem) {
 
     <VolunteerTable
       :data-year="dataYear"
+      :exam-type="isVeStudent ? 'VE' : ''"
       :items="volunteers"
       @detail="openDetail"
       @move="moveRow"
