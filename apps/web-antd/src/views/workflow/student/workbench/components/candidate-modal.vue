@@ -118,7 +118,7 @@ async function onOpen() {
   // 🔴 顺序不可换：先设联动基准 → 再刷下级选项 → 最后写表单。
   //    否则 handleValuesChange 判定「省份变更」，会把刚写进去的 city 清空。
   selectedProvince.value = pf.region?.[0] ?? '';
-  selectedMajorCat.value = pf.major_category ?? '';
+  selectedMajorCats.value = [...(pf.major_category ?? [])];
   filterFormApi.updateSchema([
     {
       componentProps: { options: CITY_OPTIONS.value },
@@ -148,7 +148,8 @@ async function load() {
       dataYear: resp.value?.data_year ?? new Date().getFullYear() - 1,
     });
   } catch (e: any) {
-    fetchError.value = `候选集获取失败：${e?.message ?? '未知错误'}`;
+    // 🔴 request-client 抛的是响应体（{error, detail, query}），没有 message 键
+    fetchError.value = `候选集获取失败：${e?.detail ?? e?.error ?? '未知错误'}`;
   } finally {
     loading.value = false;
   }
@@ -193,8 +194,8 @@ const [FilterForm, filterFormApi] = useVbenForm({
     { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'school_nature', label: '办学性质' },
     { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'education_level', label: '办学层次' },
     { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'candidate_category', label: '招生类别' },
-    { component: 'Select', componentProps: { options: [], placeholder: '不限' }, fieldName: 'major_category', label: '专业大类' },
-    { component: 'Select', componentProps: { options: [], placeholder: '不限' }, fieldName: 'sub_category', label: '专业小类' },
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'major_category', label: '专业大类' },
+    { component: 'Select', componentProps: { mode: 'multiple', options: [], placeholder: '不限' }, fieldName: 'sub_category', label: '专业小类' },
     { component: 'InputNumber', componentProps: { controlsPosition: 'right', max: 200000, min: 0, placeholder: '不限' }, fieldName: 'tuition_max', label: '学费上限' },
     { component: 'InputNumber', componentProps: { controlsPosition: 'right', min: 0, placeholder: '不限' }, fieldName: 'planned_min', label: '计划下限' },
     { component: 'Input', componentProps: { allowClear: true, placeholder: '院校名 / 专业名 / 招生项目，如：铁道' }, fieldName: 'keyword', label: '关键词' },
@@ -213,13 +214,18 @@ const [FilterForm, filterFormApi] = useVbenForm({
       ]);
       filterFormApi.setValues({ city: [] });
     }
-    // 专业大类-小类联动
-    const cat = values.major_category ?? '';
-    if (cat !== selectedMajorCat.value) {
-      selectedMajorCat.value = cat;
+    // 专业大类-小类联动（大类多选：小类候选改为所选大类的小类并集）
+    // 🔴 大类变更即清空已选小类：与上方「省份变更清空城市」同构，避免残留小类与
+    //    新大类在 SQL 侧 AND 成空集（后端 major_category__in AND sub_category__in）。
+    const cats: string[] = Array.isArray(values.major_category)
+      ? values.major_category
+      : [];
+    if (cats.join('\u0001') !== selectedMajorCats.value.join('\u0001')) {
+      selectedMajorCats.value = cats;
       filterFormApi.updateSchema([
         { componentProps: { options: SUBS_OF_SELECTED.value }, fieldName: 'sub_category' },
       ]);
+      filterFormApi.setValues({ sub_category: [] });
     }
   },
 });
@@ -227,15 +233,25 @@ const [FilterForm, filterFormApi] = useVbenForm({
 const prefOptions = ref<PreferenceOptions>({
   cities_by_province: {}, major_tree: [], major_tree_full: [], majors: [], provinces: [],
 });
-const selectedMajorCat = ref('');
+const selectedMajorCats = ref<string[]>([]);
 
 const MAJOR_CATS = computed(() =>
   prefOptions.value.major_tree.map((c) => ({ label: c.name, value: c.name })),
 );
-const SUBS_OF_SELECTED = computed(() =>
-  (prefOptions.value.major_tree.find((c) => c.name === selectedMajorCat.value)?.subs ?? [])
-    .map((s) => ({ label: s.name, value: s.name })),
-);
+// 小类候选＝所选各大类的小类并集（同一小类名只出现一次）
+const SUBS_OF_SELECTED = computed(() => {
+  const seen = new Set<string>();
+  const out: { label: string; value: string }[] = [];
+  for (const c of prefOptions.value.major_tree) {
+    if (!selectedMajorCats.value.includes(c.name)) continue;
+    for (const s of c.subs ?? []) {
+      if (seen.has(s.name)) continue;
+      seen.add(s.name);
+      out.push({ label: s.name, value: s.name });
+    }
+  }
+  return out;
+});
 const CITY_OPTIONS = computed(() =>
   (prefOptions.value.cities_by_province[selectedProvince.value] ?? [])
     .map((c) => ({ label: c, value: c })),
@@ -261,7 +277,7 @@ function applyOptions() {
 function onReset() {
   const pf = buildPrefill();
   selectedProvince.value = pf.region?.[0] ?? '';
-  selectedMajorCat.value = pf.major_category ?? '';
+  selectedMajorCats.value = [...(pf.major_category ?? [])];
   filterFormApi.updateSchema([
     {
       componentProps: { options: CITY_OPTIONS.value },
@@ -462,7 +478,7 @@ async function doSearch() {
     });
     ragExtra.value = res.results ?? [];
   } catch (e: any) {
-    searchError.value = `关键词通道检索失败：${e?.message ?? ''}（位次通道不受影响）`;
+    searchError.value = `关键词通道检索失败：${e?.detail ?? e?.error ?? '未知错误'}（位次通道不受影响）`;
   } finally {
     searching.value = false;
   }
@@ -636,7 +652,13 @@ function afterOpenChange(v: boolean) {
           "
           class="p-6 text-center text-muted-foreground"
         >
-          {{ activeMode === 'favorite' ? '暂无收藏——在候选池行内点 ☆ 即可收藏' : '当前档位暂无候选——调整上方筛选条件后重新查询' }}
+          {{
+            activeMode === 'favorite'
+              ? '暂无收藏——在候选池行内点 ☆ 即可收藏'
+              : fetchError
+                ? '候选集未能获取，请按上方提示处理后重新查询'
+                : '当前档位暂无候选——调整上方筛选条件后重新查询'
+          }}
         </div>
       </div>
     </div>
