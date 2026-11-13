@@ -83,6 +83,8 @@ export interface DemandAnalysisResponse {
   dropped?: DroppedMajor[];
   /** 仅本科批会出现；当前恒 false */
   catalog_unverified?: boolean;
+  /** Q-12：语义矛盾提示（只提示不阻断） */
+  conflicts?: Array<{ code?: string; level?: string; message?: string }>;
 }
 
 /** 合并顶层 strategy / duration / dropped / catalog_unverified 后的返回形状 */

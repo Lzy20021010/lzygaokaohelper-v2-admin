@@ -59,6 +59,8 @@ const result = ref<null | DemandAnalysisResult>(null);
 const resultError = ref<null | { message: string; status?: number }>(null);
 // 回写失败必须可见：分析成功 ≠ 整体成功（inline 持久提示 + 可重试保存）
 const writeBackFailed = ref(false);
+/** Q-12：分析返回的语义矛盾提示（只提示不阻断；后端可能不返回 ⇒ 兜底空数组） */
+const conflicts = ref<Array<{ code?: string; level?: string; message?: string }>>([]);
 
 // 人工修正的可编辑副本（专业优先级 / 地域增删）
 type MajorRow = MajorPreference & { _base?: any; editing?: boolean; isDraft?: boolean };
@@ -287,6 +289,28 @@ const [DemandForm, formApi] = useVbenForm({
  *    setup 期写入会早于表单 mount；改为挂载后 await 写入。
  * 🔴 filterFields 传 false：绕过 setValues 的字段合并（合并会用 form.values 覆盖同名键）。
  */
+/**
+ * Q-10：dim_pref 归一回灌。applyProfile（回显档案）与 startAnalysis（写入分析结果）必须共用本函数——
+ *      两处各写一套口径就会像这次一样分叉：分析结果被回显口径的旧值顶掉，5 个字段静默丢失。
+ * 入参允许 undefined / null（老档案可能没有 dim_pref）。
+ */
+function applyDimPref(d: null | undefined | Record<string, any>) {
+  const rawSpecial = [...(d?.special_req ?? [])];
+  suppressedSpecial.value = rawSpecial.filter((c) => !(c in SPECIAL_REQ_TEXT));
+  dimPref.value = {
+    candidate_categories: [...(d?.candidate_categories ?? [])],
+    career_goal: asCareerList(d?.career_goal),
+    other: [...(d?.other ?? [])],
+    school_category: [...(d?.school_category ?? [])],
+    // 🔴 回填库值（BE-W17-5 起为数组）：'不默认专科' 指『无值时不臆造』，不是『有值也不显示』。
+    //    读兼容旧字符串，写恒为数组。
+    school_level: asLevelList(d?.school_level),
+    school_nature: [...(d?.school_nature ?? [])],
+    special_req: rawSpecial.filter((c) => c in SPECIAL_REQ_TEXT),
+    tuition_max: d?.tuition_max ?? null,
+  };
+}
+
 async function applyProfile(p: null | StudentProfile, force = false) {
   if (!p) return;
   if (historyInitialized && !force) return;
@@ -308,21 +332,7 @@ async function applyProfile(p: null | StudentProfile, force = false) {
     prv: x.prv ?? '',
     rsn: x.rsn ?? '',
   }));
-  const d = p.preferences?.dim_pref;
-  const rawSpecial = [...(d?.special_req ?? [])];
-  suppressedSpecial.value = rawSpecial.filter((c) => !(c in SPECIAL_REQ_TEXT));
-  dimPref.value = {
-    candidate_categories: [...(d?.candidate_categories ?? [])],
-    career_goal: asCareerList(d?.career_goal),
-    other: [...(d?.other ?? [])],
-    school_category: [...(d?.school_category ?? [])],
-    // 🔴 回填库值（BE-W17-5 起为数组）：'不默认专科' 指『无值时不臆造』，不是『有值也不显示』。
-    //    读兼容旧字符串，写恒为数组。
-    school_level: asLevelList(d?.school_level),
-    school_nature: [...(d?.school_nature ?? [])],
-    special_req: rawSpecial.filter((c) => c in SPECIAL_REQ_TEXT),
-    tuition_max: d?.tuition_max ?? null,
-  };
+  applyDimPref(p.preferences?.dim_pref);
   captureBaseline();
 }
 
@@ -510,6 +520,7 @@ function confirmOverwriteDim(): Promise<boolean> {
 async function startAnalysis() {
   resultError.value = null;
   writeBackFailed.value = false;
+  conflicts.value = [];
   await formApi.validate();
   const values = await formApi.getValues();
   const t = String(values.raw_demand ?? '').trim();
@@ -528,6 +539,10 @@ async function startAnalysis() {
       text: t,
     });
     result.value = r;
+    // 🔴 Q-10：分析结果是八键全量，必须落进 dimPref，否则 buildPreferences 会用旧档案值顶掉它
+    applyDimPref(r.dim_pref);
+    // Q-12：语义矛盾提示（只提示不阻断）
+    conflicts.value = Array.isArray(r.conflicts) ? r.conflicts : [];
     majors.value = (r.major_preference ?? []).map((x) => ({ ...x }));
     regions.value = (r.region_preference ?? []).map((x) => ({
       ...x,
@@ -815,24 +830,6 @@ function toggleSubExpand(m: MajorPreference, sub: string) {
   expandedSubKeys.value = s;
 }
 
-/** 该大类下的小类是否已全部展开（决定「展开全部/收起全部」的文案） */
-function allSubsExpanded(m: MajorPreference) {
-  const subs = catSubsOf(m);
-  return subs.length > 0 && subs.every((s) => isSubExpanded(m, s.name));
-}
-
-/** 一键展开/收起本大类下的全部小类（小类多的大类不必逐个点） */
-function toggleAllSubs(m: MajorPreference) {
-  const open = allSubsExpanded(m);
-  const s = new Set(expandedSubKeys.value);
-  for (const x of catSubsOf(m)) {
-    const key = `${m.name}|${x.name}`;
-    if (open) s.delete(key);
-    else s.add(key);
-  }
-  expandedSubKeys.value = s;
-}
-
 function hasChildren(m: MajorPreference) {
   return m.lvl === 'CA' || m.lvl === 'SC';
 }
@@ -1004,6 +1001,24 @@ function addGeoRegion(city: string) {
         </div>
       </div>
       <template v-if="hasResult">
+
+      <!-- Q-12：语义矛盾提示（只提示不阻断；无矛盾时不渲染） -->
+      <div
+        v-if="conflicts.length > 0"
+        class="mt-4 space-y-2 rounded-lg border border-border bg-card px-4 py-3"
+      >
+        <p class="text-sm font-semibold text-card-foreground">
+          需求提示（不影响分析结果）
+        </p>
+        <div
+          v-for="(c, i) in conflicts"
+          :key="i"
+          class="flex items-start gap-2 text-sm"
+        >
+          <span class="shrink-0 text-muted-foreground">{{ c.code }}</span>
+          <span class="text-card-foreground">{{ c.message }}</span>
+        </div>
+      </div>
 
       <!-- ① 候选维度偏好（v3）：以 AI 分析结果为底稿就地修改；本区单独保存 -->
       <div class="mt-4">
@@ -1280,9 +1295,6 @@ function addGeoRegion(city: string) {
               <template v-if="m.lvl === 'CA'">
                 <div class="flex items-center gap-2 py-1 pl-11 pr-3 text-[11px] text-muted-foreground">
                   <span>共 {{ catSubsOf(m).length }} 个小类</span>
-                  <AButton type="text" size="small" @click="toggleAllSubs(m)">
-                    {{ allSubsExpanded(m) ? '收起全部小类' : '展开全部小类' }}
-                  </AButton>
                 </div>
                 <div v-for="s in catSubsOf(m)" :key="s.name">
                   <div
