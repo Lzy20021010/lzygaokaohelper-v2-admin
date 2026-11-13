@@ -61,9 +61,9 @@ const resultError = ref<null | { message: string; status?: number }>(null);
 const writeBackFailed = ref(false);
 
 // 人工修正的可编辑副本（专业优先级 / 地域增删）
-type MajorRow = MajorPreference & { editing?: boolean; isDraft?: boolean };
+type MajorRow = MajorPreference & { _base?: any; editing?: boolean; isDraft?: boolean };
 /** 地域行同样带行级编辑标记：多行可并行编辑，不再共用一个全局索引（FE-W20-3） */
-type RegionRow = RegionPreference & { editing?: boolean; isDraft?: boolean };
+type RegionRow = RegionPreference & { _base?: any; editing?: boolean; isDraft?: boolean };
 const majors = ref<MajorRow[]>([]);
 const regions = ref<RegionRow[]>([]);
 // ===== W16：候选维度偏好 v3（8 键，与后端 DimPrefSerializer 一一对应）=====
@@ -151,8 +151,16 @@ function stripEditing<T extends { editing?: boolean; isDraft?: boolean }>(
     const copy: any = { ...row };
     delete copy.editing;
     delete copy.isDraft;
+    delete copy._base;
     return copy;
   });
+}
+/**
+ * Q-09：整份 PUT 会带走数组里所有行的当前值 —— 用户在 A 行改了大类却没点确定，
+ *      点 B 行「确定」时 A 行的半成品会被静默写库。故提交一律取「进入编辑态时的快照」。
+ */
+function committed<T extends { _base?: any; editing?: boolean }>(row: T): any {
+  return row.editing && row._base ? row._base : row;
 }
 
 function snapshot(): string {
@@ -440,6 +448,7 @@ function buildPreferences(): StudentProfile['preferences'] {
   //    同名专业 / 同省份+城市 的地域各保留首条，堵住重复录入（FE-W20-3）
   const seenMajor = new Set<string>();
   const majorList = majors.value
+    .map((m) => committed(m))
     .filter((m) => !m.isDraft && String(m.name ?? '').trim())
     .filter((m) => {
       const key = String(m.name).trim();
@@ -457,6 +466,7 @@ function buildPreferences(): StudentProfile['preferences'] {
     }));
   const seenRegion = new Set<string>();
   const regionList = regions.value
+    .map((r) => committed(r))
     .filter((r) => !r.isDraft && String(r.prv ?? '').trim())
     .filter((r) => {
       const key = `${String(r.prv).trim()}|${String(r.cty ?? '').trim()}`;
@@ -560,12 +570,14 @@ async function saveManualEdits() {
       if (String(m.name ?? '').trim()) {
         m.editing = false;
         m.isDraft = false;
+        delete m._base;
       }
     });
     regions.value.forEach((r) => {
       if (r.editing && String(r.prv ?? '').trim()) {
         r.editing = false;
         r.isDraft = false;
+        delete r._base;
       }
     });
     if (majors.value.some((m) => !String(m.name ?? '').trim())) {
@@ -752,6 +764,7 @@ async function confirmRegion(i: number) {
   }
   row.editing = false;
   row.isDraft = false;
+  delete row._base;
   await persistRows();
 }
 
@@ -838,10 +851,12 @@ function toggleExpand(m: MajorPreference) {
 /** 粒度推导：只选大类 ⇒ CA（name=大类名）；选到小类 ⇒ SC；选到专业 ⇒ EX */
 function onPickCat(m: MajorRow) {
   m.sub = '';
+  m.name = '';
   m.lvl = 'CA';
   // W15-3：选中大类不再立刻写 name ⇒ 行保持编辑态，可继续选小类/专业
 }
 function onPickSub(m: MajorRow) {
+  m.name = '';
   m.lvl = 'SC';
 }
 function onPickMajor(m: MajorRow) {
@@ -865,6 +880,7 @@ function confirmMajor(m: MajorRow) {
   }
   m.editing = false;
   m.isDraft = false;
+  delete m._base;
   void persistRows();
 }
 
@@ -885,6 +901,17 @@ function addRegion() {
 function removeRegion(index: number) {
   regions.value.splice(index, 1);
   void persistRows();
+}
+/** Q-09：点「改」留一份基线快照，未点确定前本行半成品不得被整份 PUT 提交 */
+function beginEditMajor(m: MajorRow) {
+  m._base = { ...m };
+  delete m._base._base;
+  m.editing = true;
+}
+function beginEditRegion(r: RegionRow) {
+  r._base = { ...r };
+  delete r._base._base;
+  r.editing = true;
 }
 
 // ===== W14-1：离开前拦截（路由内切换 + 关闭/刷新）=====
@@ -1129,7 +1156,7 @@ function addGeoRegion(city: string) {
                 <AButton @click="cancelRegion(i)">取消</AButton>
               </template>
               <template v-else>
-                <AButton @click="r.editing = true">改</AButton>
+                <AButton @click="beginEditRegion(r)">改</AButton>
                 <AButton :disabled="i === 0" @click="moveRegion(i, -1)">↑</AButton>
                 <AButton :disabled="i === regions.length - 1" @click="moveRegion(i, 1)">↓</AButton>
                 <AButton danger @click="removeRegion(i)">删</AButton>
@@ -1238,7 +1265,7 @@ function addGeoRegion(city: string) {
                   <AButton @click="cancelMajor(i)">取消</AButton>
                 </template>
                 <template v-else>
-                  <AButton @click="m.editing = true">改</AButton>
+                  <AButton @click="beginEditMajor(m)">改</AButton>
                   <AButton :disabled="i === 0" @click="moveMajor(i, -1)">↑</AButton>
                   <AButton :disabled="i === majors.length - 1" @click="moveMajor(i, 1)">
                     ↓
