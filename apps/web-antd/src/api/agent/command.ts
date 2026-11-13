@@ -39,6 +39,8 @@ export interface AgentRowWhere {
   bands?: AgentBand[];
   ids?: number[];
   major_keywords?: string[];
+  /** 上一年录取数据有无：missing＝最高/最低/平均/投档位次四列全空 */
+  prev_data?: 'missing' | 'present';
   project_keywords?: string[];
   rank_gte?: number;
   rank_lte?: number;
@@ -52,6 +54,7 @@ export interface AgentRowSummary {
   admission_data_id: number;
   admission_rank: null | number;
   band: string;
+  has_prev: boolean;
   major_name: string;
   project_name: string;
   tuition_fee: null | string;
@@ -94,6 +97,8 @@ export interface AgentCommandResponse {
 
 export async function runAgentCommand(data: {
   current_count: number;
+  /** 🔴 表头「{data_year-1} 年录取数据」的年份；供后端校验指令里的年份用语 */
+  data_year?: number;
   /** 🔴 志愿表摘要：LLM 判断"删除学费最高三条"之类的唯一依据 */
   rows?: AgentRowSummary[];
   student_id: number;

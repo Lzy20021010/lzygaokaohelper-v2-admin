@@ -776,6 +776,19 @@ function rankOf(v: RankRecommendItem): null | number {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/**
+ * 「上一年录取数据」判空：最高/最低/平均/投档位次四列全空才算空。
+ * 🔴 招生计划（planned_enrollment）不计入——它是独立列，不属于录取数据。
+ */
+function prevEmpty(v: RankRecommendItem): boolean {
+  const py = v.prev_year;
+  if (!py) return true;
+  const has = [py.highest_score, py.lowest_score, py.average_score, py.admission_rank].some(
+    (x) => x != null && String(x).trim() !== '',
+  );
+  return !has;
+}
+
 function hitKeywords(kws: string[] | undefined, text: string) {
   return !kws?.length || kws.some((k) => text.includes(k));
 }
@@ -794,6 +807,8 @@ function matchWhere(v: RankRecommendItem, where?: AgentRowWhere): boolean {
     if (!where.bands.includes((v.suggest_band ?? '') as AgentBand)) return false;
   }
   if (where.ids?.length && !where.ids.includes(v.admission_data_id)) return false;
+  if (where.prev_data === 'missing' && !prevEmpty(v)) return false;
+  if (where.prev_data === 'present' && prevEmpty(v)) return false;
   const fee = feeOf(v);
   const rank = rankOf(v);
   if (where.tuition_gte !== undefined && (fee === null || fee < where.tuition_gte)) {
@@ -928,6 +943,8 @@ function applyActions(actions: AgentAction[], importMode: 'append' | 'overwrite'
           break;
         }
         case 'remove_rows': {
+          // 🔴 空条件 ≡ 全表删除：后端已拦，前端再兜一层（防旧版后端/手写动作）
+          if (!a.where || Object.keys(a.where).length === 0) break;
           let pool = volunteers.value.filter((v) => matchWhere(v, a.where));
           if (a.order_by) pool = sortRows(pool, a.order_by);
           const limit = Number(a.limit ?? 0);
@@ -977,6 +994,7 @@ async function runCommand() {
       admission_data_id: v.admission_data_id,
       admission_rank: v.ref_rank ?? null,
       band: v.suggest_band ?? '',
+      has_prev: !prevEmpty(v),
       major_name: v.major?.name ?? '',
       project_name: v.project_name ?? '',
       tuition_fee: v.latest?.tuition_fee ?? null,
@@ -984,6 +1002,7 @@ async function runCommand() {
     }));
     const r = await runAgentCommand({
       current_count: volunteers.value.length,
+      data_year: dataYear.value || undefined,
       rows,
       student_id: props.studentId,
       text,
