@@ -1008,14 +1008,13 @@ function addGeoRegion(city: string) {
         class="mt-4 space-y-2 rounded-lg border border-border bg-card px-4 py-3"
       >
         <p class="text-sm font-semibold text-card-foreground">
-          需求提示（不影响分析结果）
+          需求提示
         </p>
         <div
           v-for="(c, i) in conflicts"
           :key="i"
           class="flex items-start gap-2 text-sm"
         >
-          <span class="shrink-0 text-muted-foreground">{{ c.code }}</span>
           <span class="text-card-foreground">{{ c.message }}</span>
         </div>
       </div>
