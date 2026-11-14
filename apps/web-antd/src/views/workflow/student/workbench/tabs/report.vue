@@ -24,7 +24,7 @@ import {
   message,
 } from 'ant-design-vue';
 
-import { getReport, regenerateReport } from '#/api/ai_analysis/report';
+import { streamReport } from '#/api/ai_analysis/report';
 import { formatTime } from '#/utils/datetime';
 import { renderMarkdown } from '#/utils/markdown';
 
@@ -36,6 +36,10 @@ const report = ref<null | ReportGenerationResponse>(null);
 const loading = ref(false);
 const regenerating = ref(false);
 const loadError = ref('');
+const generating = ref(false);
+const statusText = ref('');
+/** 切换方案/类型后旧流的回包一律丢弃，避免覆盖当前内容 */
+let requestSeq = 0;
 
 const planOptions = computed(() =>
   props.plans.map((p) => ({
@@ -69,15 +73,20 @@ const TYPE_TABS: { key: ReportType; label: string }[] = [
 
 async function load() {
   if (planId.value == null) return;
-  loading.value = true;
+  const mine = ++requestSeq;
+  generating.value = true;
+  statusText.value = '';
   loadError.value = '';
   try {
-    report.value = await getReport(planId.value, reportType.value);
+    await streamReport(planId.value, reportType.value, false, {
+      onStatus: (m) => { if (mine === requestSeq) statusText.value = m; },
+      onDone: (data) => { if (mine === requestSeq) report.value = data; },
+      onError: (m) => { if (mine === requestSeq) loadError.value = m; },
+    });
   } catch (e: any) {
-    loadError.value = String(e?.message ?? '报告加载失败');
-    report.value = null;
+    if (mine === requestSeq) loadError.value = String(e?.message ?? '报告加载失败');
   } finally {
-    loading.value = false;
+    if (mine === requestSeq) generating.value = false;
   }
 }
 
@@ -92,16 +101,28 @@ function handleRegenerate() {
     okText: '确认重新生成',
     cancelText: '取消',
     async onOk() {
+      const mine = ++requestSeq;
       regenerating.value = true;
+      statusText.value = '';
+      loadError.value = '';
       try {
-        report.value = await regenerateReport(planId.value as number, {
-          report_type: reportType.value,
+        await streamReport(planId.value as number, reportType.value, true, {
+          onStatus: (m) => { if (mine === requestSeq) statusText.value = m; },
+          onDone: (data) => {
+            if (mine !== requestSeq) return;
+            report.value = data;
+            message.success('已重新生成');
+          },
+          onError: (m) => {
+            if (mine !== requestSeq) return;
+            loadError.value = m;
+            message.error(m);
+          },
         });
-        message.success('已重新生成');
       } catch (e: any) {
         message.error(String(e?.message ?? '重新生成失败'));
       } finally {
-        regenerating.value = false;
+        if (mine === requestSeq) regenerating.value = false;
       }
     },
   });
@@ -148,7 +169,13 @@ function handleRegenerate() {
       description="暂无方案，请先在「方案」Tab 保存方案"
     />
 
-    <ASpin v-else :spinning="loading">
+    <ASpin v-else :spinning="loading || generating || regenerating">
+      <div
+        v-if="(generating || regenerating) && statusText"
+        class="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground"
+      >
+        {{ statusText }}
+      </div>
       <template v-if="report">
         <p class="mb-3 text-sm font-medium">{{ report.title }}</p>
         <!-- 正文：Markdown 渲染（html:false，禁原始 HTML）；页面级滚动，不设内部 max-height -->
