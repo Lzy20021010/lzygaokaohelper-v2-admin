@@ -52,6 +52,8 @@ const emit = defineEmits<{
 const year = ref<number | undefined>();
 const analyzing = ref(false);
 const saving = ref(false);
+/** 上方「候选维度偏好」保存按钮独立状态：行级即时保存不点亮、不转圈 */
+const dimSaving = ref(false);
 // 行级保存队列：并发时用 pending 标记补发，禁止静默丢弃（W17-3 修）
 let persistPending = false;
 let persistRunning = false;
@@ -213,6 +215,27 @@ const dirtyCount = computed(() => {
     if (JSON.stringify(a.dim) !== JSON.stringify(b.dim)) n += 1;
     if (JSON.stringify(a.majors) !== JSON.stringify(b.majors)) n += 1;
     if (JSON.stringify(a.regions) !== JSON.stringify(b.regions)) n += 1;
+    return n;
+  } catch {
+    return 0;
+  }
+});
+
+/**
+ * 上方「候选维度偏好」保存按钮只按本区（原始需求／咨询备注／候选维度）判脏。
+ * 专业／地域偏好行级操作有自己的即时保存，不再点亮本按钮；
+ * 全页 dirtyCount 保留给 Tab 切换拦截，口径不放宽。
+ */
+const formDirty = computed(() => {
+  void formTick.value;
+  if (!baseline.value) return 0;
+  try {
+    const a = JSON.parse(baseline.value);
+    const b = JSON.parse(snapshot());
+    let n = 0;
+    if (a.raw !== b.raw) n += 1;
+    if (a.notes !== b.notes) n += 1;
+    if (JSON.stringify(a.dim) !== JSON.stringify(b.dim)) n += 1;
     return n;
   } catch {
     return 0;
@@ -599,6 +622,7 @@ async function saveManualEdits() {
     return;
   }
   saving.value = true;
+  dimSaving.value = true;
   writeBackFailed.value = false;
   try {
     await formApi.validate();
@@ -637,6 +661,7 @@ async function saveManualEdits() {
     writeBackFailed.value = true;
   } finally {
     saving.value = false;
+    dimSaving.value = false;
   }
 }
 
@@ -713,17 +738,19 @@ function moveMajor(index: number, delta: number) {
  * 🔴 按行对象定位而非下标：数组换序后行对象被浅拷贝替换，陈旧闭包再触发时
  *    indexOf 返回 -1 直接忽略，天然幂等，不会误移别的行。
  */
-function applyMajorPri(row: MajorRow) {
+function applyMajorPri(row: MajorRow, input?: unknown) {
   const len = majors.value.length;
   const index = majors.value.indexOf(row);
   if (index < 0 || len === 0) return;
-  const n = Number(row.pri);
+  const n = Number(input ?? row.pri);
   const to = Number.isFinite(n) && n > 0 ? Math.min(Math.trunc(n), len) : index + 1;
-  const before = majors.value.map((m) => m.pri).join(',');
+  // 已是目标位置且全表编号连续 ⇒ 无变化，不重复写库（change 与 blur 可能各触发一次）
+  if (to === index + 1 && majors.value.every((m, k) => m.pri === k + 1)) return;
   const list = majors.value.filter((m) => m !== row);
   list.splice(to - 1, 0, row);
   majors.value = list.map((m, k) => ({ ...m, pri: k + 1 }));
-  if (majors.value.map((m) => m.pri).join(',') !== before) void persistRows();
+  // 输入新优先级即直接落库：不再依赖上方「候选维度偏好」的保存按钮
+  void persistRows();
 }
 
 // ===== 专业偏好（UAT-R5[(一)<2>]：新增嵌入列表，与地域偏好一致；行内大类→小类→专业三级级联）=====
@@ -991,17 +1018,17 @@ function moveRegion(index: number, delta: number) {
  * 🔴 优先级不是行内容：调序不需要先点「改」，故本框取消 :disabled，任何态可调；
  *    行内容（省份／城市）仍只在编辑态可改。
  */
-function applyRegionPri(row: RegionRow) {
+function applyRegionPri(row: RegionRow, input?: unknown) {
   const len = regions.value.length;
   const index = regions.value.indexOf(row);
   if (index < 0 || len === 0) return;
-  const n = Number(row.pri);
+  const n = Number(input ?? row.pri);
   const to = Number.isFinite(n) && n > 0 ? Math.min(Math.trunc(n), len) : index + 1;
-  const before = regions.value.map((r) => r.pri).join(',');
+  if (to === index + 1 && regions.value.every((r, k) => r.pri === k + 1)) return;
   const list = regions.value.filter((r) => r !== row);
   list.splice(to - 1, 0, row);
   regions.value = list.map((r, k) => ({ ...r, pri: k + 1 }));
-  if (regions.value.map((r) => r.pri).join(',') !== before) void persistRows();
+  void persistRows();
 }
 
 /** 「AI 地理推荐」标签 → 地域偏好（城市反查省份；查不到省份则不添加并提示） */
@@ -1034,7 +1061,7 @@ function addGeoRegion(city: string) {
       class="flex items-center gap-3 rounded border border-border bg-card px-3 py-2 text-sm text-card-foreground"
     >
       <span>分析已完成，但档案回写失败，请重试保存。</span>
-      <AButton :loading="saving" danger @click="saveManualEdits">
+      <AButton :loading="dimSaving" danger @click="saveManualEdits">
         重试保存
       </AButton>
     </div>
@@ -1181,8 +1208,8 @@ function addGeoRegion(city: string) {
         </div>
         <div class="mt-3 flex justify-end">
           <AButton
-            :disabled="dirtyCount === 0"
-            :loading="saving"
+            :disabled="formDirty === 0"
+            :loading="dimSaving"
             type="primary"
             @click="saveManualEdits"
           >
@@ -1229,6 +1256,7 @@ function addGeoRegion(city: string) {
               :max="regions.length"
               controls-position="right"
               style="width: 72px"
+              @change="(v) => applyRegionPri(r, v)"
               @blur="() => applyRegionPri(r)"
             />
             <span class="ml-auto flex flex-wrap gap-2">
@@ -1340,6 +1368,7 @@ function addGeoRegion(city: string) {
                 :max="majors.length"
                 controls-position="right"
                 style="width: 72px"
+                @change="(v) => applyMajorPri(m, v)"
                 @blur="() => applyMajorPri(m)"
               />
               <span class="ml-auto flex flex-wrap gap-2">
