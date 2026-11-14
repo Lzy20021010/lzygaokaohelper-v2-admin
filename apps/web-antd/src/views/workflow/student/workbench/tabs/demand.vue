@@ -158,6 +158,27 @@ function stripEditing<T extends { editing?: boolean; isDraft?: boolean }>(
   });
 }
 /**
+ * 专业偏好父子归一：已选某大类时，其下的小类／专业不再单独列出。
+ * 只按 lvl='CA' 与 cat 精确判定，幂等；不重排优先级、不动其它字段。
+ */
+function absorbChildMajors<
+  T extends { cat?: string; lvl?: string; name?: string },
+>(rows: T[]): T[] {
+  const parents = new Set(
+    rows
+      .filter((r) => r.lvl === 'CA')
+      .flatMap((r) => [String(r.name ?? '').trim(), String(r.cat ?? '').trim()])
+      .filter(Boolean),
+  );
+  if (parents.size === 0) return rows;
+  return rows.filter(
+    (r) =>
+      !(r.lvl === 'SC' || r.lvl === 'EX') ||
+      !parents.has(String(r.cat ?? '').trim()),
+  );
+}
+
+/**
  * Q-09：整份 PUT 会带走数组里所有行的当前值 —— 用户在 A 行改了大类却没点确定，
  *      点 B 行「确定」时 A 行的半成品会被静默写库。故提交一律取「进入编辑态时的快照」。
  */
@@ -324,7 +345,9 @@ async function applyProfile(p: null | StudentProfile, force = false) {
   if (p.preferences?.metadata?.admission_year) {
     year.value = p.preferences.metadata.admission_year;
   }
-  majors.value = (p.preferences?.major_preference ?? []).map((x) => ({ ...x }));
+  majors.value = absorbChildMajors(
+    (p.preferences?.major_preference ?? []).map((x) => ({ ...x })),
+  );
   regions.value = (p.preferences?.region_preference ?? []).map((x) => ({
     cty: x.cty ?? null,
     lvl: x.lvl ?? '',
@@ -492,7 +515,7 @@ function buildPreferences(): StudentProfile['preferences'] {
       rsn: r.rsn ?? '',
     }));
   return {
-    major_preference: majorList,
+    major_preference: absorbChildMajors(majorList),
     region_preference: regionList,
     dim_pref: {
       ...dimPref.value,
@@ -543,7 +566,9 @@ async function startAnalysis() {
     applyDimPref(r.dim_pref);
     // Q-12：语义矛盾提示（只提示不阻断）
     conflicts.value = Array.isArray(r.conflicts) ? r.conflicts : [];
-    majors.value = (r.major_preference ?? []).map((x) => ({ ...x }));
+    majors.value = absorbChildMajors(
+      (r.major_preference ?? []).map((x) => ({ ...x })),
+    );
     regions.value = (r.region_preference ?? []).map((x) => ({
       ...x,
       cty: x.cty ?? null,
@@ -898,6 +923,7 @@ function confirmMajor(m: MajorRow) {
   m.editing = false;
   m.isDraft = false;
   delete m._base;
+  majors.value = absorbChildMajors(majors.value);
   void persistRows();
 }
 
