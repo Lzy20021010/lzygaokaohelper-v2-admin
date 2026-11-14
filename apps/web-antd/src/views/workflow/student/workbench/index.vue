@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Plan } from '#/api/workflow/plan';
-import type { ProgressStatus, StudentProgress } from '#/api/workflow/progress';
+import type { StudentProgress } from '#/api/workflow/progress';
 import type { Student, StudentProfile } from '#/api/workflow/student';
 
 import { computed, onMounted, ref } from 'vue';
@@ -35,9 +35,6 @@ interface StageItem {
   key: string;
   label: string;
 }
-
-/** 已交付状态集合（FI=方案终稿 / CO=已完成 / AR=已归档） */
-const DELIVERED_STATUSES: ProgressStatus[] = ['AR', 'CO', 'FI'];
 
 const route = useRoute();
 const router = useRouter();
@@ -145,7 +142,8 @@ const stages = computed<StageItem[]>(() => {
     {
       key: 'delivery',
       label: '交付',
-      done: !!progress.value && DELIVERED_STATUSES.includes(progress.value.status),
+      // T45b：与定稿同形，只由方案字段派生；不读服务进度、不写任何状态
+      done: list.some((x) => x.is_final === true && x.last_exported_at != null),
     },
   ];
 });
@@ -201,7 +199,7 @@ onMounted(loadAll);
           <ReportTab :plans="plans" :student-id="studentId" />
         </ATabPane>
         <ATabPane key="delivery" tab="交付">
-          <DeliveryTab :plans="plans" :student-id="studentId" />
+          <DeliveryTab :plans="plans" :student-id="studentId" @refresh="loadAll" />
         </ATabPane>
         </ATabs>
       </div>

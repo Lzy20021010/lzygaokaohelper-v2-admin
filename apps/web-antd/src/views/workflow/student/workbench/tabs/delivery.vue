@@ -23,6 +23,8 @@ const props = defineProps<{
   studentId: number;
 }>();
 
+const emit = defineEmits<{ refresh: [] }>();
+
 const selectedPlan = ref<number | undefined>();
 const exportFormat = ref<'excel' | 'pdf' | 'word'>('excel');
 const exporting = ref(false);
@@ -77,6 +79,8 @@ async function goExport() {
     const suffix = EXPORT_SUFFIX[exportFormat.value] ?? exportFormat.value;
     saveBlob(blob, `${studentName}_${plan?.name ?? '方案'}_${dateStr}.${suffix}`);
     message.success('已开始下载');
+    // 与方案 Tab 同款：动作完成后重拉顶部数据，阶段条由新字段自动点亮
+    emit('refresh');
   } finally {
     exporting.value = false;
   }

@@ -114,6 +114,8 @@ export interface Plan {
   is_final: boolean;
   created_at?: string;
   updated_at?: string;
+  /** T45b：终稿最近一次成功导出的时间；null 表示未导出 */
+  last_exported_at?: null | string;
 
   // ===== AI 方案解析字段（只读，动态提取自 content）=====
   /** 最优方案摘要（前 5 个志愿） */
