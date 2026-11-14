@@ -27,6 +27,13 @@ const selectedPlan = ref<number | undefined>();
 const exportFormat = ref<'excel' | 'pdf' | 'word'>('excel');
 const exporting = ref(false);
 
+/** 导出格式 → 文件后缀：后端格式值是 excel/word/pdf，下载文件名后缀须为 xlsx/docx/pdf */
+const EXPORT_SUFFIX: Record<string, string> = {
+  excel: 'xlsx',
+  pdf: 'pdf',
+  word: 'docx',
+};
+
 const planOptions = computed(() =>
   props.plans.map((p) => ({
     label: `#${p.id} ${p.name}${p.type_display ? `（${p.type_display}）` : ''}${p.is_final ? ' · 终稿' : ''}`,
@@ -67,7 +74,8 @@ async function goExport() {
     const plan = props.plans.find((p) => p.id === pid);
     const studentName = plan?.student_name || '考生';
     const dateStr = new Date().toISOString().slice(0, 10);
-    saveBlob(blob, `${studentName}_${plan?.name ?? '方案'}_${dateStr}.${exportFormat.value}`);
+    const suffix = EXPORT_SUFFIX[exportFormat.value] ?? exportFormat.value;
+    saveBlob(blob, `${studentName}_${plan?.name ?? '方案'}_${dateStr}.${suffix}`);
     message.success('已开始下载');
   } finally {
     exporting.value = false;

@@ -333,22 +333,31 @@ const dataYear = computed(() => poolDataYear.value);
 function onPoolCommit(picked: RankRecommendItem[]) {
   if (picked.length === 0) return;
   let skippedDup = 0;
-  let skippedFull = 0;
   for (const p of picked) {
     if (volunteers.value.some((v) => v.admission_data_id === p.admission_data_id)) {
       skippedDup++;
       continue;
     }
     if (volunteers.value.length >= maxVolunteers.value) {
-      skippedFull++;
       continue;
     }
     volunteers.value.push(p);
   }
   const parts = [`已填 ${volunteers.value.length}/${maxVolunteers.value}`];
   if (skippedDup > 0) parts.push(`跳过重复 ${skippedDup} 条`);
-  if (skippedFull > 0) parts.push(`超出上限丢弃 ${skippedFull} 条`);
   addHint.value = parts.join('，');
+}
+
+/** 候选池里取消「已加」：按 admission_data_id 从志愿表移除 */
+function onPoolRemove(keys: number[]) {
+  if (keys.length === 0) return;
+  const drop = new Set(keys);
+  const before = volunteers.value.length;
+  volunteers.value = volunteers.value.filter((v) => !drop.has(v.admission_data_id));
+  const parts = [`已填 ${volunteers.value.length}/${maxVolunteers.value}`];
+  if (before !== volunteers.value.length) parts.push(`移除 ${before - volunteers.value.length} 条`);
+  addHint.value = parts.join('，');
+  if (selectedIdx.value != null) selectedIdx.value = null;
 }
 
 function moveRow(index: number, delta: number) {
@@ -1178,11 +1187,14 @@ function removeFavorite(item: RankRecommendItem) {
       v-model:open="poolOpen"
       :favorite-keys="favoriteKeys"
       :favorites="favorites"
+      :max-count="maxVolunteers"
+      :picked-keys="volunteers.map((v) => v.admission_data_id)"
       :prefill="prefill"
       :student-id="studentId"
       @commit="onPoolCommit"
       @favorite="onPoolFavorite"
       @loaded="onPoolLoaded"
+      @remove="onPoolRemove"
       @remove-favorite="removeFavorite"
     />
 

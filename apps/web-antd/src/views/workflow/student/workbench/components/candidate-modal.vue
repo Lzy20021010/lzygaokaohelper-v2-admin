@@ -21,6 +21,7 @@ import { computed, ref, watch } from 'vue';
 
 import {
   Button as AButton,
+  message,
   Segmented as ASegmented,
   TabPane as ATabPane,
   Tabs as ATabs,
@@ -45,6 +46,10 @@ const props = defineProps<{
   favorites?: RankRecommendItem[];
   /** 由 plan.vue 计算的自动预选条件（地域偏好反推 + 候选维度偏好） */
   prefill?: RankRecommendFilters;
+  /** 志愿表已含的 admission_data_id：重开弹窗时据此回显「已加」 */
+  pickedKeys?: number[];
+  /** 志愿表上限（VE 30 / GK 40），已满时禁止再加 */
+  maxCount?: number;
   studentId: number;
   open: boolean;
 }>();
@@ -53,6 +58,7 @@ const emit = defineEmits<{
   (e: 'commit', picked: RankRecommendItem[]): void;
   (e: 'favorite', item: RankRecommendItem): void;
   (e: 'loaded', meta: { bandCounts?: any; dataYear: number }): void;
+  (e: 'remove', keys: number[]): void;
   (e: 'remove-favorite', item: RankRecommendItem): void;
   (e: 'update:open', v: boolean): void;
 }>();
@@ -298,6 +304,8 @@ watch(
   () => props.open,
   (v) => {
     if (v) {
+      initialKeys.value = new Set(props.pickedKeys ?? []);
+      removedKeys.value = new Set();
       modalApi.open();
       void onOpen();
     } else {
@@ -320,6 +328,10 @@ const searching = ref(false);
 const searchError = ref('');
 const ragExtra = ref<RagSearchItem[]>([]);
 const picked = ref<Map<number, RankRecommendItem>>(new Map());
+/** 打开弹窗时志愿表已有的行：点「已加」置为待移除 */
+const initialKeys = ref<Set<number>>(new Set());
+/** 本次要移除的已保存行：关闭弹窗时统一提交 */
+const removedKeys = ref<Set<number>>(new Set());
 
 interface CandRow {
   band: string;
@@ -428,6 +440,7 @@ const bandSegOptions = computed(() => [
 ]);
 
 function isPicked(key: number) {
+  if (initialKeys.value.has(key)) return !removedKeys.value.has(key);
   return picked.value.has(key);
 }
 
@@ -435,11 +448,32 @@ function isFav(key: number) {
   return (props.favoriteKeys ?? []).includes(key);
 }
 
-function togglePick(row: CandRow) {
+/** 「已加 ↔ 加入」统一切换：已在志愿表里的行置为待移除，新行置为待加入 */
+function toggleKey(key: number, raw: RankRecommendItem) {
+  if (initialKeys.value.has(key)) {
+    const removed = new Set(removedKeys.value);
+    if (removed.has(key)) removed.delete(key);
+    else removed.add(key);
+    removedKeys.value = removed;
+    return;
+  }
   const map = new Map(picked.value);
-  if (map.has(row.key)) map.delete(row.key);
-  else map.set(row.key, row.raw);
+  if (map.has(key)) {
+    map.delete(key);
+  } else {
+    const limit = props.maxCount ?? 0;
+    const effective = initialKeys.value.size - removedKeys.value.size + picked.value.size;
+    if (limit > 0 && effective >= limit) {
+      message.warning(`志愿表已满（${limit} 条），请先移除不需要的志愿`);
+      return;
+    }
+    map.set(key, raw);
+  }
   picked.value = map;
+}
+
+function togglePick(row: CandRow) {
+  toggleKey(row.key, row.raw);
 }
 
 /** 收藏项的统一 key（与候选行 key 口径一致：admission_data_id，number） */
@@ -450,10 +484,7 @@ function favoriteKeyOf(f: RankRecommendItem) {
 function togglePickFavorite(f: RankRecommendItem) {
   const key = favoriteKeyOf(f);
   if (!key) return;
-  const map = new Map(picked.value);
-  if (map.has(key)) map.delete(key);
-  else map.set(key, f);
-  picked.value = map;
+  toggleKey(key, f);
 }
 
 async function doSearch() {
@@ -487,9 +518,12 @@ async function doSearch() {
 function afterOpenChange(v: boolean) {
   emit('update:open', v);
   if (!v) {
-    // 关闭时统一提交给志愿表
+    // 关闭时统一提交给志愿表：先移除、后新增，避免瞬时触顶
+    if (removedKeys.value.size > 0) emit('remove', [...removedKeys.value]);
     emit('commit', [...picked.value.values()]);
     picked.value = new Map();
+    initialKeys.value = new Set();
+    removedKeys.value = new Set();
     ragExtra.value = [];
   }
 }
