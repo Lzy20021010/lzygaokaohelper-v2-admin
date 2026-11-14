@@ -21,8 +21,10 @@ import { computed, ref, watch } from 'vue';
 
 import {
   Button as AButton,
+  InputNumber as AInputNumber,
   message,
   Segmented as ASegmented,
+  Switch as ASwitch,
   TabPane as ATabPane,
   Tabs as ATabs,
   Tag as ATag,
@@ -81,6 +83,13 @@ const options = ref<FilterOptions | null>(null);
 const dataYear = computed(() => resp.value?.data_year ?? new Date().getFullYear() - 1);
 /** W15-5：VE（高职分类考试）无参考折算基准 ⇒ 不展示「参考数据」组两列 */
 const isVE = computed(() => resp.value?.student_context?.exam_type === 'VE');
+/** T42：GK 判定只认 exam_type；未取得上下文前该组不渲染（不会闪现） */
+const isGK = computed(() => resp.value?.student_context?.exam_type === 'GK');
+const prevLowMin = ref<number | undefined>();
+const prevLowMax = ref<number | undefined>();
+const refMin = ref<number | undefined>();
+const refMax = ref<number | undefined>();
+const unrestricted = ref(false);
 /** 列模板随 isVE 收窄（VE 少「最低分」「参考位次」两列） */
 const GRID_COLS = computed(() =>
   isVE.value
@@ -144,10 +153,16 @@ async function load() {
   loading.value = true;
   fetchError.value = '';
   try {
+    const extra: RankRecommendFilters = { ...compact(filters.value) };
+    if (prevLowMin.value != null) extra.lowest_score_min = prevLowMin.value;
+    if (prevLowMax.value != null) extra.lowest_score_max = prevLowMax.value;
+    if (isGK.value && refMin.value != null) extra.ref_score_min = refMin.value;
+    if (isGK.value && refMax.value != null) extra.ref_score_max = refMax.value;
     resp.value = await rankRecommend({
-      filters: compact(filters.value),
+      filters: extra,
       limit: 100,
       student_id: props.studentId,
+      unrestricted: unrestricted.value,
     });
     emit('loaded', {
       bandCounts: resp.value?.band_counts,
@@ -295,6 +310,11 @@ function onReset() {
     },
   ]);
   filters.value = pf;
+  prevLowMin.value = undefined;
+  prevLowMax.value = undefined;
+  refMin.value = undefined;
+  refMax.value = undefined;
+  unrestricted.value = false;
   void filterFormApi.setValues(pf, false);
   void load();
 }
@@ -534,6 +554,24 @@ function afterOpenChange(v: boolean) {
     <ATabs v-model:activeKey="activeMode" size="small">
       <ATabPane key="filter" tab="按条件筛选">
         <FilterForm />
+        <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div class="flex items-center gap-2">
+            <span class="w-24 shrink-0 text-sm">前一年录取分</span>
+            <AInputNumber v-model:value="prevLowMin" :max="750" :min="0" class="w-full" placeholder="最低" />
+            <span>～</span>
+            <AInputNumber v-model:value="prevLowMax" :max="750" :min="0" class="w-full" placeholder="最高" />
+          </div>
+          <div v-if="isGK" class="flex items-center gap-2">
+            <span class="w-24 shrink-0 text-sm">当年参考分</span>
+            <AInputNumber v-model:value="refMin" :max="750" :min="0" class="w-full" placeholder="最低" />
+            <span>～</span>
+            <AInputNumber v-model:value="refMax" :max="750" :min="0" class="w-full" placeholder="最高" />
+          </div>
+          <div class="flex items-center gap-2">
+            <ASwitch v-model:checked="unrestricted" />
+            <span class="text-sm">显示全部符合条件</span>
+          </div>
+        </div>
         <div class="mt-3 flex justify-end gap-2">
           <AButton @click="onReset">重置</AButton>
           <AButton :loading="loading" type="primary" @click="load">查询</AButton>

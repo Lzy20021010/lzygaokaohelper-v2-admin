@@ -35,6 +35,12 @@ export interface RankRecommendFilters {
   candidate_category?: string[];
   /** W14-3：综合关键词（院校名 / 专业名 / 招生项目名，区别于只搜专业名的 major_keyword） */
   keyword?: string;
+  /** T42：前一年录取分区间（闭区间，键名与文本检索条件一致） */
+  lowest_score_min?: number;
+  lowest_score_max?: number;
+  /** T42：当年参考分区间（仅普通高考可用） */
+  ref_score_min?: number;
+  ref_score_max?: number;
 }
 
 export interface RankRecommendRequest {
@@ -42,6 +48,8 @@ export interface RankRecommendRequest {
   /** 缺省 100，上限 300（301 ⇒ 400） */
   limit?: number;
   filters?: RankRecommendFilters;
+  /** T42：关闭推荐 ⇒ 不受梯度窗口与配额限制，档位照常显示 */
+  unrestricted?: boolean;
 }
 
 /**
