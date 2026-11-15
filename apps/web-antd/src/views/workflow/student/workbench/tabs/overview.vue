@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Student, StudentProfile } from '#/api/workflow/student';
-import { BookOpenText, ClipboardCheck, UserRoundPen } from '@vben/icons';
+import { BookOpenText, CircleCheckBig, ClipboardCheck, UserRoundPen } from '@vben/icons';
 
 import { computed } from 'vue';
 
@@ -97,6 +97,17 @@ const NEXT_ACTION: Record<
 const nextAction = computed(() =>
   nextStage.value ? NEXT_ACTION[nextStage.value.key] ?? { label: '去处理' } : null,
 );
+
+/**
+ * 「录取结果」卡是否显示。
+ * 🔴 判据与七段进度条同源：读 stages 里 admission 段的 done，
+ *    禁止在此另写录取字段判空——两套判据必然漂移，
+ *    且会让「段亮着但卡不显示」这类不一致重现。
+ */
+const admissionDone = computed(
+  () => props.stages.find((s) => s.key === 'admission')?.done === true,
+);
+
 function runNext() {
   const a = nextAction.value;
   if (!a) return;
@@ -196,6 +207,38 @@ function runNext() {
             去交付
           </AButton>
         </div>
+      </div>
+
+      <!-- D 录取结果（仅已录入时出现；未录入的引导由上方「当前待办」卡负责） -->
+      <div
+        v-if="admissionDone"
+        class="rounded-lg border border-border bg-card p-6"
+      >
+        <h2 class="mb-4 flex items-center text-base font-semibold">
+          <CircleCheckBig class="mr-2 size-4" />录取结果</h2>
+        <div class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+          <div class="min-w-0">
+            <div class="text-sm text-muted-foreground">录取院校</div>
+            <div
+              class="truncate text-sm font-medium"
+              :title="fmt(student?.final_admission_school)"
+            >
+              {{ fmt(student?.final_admission_school) }}
+            </div>
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm text-muted-foreground">录取专业</div>
+            <div
+              class="truncate text-sm font-medium"
+              :title="fmt(student?.final_admission_major_name)"
+            >
+              {{ fmt(student?.final_admission_major_name) }}
+            </div>
+          </div>
+        </div>
+        <AButton class="mt-4" @click="emit('open-admission')">
+          修改录取结果
+        </AButton>
       </div>
 
     </div>
