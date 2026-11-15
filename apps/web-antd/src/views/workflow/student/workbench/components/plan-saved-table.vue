@@ -8,7 +8,7 @@ import type { Plan, PlanType } from '#/api/workflow/plan';
 
 import { watch } from 'vue';
 
-import { CircleX, Eye, Pin, RotateCw } from '@vben/icons';
+import { CircleX, Pin, RotateCw, UserRoundPen } from '@vben/icons';
 
 import {
   Button as AButton,
@@ -26,7 +26,6 @@ const emit = defineEmits<{
   (e: 'final', plan: Plan): void;
   (e: 'remove', plan: Plan): void;
   (e: 'versions', plan: Plan): void;
-  (e: 'view', plan: Plan): void;
 }>();
 
 // ===== 类型着色 / 中文（兜底：CS 后端 type_display 为「高考咨询师方案」，列宽用短标签）=====
@@ -113,14 +112,13 @@ watch(
     <template #createdAt="{ row }">
       {{ formatTime((row as Plan).created_at) }}
     </template>
-    <!-- 行操作：查看 / 编辑 / 版本回滚 / 设终稿（非终稿）/ 删除（二次确认） -->
+    <!-- 行操作：编辑 / 版本回滚 / 设终稿（非终稿）/ 删除（二次确认） -->
     <template #action="{ row }">
       <div class="flex flex-wrap items-center gap-2">
-        <AButton size="small" type="primary" @click="emit('view', row as Plan)">
-          <Eye :size="14" />
-          查看
+        <AButton size="small" @click="emit('edit', row as Plan)">
+          <UserRoundPen :size="14" />
+          编辑
         </AButton>
-        <AButton size="small" @click="emit('edit', row as Plan)">编辑</AButton>
         <AButton size="small" @click="emit('versions', row as Plan)">
           <RotateCw :size="14" />
           版本回滚

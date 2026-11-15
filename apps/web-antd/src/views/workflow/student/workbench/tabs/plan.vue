@@ -135,11 +135,6 @@ const versionsPlan = ref<null | Plan>(null);
 const finalingId = ref<null | number>(null);
 const deletingId = ref<null | number>(null);
 
-function viewPlan(p: Plan) {
-  detailPlanId.value = p.id;
-  detailOpen.value = true;
-}
-
 /** UAT-D6：编辑历史方案——载入编辑区（替换语义），保存走既有「回读＋合并 PATCH」；
  *  AI 方案守只读红线（复制CS 后编辑副本），载入由快照机制兜底历史可回滚 */
 async function editPlan(p: Plan) {
@@ -691,7 +686,13 @@ function aiRowToItem(r: Record<string, unknown>, idx: number): RankRecommendItem
       planned_enrollment: ((r.plan_y ?? r.planned_enrollment) as string) ?? null,
       tuition_fee: ((r.tuition ?? r.tuition_fee) as string) ?? null,
     },
-    major: { name: majorName ?? undefined },
+    major: {
+      name: majorName ?? undefined,
+      direction: (r.major_direction as string) ?? null,
+      target_region: (r.target_region as string) ?? null,
+      candidate_type_display: (r.candidate_type_display as string) ?? undefined,
+      major_category: (r.major_category as string) ?? null,
+    },
     major_code: pickMajorCode(r.major_code, pc),
     prev_year: {
       admission_rank: (r.prev_rank as string) ?? null,
@@ -705,7 +706,13 @@ function aiRowToItem(r: Record<string, unknown>, idx: number): RankRecommendItem
     ref_rank: typeof r.ref_rank === 'number' ? r.ref_rank : null,
     ref_score: typeof r.ref_score === 'number' ? r.ref_score : null,
     suggest_band: BAND_BY_LABEL[label] ?? (typeof r.suggest_band === 'string' ? r.suggest_band : ''),
-    university: { name: uniName ?? undefined },
+    university: {
+      name: uniName ?? undefined,
+      education_level: (r.education_level as string) ?? null,
+      school_nature: (r.school_nature as string) ?? null,
+      region: (r.province as string) ?? null,
+      city: (r.city as string) ?? null,
+    },
   } as RankRecommendItem;
 }
 
@@ -1078,7 +1085,6 @@ function removeFavorite(item: RankRecommendItem) {
       </h2>
       <PlanSavedTable
         :plans="plans"
-        @view="viewPlan"
         @versions="openVersions"
         @final="setFinal"
         @remove="removePlan"

@@ -18,3 +18,17 @@ export function isHighTuition(
   const limit = schoolNature === 'PU' ? TUITION_ALERT.publicMax : TUITION_ALERT.privateMax;
   return fee >= limit;
 }
+
+/** 院校码值 → 业务中文（与后端 University.EDUCATION_LEVEL_CHOICES / SCHOOL_NATURE_CHOICES 同源） */
+export const EDUCATION_LEVEL_LABELS: Record<string, string> = {
+  JC: '专科',
+  UG: '本科',
+};
+
+export const SCHOOL_NATURE_LABELS: Record<string, string> = {
+  HM: '港澳合作',
+  OB: '境外分校',
+  PR: '民办',
+  PU: '公办',
+  SF: '中外合作',
+};

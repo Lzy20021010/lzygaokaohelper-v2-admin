@@ -15,6 +15,8 @@ import {
 
 import { useVbenDrawer } from '@vben/common-ui';
 
+import { EDUCATION_LEVEL_LABELS, SCHOOL_NATURE_LABELS } from '../constants';
+
 const props = defineProps<{ isVe?: boolean; item: null | RankRecommendItem; open: boolean }>();
 const emit = defineEmits<{ (e: 'update:open', v: boolean): void }>();
 
@@ -77,6 +79,11 @@ const onlyOneYear = computed(() => {
 function dash(v: unknown) {
   return v == null || v === '' ? '—' : String(v);
 }
+
+function label(map: Record<string, string>, v: unknown) {
+  if (v == null || v === '') return '—';
+  return map[String(v)] ?? String(v);
+}
 </script>
 
 <template>
@@ -107,8 +114,8 @@ function dash(v: unknown) {
 
       <ADescriptions :column="1" bordered size="small">
         <ADescriptionsItem label="学校名称">{{ dash(props.item.university?.name) }}</ADescriptionsItem>
-        <ADescriptionsItem label="办学层次">{{ dash(props.item.university?.education_level) }}</ADescriptionsItem>
-        <ADescriptionsItem label="办学性质">{{ dash(props.item.university?.school_nature) }}</ADescriptionsItem>
+        <ADescriptionsItem label="办学层次">{{ label(EDUCATION_LEVEL_LABELS, props.item.university?.education_level) }}</ADescriptionsItem>
+        <ADescriptionsItem label="办学性质">{{ label(SCHOOL_NATURE_LABELS, props.item.university?.school_nature) }}</ADescriptionsItem>
         <ADescriptionsItem label="所在地区">{{ dash(props.item.university?.region) }}</ADescriptionsItem>
         <ADescriptionsItem label="所在城市">{{ dash(props.item.university?.city) }}</ADescriptionsItem>
         <ADescriptionsItem label="招生专业名称">{{ dash(props.item.major?.name) }}</ADescriptionsItem>
