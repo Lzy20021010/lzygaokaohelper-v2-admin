@@ -92,7 +92,7 @@ export async function streamReport(
   const url = `${apiURL.replace(/\/$/, '')}/ai_analysis/api/report-stream/${planId}/?${params.toString()}`;
   const response = await fetch(url, {
     headers: {
-      Accept: 'text/event-stream',
+      Accept: 'text/event-stream, */*',
       Authorization: token ? `Bearer ${token}` : '',
     },
   });
