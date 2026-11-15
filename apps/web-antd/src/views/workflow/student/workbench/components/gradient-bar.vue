@@ -2,8 +2,9 @@
 /**
  * FE-W3 · 底部梯度统计：四档比例条 + 计数 + 偏离黄条（提示不阻断）
  * 配色按词：冲 #FF4D4F / 稳 #006BE6 / 保 #2BA471 / 垫 #8B8B94
- * 推荐区间基准（按 40 个志愿标定）：冲 25%~30% → 10~12 个；稳 30%~40% → 12~16；保 25%~35% → 10~14；垫 5%~10% → 2~4
- * 上限非 40（如 VE 30）时四档区间按 limit/40 等比缩放并取整；limit=40 时系数为 1，与旧版行为一致
+ * 推荐区间基准：与后端档位配额同源（GK 40 席＝冲/稳/保/垫 各 10），按配额 ±40% 取容差 ⇒ 6~12；
+ * 空席合法（配额不足时该档允许少于 10），故下界不得高于配额；
+ * 上限非 40（如 VE 30）时四档区间按 limit/40 等比缩放并取整。
  */
 import { computed } from 'vue';
 
@@ -22,10 +23,10 @@ const slotLimit = computed(() =>
 
 /** 基准区间按 40 个志愿标定；其余上限等比缩放 */
 const BASE_BANDS = [
-  { color: '#FF4D4F', hi: 12, key: 'rush' as const, lo: 10, label: '冲' },
-  { color: '#006BE6', hi: 16, key: 'stable' as const, lo: 12, label: '稳' },
-  { color: '#2BA471', hi: 14, key: 'safe' as const, lo: 10, label: '保' },
-  { color: '#8B8B94', hi: 4, key: 'pillow' as const, lo: 2, label: '垫' },
+  { color: '#FF4D4F', hi: 12, key: 'rush' as const, lo: 6, label: '冲' },
+  { color: '#006BE6', hi: 12, key: 'stable' as const, lo: 6, label: '稳' },
+  { color: '#2BA471', hi: 12, key: 'safe' as const, lo: 6, label: '保' },
+  { color: '#8B8B94', hi: 12, key: 'pillow' as const, lo: 6, label: '垫' },
 ];
 
 /** limit=40 时系数 1.0，取整后与基准逐字相同，GK 行为不变 */

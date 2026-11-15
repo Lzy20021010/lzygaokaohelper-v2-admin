@@ -93,6 +93,8 @@ const addHint = ref('');
 
 // ===== W4 新增状态 =====
 const planId = ref<null | number>(null);
+/** AI 一键填报覆盖后置真：保存时整表替换原方案，不与旧行做字段合并 */
+const aiOverwrite = ref(false);
 const favorites = ref<RankRecommendItem[]>([]);
 const selectedIdx = ref<null | number>(null);
 const saving = ref(false);
@@ -618,10 +620,12 @@ async function savePlan() {
         content: {
           ...(current.content || {}),
           favorites: favRows,
-          optimal_plan: mergeSavedRows(nextRows, current.content?.optimal_plan),
+          // AI 覆盖＝整表替换；普通编辑仍按既有纪律合并旧行字段
+          optimal_plan: aiOverwrite.value ? nextRows : mergeSavedRows(nextRows, current.content?.optimal_plan),
           total_slots: nextRows.length,
         },
       });
+      aiOverwrite.value = false;
     } else {
       const created = await createPlan(props.studentId, {
         content: {
@@ -633,6 +637,7 @@ async function savePlan() {
         type: 'CS',
       });
       planId.value = created?.id ?? null;
+      aiOverwrite.value = false;
     }
     clearDraft(); // 🔴 保存成功清草稿
     draftDirty.value = false; // 🔴 待修：保存即落库，定时器不得再写回草稿
@@ -730,11 +735,14 @@ async function aiOneClickFill() {
         return;
       }
       volunteers.value = rows.slice(0, maxVolunteers.value).map((x, i) => aiRowToItem(x, i));
-      // 🔴 W15-4：AI 方案不再落库 ⇒ 无 planId；保存时走 create（不是 PATCH 旧方案）
-      planId.value = null;
+      // 覆盖后仍关联原方案：已有方案走 PATCH 回写（不新建）；新建态 planId 本就为 null，照旧 create
       snapshotStack.value = [];
       draftDirty.value = true;
-      addHint.value = `AI 一键填报：已导入 ${volunteers.value.length} 行（未落库，满意后点「保存方案草稿」）`;
+      aiOverwrite.value = true;
+      addHint.value =
+        planId.value == null
+          ? `AI 一键填报：已导入 ${volunteers.value.length} 行，保存后新建方案`
+          : `AI 一键填报：已导入 ${volunteers.value.length} 行，保存后将覆盖方案 #${planId.value}`;
     } catch (e: any) {
       message.error(e?.message || 'AI 生成失败');
     } finally {
@@ -747,7 +755,10 @@ async function aiOneClickFill() {
   }
   Modal.confirm({
     cancelText: '取消',
-    content: `AI 生成结果将覆盖当前编辑区（现有 ${volunteers.value.length} 行，未保存的修改会丢失），继续？`,
+    content:
+      planId.value == null
+        ? `AI 生成结果将覆盖当前编辑区（现有 ${volunteers.value.length} 行，未保存的修改会丢失），继续？`
+        : `AI 生成结果将覆盖当前编辑区（现有 ${volunteers.value.length} 行，未保存的修改会丢失），并写入方案 #${planId.value}（不会新建方案）。继续？`,
     okText: '覆盖导入',
     onOk: doFill,
     title: 'AI 一键填报',
