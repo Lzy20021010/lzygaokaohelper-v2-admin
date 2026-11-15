@@ -16,6 +16,8 @@ export interface DemandAnalysisRequest {
   admission_year?: number;
   /** 报考批次：当前仅开放专科批（传 UG 后端返 400「本科批暂未开放」） */
   batch?: 'JC';
+  /** 用户主动重跑时绕过需求分析结果缓存（POST body 透传给后端） */
+  force?: boolean;
 }
 
 export interface MajorPreference {

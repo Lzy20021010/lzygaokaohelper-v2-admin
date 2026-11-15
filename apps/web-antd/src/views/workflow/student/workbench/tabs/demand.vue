@@ -583,6 +583,7 @@ async function startAnalysis() {
       batch: BATCH_CODE,
       student_id: props.studentId,
       text: t,
+      force: true,
     });
     result.value = r;
     // 🔴 Q-10：分析结果是八键全量，必须落进 dimPref，否则 buildPreferences 会用旧档案值顶掉它
