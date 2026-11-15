@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@vben/common-ui';
+import { useUserStore } from '@vben/stores';
 
 import {
   Button as AButton,
@@ -17,11 +18,20 @@ import {
 } from 'ant-design-vue';
 
 import { getStudentDetail, patchStudent } from '#/api/workflow/student';
+import { getUserRoles as readUserRoles, isSuperUser } from '#/utils/user-profile';
 
 const router = useRouter();
 const route = useRoute();
+const userStore = useUserStore();
 
 const student = ref<null | Student>(null);
+
+// 订单功能仅对管理员开放（与后端 IsOrderAdmin 同口径）
+const canViewOrders = computed(
+  () =>
+    readUserRoles(userStore).some((r) => ['IA', 'SA'].includes(r)) ||
+    isSuperUser(userStore),
+);
 const loading = ref(false);
 const studentId = ref<number>(Number(route.params.id));
 
@@ -194,7 +204,7 @@ onMounted(() => {
           <UserRoundPen :size="14" />
           编辑
         </AButton>
-        <AButton @click="navigateToOrder">
+        <AButton v-if="canViewOrders" @click="navigateToOrder">
           <Inbox :size="14" />
           订单
         </AButton>

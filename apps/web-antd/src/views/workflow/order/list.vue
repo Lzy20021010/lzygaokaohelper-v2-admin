@@ -13,16 +13,19 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Page, useVbenModal } from '@vben/common-ui';
+import { useUserStore } from '@vben/stores';
 
-import { Button as AButton, Tag as ATag, message } from 'ant-design-vue';
+import { Button as AButton, Empty as AEmpty, Tag as ATag, message } from 'ant-design-vue';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { getStudentOrders } from '#/api/workflow/order';
 import { getStudentDetail } from '#/api/workflow/student';
+import { getUserRoles, isSuperUser } from '#/utils/user-profile';
 import CreateOrderModal from './components/create-order-modal.vue';
 
 const route = useRoute();
 const router = useRouter();
+const userStore = useUserStore();
 
 // 考生上下文来自路由参数（FE-A1：参数名固定 studentId，页内不做考生选择器）
 const studentId = route.params.studentId as string;
@@ -33,6 +36,13 @@ const studentName = ref<string>('');
 const examType = ref<string>('GK'); // 用于新建订单弹窗预选 service_type（GK→VP、VE→GP）
 const loaded = ref(false); // 首次加载完成标记：空态文案判据（未完成时不渲染任何空态文字，禁止闪“暂无订单”）
 const loadFailed = ref(false); // 后端异常标记：空态区给一句可解释的文案
+
+// 订单功能仅对管理员开放：非 SA/IA 直接给空态，不发请求（后端亦 403）
+const canManage = computed(
+  () =>
+    getUserRoles(userStore).some((r) => ['IA', 'SA'].includes(r)) ||
+    isSuperUser(userStore),
+);
 
 // ===== 统计条：前端按列表聚合 =====
 const stats = computed(() => {
@@ -161,6 +171,10 @@ async function loadStudentName() {
 }
 
 async function loadOrders() {
+  if (!canManage.value) {
+    loaded.value = true;
+    return;
+  }
   gridApi.setLoading(true);
   try {
     const list = (await getStudentOrders(Number(studentId))) ?? [];
@@ -202,6 +216,10 @@ onMounted(() => {
         返回考生详情
       </AButton>
     </template>
+    <div v-if="!canManage" class="rounded-lg border border-border bg-card p-5">
+      <AEmpty description="订单功能仅对管理员开放" />
+    </div>
+    <template v-else>
     <!-- ① 考生信息条（替代旧版考生选择器，QA-1 方案 B） -->
     <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -256,7 +274,7 @@ onMounted(() => {
           <Inbox :size="16" class="mr-2" />
           订单列表
         </h2>
-        <AButton type="primary" @click="openCreateOrder">
+        <AButton v-if="canManage" type="primary" @click="openCreateOrder">
           <Plus :size="14" />
           新建订单
         </AButton>
@@ -300,5 +318,6 @@ onMounted(() => {
     </div>
 
     <OrderCreateModal />
+    </template>
   </Page>
 </template>

@@ -90,6 +90,10 @@ const paymentColumns = [
 
 // ===== 数据加载 =====
 async function loadOrder() {
+  if (!canManage.value) {
+    loading.value = false;
+    return;
+  }
   loading.value = true;
   try {
     order.value = await getOrderDetail(Number(orderId));
@@ -135,6 +139,10 @@ onMounted(loadOrder);
       </AButton>
     </template>
 
+    <div v-if="!canManage" class="rounded-lg border border-border bg-card p-5">
+      <AEmpty description="订单功能仅对管理员开放" />
+    </div>
+    <template v-else>
     <ASpin :spinning="loading">
       <!-- 友好失败/空态：订单不存在或无权访问 -->
       <div v-if="notFound && !loading" class="rounded-lg border border-border bg-card p-5">
@@ -236,5 +244,6 @@ onMounted(loadOrder);
 
     <!-- ③ 新增支付记录弹窗（管理员；B2 抽离为子组件，api 驱动） -->
     <PaymentModal />
+    </template>
   </Page>
 </template>
