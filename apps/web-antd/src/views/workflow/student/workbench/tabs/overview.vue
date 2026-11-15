@@ -17,7 +17,6 @@ interface StageItem {
 const props = defineProps<{
   plans: any[];
   profile: null | StudentProfile;
-  progress: any;
   stages: StageItem[];
   student: null | Student;
 }>();
@@ -25,6 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'go-route', path: string): void;
   (e: 'go-tab', key: string): void;
+  (e: 'open-admission'): void;
 }>();
 
 const DASH = '—';
@@ -82,12 +82,17 @@ const hasDemand = computed(
 
 // ===== C 阶段待办 =====
 const nextStage = computed(() => props.stages.find((s) => !s.done) ?? null);
-const NEXT_ACTION: Record<string, { label: string; tab?: string; route?: string }> = {
+const NEXT_ACTION: Record<
+  string,
+  { action?: 'admission'; label: string; route?: string; tab?: string }
+> = {
+  admission: { action: 'admission', label: '录入录取结果' },
   delivery: { label: '去交付', tab: 'delivery' },
   demand: { label: '去量化', tab: 'demand' },
   draft: { label: '去拟定方案', tab: 'plan' },
   enroll: { label: '补全建档', route: 'detail' },
   final: { label: '去定稿', tab: 'plan' },
+  paid: { label: '等待支付记录' },
 };
 const nextAction = computed(() =>
   nextStage.value ? NEXT_ACTION[nextStage.value.key] ?? { label: '去处理' } : null,
@@ -95,7 +100,8 @@ const nextAction = computed(() =>
 function runNext() {
   const a = nextAction.value;
   if (!a) return;
-  if (a.tab) emit('go-tab', a.tab);
+  if (a.action === 'admission') emit('open-admission');
+  else if (a.tab) emit('go-tab', a.tab);
   else if (a.route) emit('go-route', `/workflow/students/${sid.value}/detail`);
 }
 
@@ -171,24 +177,24 @@ function runNext() {
               下一阶段：<b>{{ nextStage.label }}</b>
             </span>
             <AButton
-              v-if="nextAction"
+              v-if="nextAction && (nextAction.action || nextAction.tab || nextAction.route)"
               class="ml-auto"
               type="primary"
               @click="runNext"
             >
               {{ nextAction.label }}
             </AButton>
+            <span v-else-if="nextAction" class="ml-auto text-sm text-muted-foreground">
+              {{ nextAction.label }}（由管理员补录）
+            </span>
           </div>
         </template>
         <div v-else class="flex items-center gap-3">
           <ATag color="green">已完成</ATag>
-          <span class="text-sm">五阶段已全部完成</span>
+          <span class="text-sm">七个阶段已全部完成</span>
           <AButton class="ml-auto" @click="emit('go-tab', 'delivery')">
             去交付
           </AButton>
-        </div>
-        <div class="mt-3 text-sm text-muted-foreground">
-          🔒 阶段状态由咨询师在「服务进度」页推进，工作台内动作不会自动改状态。
         </div>
       </div>
 

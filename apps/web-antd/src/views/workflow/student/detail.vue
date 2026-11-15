@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp, CircleAlert, Grip, Inbox, UserRoundPen } from '@vben/icons';
+import { CircleAlert, Grip, Inbox, UserRoundPen } from '@vben/icons';
 import type { Student } from '#/api/workflow/student';
 
 import { computed, onMounted, ref } from 'vue';
@@ -147,11 +147,6 @@ function navigateToOrder() {
   router.push(`/workflow/students/${studentId.value}/orders`);
 }
 
-// 导航到服务进度
-function navigateToProgress() {
-  router.push(`/workflow/students/${studentId.value}/progress`);
-}
-
 const isVeGs = computed(
   () => student.value?.exam_type === 'VE' && student.value?.candidate_type_code === 'GS',
 );
@@ -202,10 +197,6 @@ onMounted(() => {
         <AButton @click="navigateToOrder">
           <Inbox :size="14" />
           订单
-        </AButton>
-        <AButton @click="navigateToProgress">
-          <ArrowUp :size="14" />
-          进度
         </AButton>
         <AButton type="primary" @click="handleGoWorkbench">
           <Grip :size="14" />

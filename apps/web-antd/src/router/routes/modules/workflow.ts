@@ -115,17 +115,6 @@ const routes: RouteRecordRaw[] = [
           activePath: '/workflow/students', // 高亮"考生管理"菜单路径
         },
       },
-      {
-        name: 'StudentProgress',
-        path: 'students/:studentId/progress',
-        component: () => import('#/views/workflow/progress/track.vue'),
-        meta: {
-          icon: 'lucide:trending-up',
-          title: '服务进度',
-          hideInMenu: true,
-          activePath: '/workflow/students', // 高亮"考生管理"菜单路径
-        },
-      },
     ],
   },
 ];

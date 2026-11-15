@@ -28,6 +28,10 @@ export interface Student {
   manual_eq_score?: null | string;
   // 来源留痕：advisor=顾问录入 / import=批量导入（后端 choices 只此两值）
   manual_eq_source?: 'advisor' | 'import' | null;
+  /** 最终录取院校（工作台「录取」段人工录入；自由文本，可为空） */
+  final_admission_school?: null | string;
+  /** 最终录取专业（自由文本，可为空） */
+  final_admission_major_name?: null | string;
   // 🔴 前端本地派生字段（不参与提交）：`candidate_type` 在 detail.vue:98 已被映射成中文，
   //    判 GS 必须靠这个原始代码。
   candidate_type_code?: string;

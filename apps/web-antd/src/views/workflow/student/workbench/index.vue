@@ -6,7 +6,7 @@ import type { Student, StudentProfile } from '#/api/workflow/student';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { Page } from '@vben/common-ui';
+import { Page, useVbenModal } from '@vben/common-ui';
 import { ArrowLeft } from '@vben/icons';
 
 import {
@@ -22,6 +22,7 @@ import { getStudentProgress } from '#/api/workflow/progress';
 import { getStudentDetail, getStudentProfile } from '#/api/workflow/student';
 import { unwrap } from '#/api/workflow/unwrap';
 
+import AdmissionModal from './components/admission-modal.vue';
 import ProfileCard from './components/profile-card.vue';
 import StageBar from './components/stage-bar.vue';
 import DemandTab from './tabs/demand.vue';
@@ -45,6 +46,21 @@ const student = ref<null | Student>(null);
 const profile = ref<null | StudentProfile>(null);
 const plans = ref<Plan[]>([]);
 const progress = ref<null | StudentProgress>(null);
+
+const [AdmissionModalWrapper, admissionModalApi] = useVbenModal({
+  connectedComponent: AdmissionModal,
+});
+
+function openAdmissionModal() {
+  admissionModalApi
+    .setData({
+      plans: plans.value,
+      onSaved: loadAll,
+      progress: student.value,
+      studentId: studentId.value,
+    })
+    .open();
+}
 
 /** 刷新/重进工作台时保持原 Tab（按考生分键，切考生不串味） */
 function readStoredTab(studentId: number): string {
@@ -106,9 +122,9 @@ async function loadAll() {
 }
 
 /**
- * 五阶段推导（纯前端计算，只读）。
- * 🔴 红线：任何 Tab 的完成动作禁止自动 PATCH 服务进度状态，
- *    状态推进仍由咨询师在「服务进度」页手动操作。
+ * 七段进度推导（纯前端计算，只读）。
+ * 顺序：建档 → 付费 → 需求 → 初稿 → 终稿 → 交付 → 录取
+ * 前六段全部由业务数据派生，推进与回退自动生效；仅「录取」需人工录入。
  */
 const stages = computed<StageItem[]>(() => {
   const s = student.value;
@@ -126,6 +142,12 @@ const stages = computed<StageItem[]>(() => {
             !!s.manual_eq_score?.trim())),
     },
     {
+      key: 'paid',
+      label: '付费',
+      // 后端派生：存在 payment_status='PD' 的服务订单
+      done: progress.value?.is_paid === true,
+    },
+    {
       key: 'demand',
       label: '需求',
       done:
@@ -138,12 +160,24 @@ const stages = computed<StageItem[]>(() => {
       label: '初稿',
       done: list.some((x) => (x.content?.optimal_plan?.length ?? 0) > 0),
     },
-    { key: 'final', label: '定稿', done: list.some((x) => x.is_final === true) },
+    {
+      key: 'final',
+      label: '终稿',
+      done: list.some((x) => x.is_final === true),
+    },
     {
       key: 'delivery',
       label: '交付',
-      // T45b：与定稿同形，只由方案字段派生；不读服务进度、不写任何状态
       done: list.some((x) => x.is_final === true && x.last_exported_at != null),
+    },
+    {
+      key: 'admission',
+      label: '录取',
+      // 两个录取字段任一非空即视为已录取
+      done:
+        !!s &&
+        (!!s.final_admission_school?.trim() ||
+          !!s.final_admission_major_name?.trim()),
     },
   ];
 });
@@ -159,7 +193,7 @@ onMounted(loadAll);
         返回考生详情
       </AButton>
     </template>
-    <!-- FE-W9：顶部一张卡（考生条横排 + 右侧版本占位与两个入口 + 下方五阶段条） -->
+    <!-- FE-W9：顶部一张卡（考生条横排 + 右侧版本占位与两个入口 + 下方七阶段条） -->
     <div class="mb-4 rounded-lg border border-border bg-card px-5 py-4">
       <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <ProfileCard :student="student" />
@@ -177,11 +211,11 @@ onMounted(loadAll);
           <OverviewTab
             :plans="plans"
             :profile="profile"
-            :progress="progress"
             :stages="stages"
             :student="student"
             @go-route="(path) => router.push(path)"
             @go-tab="onTabChange"
+            @open-admission="openAdmissionModal"
           />
         </ATabPane>
         <ATabPane key="demand" tab="需求">
@@ -204,5 +238,6 @@ onMounted(loadAll);
         </ATabs>
       </div>
     </ASpin>
+    <AdmissionModalWrapper />
   </Page>
 </template>
