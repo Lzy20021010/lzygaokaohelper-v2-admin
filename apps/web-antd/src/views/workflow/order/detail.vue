@@ -23,16 +23,20 @@ import {
   Descriptions as ADescriptions,
   DescriptionsItem as ADescriptionsItem,
   Empty as AEmpty,
+  Popconfirm as APopconfirm,
   Spin as ASpin,
   Table as ATable,
   Tag as ATag,
   Tooltip as ATooltip,
+  message,
 } from 'ant-design-vue';
 
-import { getOrderDetail } from '#/api/workflow/order';
+import { deletePayment, getOrderDetail } from '#/api/workflow/order';
 import { getUserRoles as readUserRoles, isSuperUser } from '#/utils/user-profile';
 
 import AddPaymentModal from './components/add-payment-modal.vue';
+import EditOrderModal from './components/edit-order-modal.vue';
+import EditPaymentModal from './components/edit-payment-modal.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -86,6 +90,7 @@ const paymentColumns = [
   { dataIndex: 'transaction_id', title: '流水号', width: 200 },
   { dataIndex: 'pay_time', title: '支付时间', width: 160 },
   { dataIndex: 'notes', ellipsis: true, title: '备注' },
+  { fixed: 'right' as const, key: 'action', title: '操作', width: 140 },
 ];
 
 // ===== 数据加载 =====
@@ -127,12 +132,44 @@ function openAddModal() {
     .open();
 }
 
+const [EditOrderModalCmp, editOrderModalApi] = useVbenModal({
+  connectedComponent: EditOrderModal,
+});
+const [EditPaymentModalCmp, editPaymentModalApi] = useVbenModal({
+  connectedComponent: EditPaymentModal,
+});
+
+function openEditOrder() {
+  editOrderModalApi
+    .setData({ onUpdated: loadOrder, order: order.value })
+    .open();
+}
+
+function openEditPayment(payment: Payment) {
+  editPaymentModalApi
+    .setData({ onUpdated: loadOrder, payment })
+    .open();
+}
+
+async function handleDeletePayment(payment: Payment) {
+  try {
+    await deletePayment(payment.id);
+    message.success('支付记录已删除');
+    await loadOrder();
+  } catch {
+    // 统一提示
+  }
+}
+
 onMounted(loadOrder);
 </script>
 
 <template>
   <Page content-class="p-6" title="订单详情">
     <template #extra>
+      <AButton v-if="canManage && order" class="mr-2" @click="openEditOrder">
+        编辑订单
+      </AButton>
       <AButton @click="handleBackToList">
         <ArrowLeft :size="14" />
         返回订单列表
@@ -167,6 +204,9 @@ onMounted(loadOrder);
             </ADescriptionsItem>
             <ADescriptionsItem label="服务类型">
               {{ order.service_type_display }}
+            </ADescriptionsItem>
+            <ADescriptionsItem label="服务产品">
+              {{ order.product_name || '—' }}
             </ADescriptionsItem>
             <ADescriptionsItem label="订单总额">
               {{ formatAmount(order.total_amount) }}
@@ -236,6 +276,24 @@ onMounted(loadOrder);
               <template v-else-if="column.dataIndex === 'notes'">
                 {{ (record as Payment).notes || '-' }}
               </template>
+              <template v-else-if="column.key === 'action'">
+                <template v-if="canManage">
+                  <AButton
+                    size="small"
+                    type="link"
+                    @click="openEditPayment(record as Payment)"
+                  >
+                    编辑
+                  </AButton>
+                  <APopconfirm
+                    description="删除后订单已付金额与支付状态将自动重算。"
+                    title="删除该支付记录？"
+                    @confirm="handleDeletePayment(record as Payment)"
+                  >
+                    <AButton danger size="small" type="link">删除</AButton>
+                  </APopconfirm>
+                </template>
+              </template>
             </template>
           </ATable>
         </div>
@@ -244,6 +302,8 @@ onMounted(loadOrder);
 
     <!-- ③ 新增支付记录弹窗（管理员；B2 抽离为子组件，api 驱动） -->
     <PaymentModal />
+    <EditOrderModalCmp />
+    <EditPaymentModalCmp />
     </template>
   </Page>
 </template>

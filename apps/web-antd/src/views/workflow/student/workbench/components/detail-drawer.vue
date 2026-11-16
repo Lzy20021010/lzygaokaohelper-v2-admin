@@ -23,6 +23,7 @@ const emit = defineEmits<{ (e: 'update:open', v: boolean): void }>();
 const [Drawer, drawerApi] = useVbenDrawer({
   onOpenChange: (v: boolean) => emit('update:open', v),
   placement: 'right',
+  footer: false,
   title: '志愿行详情',
   width: 480,
 });

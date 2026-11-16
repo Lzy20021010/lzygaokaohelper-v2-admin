@@ -34,6 +34,7 @@ const studentId = route.params.studentId as string;
 const orders = ref<Order[]>([]);
 const studentName = ref<string>('');
 const examType = ref<string>('GK'); // 用于新建订单弹窗预选 service_type（GK→VP、VE→GP）
+const examProvince = ref<string>('');
 const loaded = ref(false); // 首次加载完成标记：空态文案判据（未完成时不渲染任何空态文字，禁止闪“暂无订单”）
 const loadFailed = ref(false); // 后端异常标记：空态区给一句可解释的文案
 
@@ -94,6 +95,13 @@ const gridOptions: VxeTableGridOptions<Order> = {
       title: '服务类型',
     },
     {
+      field: 'product_name',
+      minWidth: 140,
+      slots: { default: 'productName' },
+      showOverflow: 'tooltip',
+      title: '服务产品',
+    },
+    {
       field: 'total_amount',
       slots: { default: 'totalAmount' },
       title: '订单总额',
@@ -148,7 +156,11 @@ const [OrderCreateModal, createOrderModalApi] = useVbenModal({
 function openCreateOrder() {
   createOrderModalApi
     .setData({
+      examProvince: examProvince.value,
       examType: examType.value,
+      existingProductIds: orders.value
+        .map((o) => o.product)
+        .filter((v): v is number => typeof v === 'number'),
       onCreated: loadOrders,
       studentId: Number(studentId),
     })
@@ -163,10 +175,12 @@ async function loadStudentName() {
     const data = response?.data ?? response;
     studentName.value = data?.name || '';
     examType.value = data?.exam_type || 'GK';
+    examProvince.value = data?.exam_province || '';
   } catch {
     // 标题降级为仅显示 ID，不阻塞订单列表加载
     studentName.value = '';
     examType.value = 'GK';
+    examProvince.value = '';
   }
 }
 
@@ -297,6 +311,9 @@ onMounted(() => {
           <ATag :color="STATUS_COLORS[(row as Order).payment_status]">
             {{ (row as Order).payment_status_display }}
           </ATag>
+        </template>
+        <template #productName="{ row }">
+          {{ (row as Order).product_name || '—' }}
         </template>
         <template #consultantName="{ row }">
           {{ (row as Order).consultant_name || '-' }}

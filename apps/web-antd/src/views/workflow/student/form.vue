@@ -356,7 +356,7 @@ const [BaseForm, formApi] = useVbenForm({
           const province = values.exam_province as string | undefined;
           return {
             options:
-              province === '江苏'
+              province === 'JS'
                 ? EXAM_TYPE_OPTIONS.filter((item) => item.value !== 'VE')
                 : EXAM_TYPE_OPTIONS,
           };
@@ -591,13 +591,14 @@ const [BaseForm, formApi] = useVbenForm({
       component: 'Select',
       componentProps: {
         options: [
-          { label: '江苏', value: '江苏' },
-          { label: '福建', value: '福建' },
+          { label: '福建', value: 'FJ' },
+          { label: '江苏', value: 'JS' },
         ],
         placeholder: '请选择高考省份',
       },
       fieldName: 'exam_province',
       label: '高考省份',
+      rules: z.any().refine((val) => !!val, { message: '请选择高考省份' }),
     },
     {
       component: 'Input',

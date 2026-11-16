@@ -32,6 +32,12 @@ export interface Order {
   service_type: ServiceType;
   /** 服务类型中文名 */
   service_type_display: string;
+  /** 服务产品 ID（未挂产品为 null） */
+  product?: null | number;
+  /** 服务产品名称（只读反射，未挂产品为 null） */
+  product_name?: null | string;
+  /** 该产品是否支持重复开单（只读反射） */
+  product_allow_repeat?: boolean | null;
   /** 订单总额（DecimalField 序列化为字符串） */
   total_amount: string;
   /** 已付金额（DecimalField 序列化为字符串） */
@@ -136,4 +142,43 @@ export async function getPaymentDetail(paymentId: number) {
     `/workflow/api/payments/${paymentId}/`,
   );
   return unwrap<Payment>(response);
+}
+
+/**
+ * 局部更新订单
+ *
+ * 🔴 必须用 PATCH：`updateOrder` 走 PUT（全量），而序列化器的
+ * `service_type`／`student` 为必填 ⇒ 只传 `total_amount` 会被 400。
+ */
+export async function patchOrder(orderId: number, data: Partial<Order>) {
+  const response = await requestClient.patch<any>(
+    `/workflow/api/orders/${orderId}/`,
+    data,
+  );
+  return unwrap<Order>(response);
+}
+
+/**
+ * 更新支付记录（后端改后自动重算订单已付金额与状态）
+ *
+ * 🔴 必须用 PATCH：后端 PaymentSerializer 的 `order` 为必填，PUT 局部更新会 400
+ * `{"order":["该字段是必填项。"]}`（FE-W21-29 R6 实测）。
+ */
+export async function updatePayment(
+  paymentId: number,
+  data: Partial<Payment>,
+) {
+  const response = await requestClient.patch<any>(
+    `/workflow/api/payments/${paymentId}/`,
+    data,
+  );
+  return unwrap<Payment>(response);
+}
+
+/** 删除支付记录（后端删后自动重算订单已付金额与状态） */
+export async function deletePayment(paymentId: number) {
+  const response = await requestClient.delete<any>(
+    `/workflow/api/payments/${paymentId}/`,
+  );
+  return unwrap<null>(response);
 }
