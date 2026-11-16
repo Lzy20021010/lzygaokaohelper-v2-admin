@@ -145,7 +145,9 @@ function createRequestClient(baseURL: string, options?: RequestClientOptions) {
           (errorMessage === '档案记录不存在' ||
             error?.response?.status === 404)) ||
         // FE-4：服务进度 404 为设计内「尚未创建」态，由页面自行处理（不弹红字）
-        (url.includes('/progress/') && error?.response?.status === 404);
+        (url.includes('/progress/') && error?.response?.status === 404) ||
+        // FE-W21-30：产品保存的业务校验（如重名）由 product-modal 自行展示具体原因
+        (url.includes('/products/') && error?.response?.status === 400);
 
       if (!isSilentError) {
         // 如果没有错误信息，则会根据状态码进行提示

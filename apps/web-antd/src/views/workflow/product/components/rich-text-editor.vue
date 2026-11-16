@@ -110,7 +110,7 @@ function exec(command: string) {
     <div class="relative">
       <div
         ref="editorRef"
-        class="min-h-[120px] w-full px-3 py-2 text-sm outline-none"
+        class="min-h-[120px] w-full px-3 py-2 text-sm outline-none [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
         contenteditable="true"
         @input="sync"
         @blur="sync"

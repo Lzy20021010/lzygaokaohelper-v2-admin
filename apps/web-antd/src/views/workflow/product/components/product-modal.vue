@@ -191,6 +191,18 @@ function validate(): boolean {
   return true;
 }
 
+/**
+ * 取后端 400 的业务文案（`errors` 内第一条）。
+ * 拦截器只弹 `message`（如「产品创建失败」），具体原因在 `errors` 里，需要页面自展。
+ */
+function extract400Message(e: any): string {
+  if (e?.errors && typeof e.errors === 'object') {
+    const first = Object.values(e.errors)[0];
+    if (Array.isArray(first) && first.length > 0) return String(first[0]);
+  }
+  return String(e?.message ?? '');
+}
+
 async function handleConfirm() {
   if (!validate()) {
     return;
@@ -219,8 +231,9 @@ async function handleConfirm() {
     }
     await onSaved.value?.();
     modalApi.close();
-  } catch {
-    // 失败提示由 requestClient 拦截器统一弹出；保留弹窗与已填内容
+  } catch (e) {
+    // 拦截器已对 /products/ 的 400 静默，这里展示具体业务原因（如「已存在同名产品」）
+    message.error(extract400Message(e) || '产品保存失败');
   } finally {
     submitting.value = false;
   }
@@ -324,22 +337,32 @@ const [Modal, modalApi] = useVbenModal({
           >
             <ASelect
               v-model:value="rule.province"
-              class="w-28"
+              class="shrink-0"
+              :style="{ width: '7rem' }"
               :options="ruleProvinceOptions"
             />
             <ASelect
               v-model:value="rule.exam_type"
-              class="w-36"
+              class="shrink-0"
+              :style="{ width: '8rem' }"
               :options="ruleExamOptions"
             />
-            <AInputNumber
-              v-model:value="rule.price"
-              class="flex-1"
-              :min="0"
-              :precision="2"
-              :step="100"
-            />
-            <AButton danger size="small" type="link" @click="removeRule(index)">
+            <div class="min-w-0 flex-1">
+              <AInputNumber
+                v-model:value="rule.price"
+                class="w-full"
+                :min="0"
+                :precision="2"
+                :step="100"
+              />
+            </div>
+            <AButton
+              danger
+              size="small"
+              type="link"
+              class="shrink-0"
+              @click="removeRule(index)"
+            >
               删除
             </AButton>
           </div>
