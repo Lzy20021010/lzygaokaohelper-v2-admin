@@ -22,6 +22,16 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
+          icon: 'lucide:package',
+          order: 12,
+          title: '产品管理',
+        },
+        name: 'ServiceProductManagement',
+        path: 'products',
+        component: () => import('#/views/workflow/product/list.vue'),
+      },
+      {
+        meta: {
           hideInMenu: true,          // FE-W9：菜单撤下，路由保留（旧链接可直达并重定向）
           icon: 'lucide:clipboard-list',
           order: 15,
