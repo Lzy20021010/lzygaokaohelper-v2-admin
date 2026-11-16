@@ -646,7 +646,6 @@ async function savePlan() {
           total_slots: nextRows.length,
         },
       });
-      aiOverwrite.value = false;
     } else {
       const created = await createPlan(props.studentId, {
         content: {
@@ -658,7 +657,6 @@ async function savePlan() {
         type: 'CS',
       });
       planId.value = created?.id ?? null;
-      aiOverwrite.value = false;
     }
     clearDraft(); // 🔴 保存成功清草稿
     draftDirty.value = false; // 🔴 待修：保存即落库，定时器不得再写回草稿
@@ -674,6 +672,8 @@ async function savePlan() {
     // 错误 toast 已由 request.ts 全局弹出；保留草稿供重试
   } finally {
     saving.value = false;
+    // 🔴 统一在此复位：PATCH / create 抛错时也必须复位，否则下一次普通保存会误走「整表替换」
+    aiOverwrite.value = false;
   }
 }
 
