@@ -39,7 +39,6 @@ import { createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow
 import CandidateModal from '../components/candidate-modal.vue';
 import DetailDrawer from '../components/detail-drawer.vue';
 import GradientBar from '../components/gradient-bar.vue';
-import PlanDetailDrawer from '../components/plan-detail-drawer.vue';
 import PlanSavedTable from '../components/plan-saved-table.vue';
 import PlanVersionsModal from '../components/plan-versions-modal.vue';
 import VolunteerTable from '../components/volunteer-table.vue';
@@ -130,8 +129,6 @@ const refRecalculating = ref(false);
 let draftTimer: null | ReturnType<typeof setInterval> = null;
 
 // ===== A7-IMPL：已存方案管理 =====
-const detailOpen = ref(false);
-const detailPlanId = ref<null | number>(null);
 const versionsOpen = ref(false);
 const versionsPlan = ref<null | Plan>(null);
 const finalingId = ref<null | number>(null);
@@ -416,6 +413,17 @@ function toSavedRow(item: RankRecommendItem, i: number) {
     tuition: latest?.tuition_fee ?? null,
     admission_data_id: item.admission_data_id,
     university_name: item.university?.name ?? '',
+    // Q-32：以下 8 键过去不在白名单 ⇒ 落库即丢，保存后行详情整片变空
+    education_level: item.university?.education_level ?? null,
+    school_nature: item.university?.school_nature ?? null,
+    province: item.university?.region ?? null,
+    city: item.university?.city ?? null,
+    major_direction: item.major?.direction ?? null,
+    target_region: item.major?.target_region ?? null,
+    candidate_type_display: item.major?.candidate_type_display ?? null,
+    major_category: item.major?.major_category ?? null,
+    // 三年走势（数组照原样落库；候选池行为 9 键、AI 行改造后为 5 键）
+    history: Array.isArray(item.history) ? item.history : [],
   };
 }
 
@@ -507,7 +515,13 @@ function savedRowToItem(r: Record<string, unknown>, idx: number): RankRecommendI
       // 实库存键为 tuition（toSavedRow 写入「tuition」），兼容旧键 tuition_fee
       tuition_fee: ((r.tuition ?? r.tuition_fee) as string) ?? null,
     },
-    major: { name: (r.major_name as string) ?? undefined },
+    major: {
+      name: (r.major_name as string) ?? undefined,
+      direction: (r.major_direction as string) ?? null,
+      target_region: (r.target_region as string) ?? null,
+      candidate_type_display: (r.candidate_type_display as string) ?? undefined,
+      major_category: (r.major_category as string) ?? null,
+    },
     major_code: pickMajorCode(r.major_code, pc),
     prev_year: {
       admission_rank: (r.prev_rank as string) ?? null,
@@ -521,7 +535,14 @@ function savedRowToItem(r: Record<string, unknown>, idx: number): RankRecommendI
     ref_rank: typeof r.ref_rank === 'number' ? r.ref_rank : null,
     ref_score: typeof r.ref_score === 'number' ? r.ref_score : null,
     suggest_band: typeof r.band === 'string' ? r.band : '',
-    university: { name: uniName ?? undefined },
+    history: Array.isArray(r.history) ? r.history : [],
+    university: {
+      name: uniName ?? undefined,
+      education_level: (r.education_level as string) ?? null,
+      school_nature: (r.school_nature as string) ?? null,
+      region: (r.province as string) ?? null,
+      city: (r.city as string) ?? null,
+    },
   } as RankRecommendItem;
 }
 
@@ -642,17 +663,10 @@ async function savePlan() {
     clearDraft(); // 🔴 保存成功清草稿
     draftDirty.value = false; // 🔴 待修：保存即落库，定时器不得再写回草稿
     message.success('方案草稿已保存');
-    const pid = planId.value;
     Modal.confirm({
-      cancelText: '继续编辑',
       content: '方案草稿已保存。',
-      okText: '查看方案',
-      onOk: () => {
-        if (pid != null) {
-          detailPlanId.value = pid;
-          detailOpen.value = true;
-        }
-      },
+      okCancel: false,
+      okText: '继续编辑',
       title: '保存成功',
     });
     emit('refresh');
@@ -711,6 +725,7 @@ function aiRowToItem(r: Record<string, unknown>, idx: number): RankRecommendItem
     ref_rank: typeof r.ref_rank === 'number' ? r.ref_rank : null,
     ref_score: typeof r.ref_score === 'number' ? r.ref_score : null,
     suggest_band: BAND_BY_LABEL[label] ?? (typeof r.suggest_band === 'string' ? r.suggest_band : ''),
+    history: Array.isArray(r.history) ? r.history : [],
     university: {
       name: uniName ?? undefined,
       education_level: (r.education_level as string) ?? null,
@@ -1222,6 +1237,5 @@ function removeFavorite(item: RankRecommendItem) {
       :plan="versionsPlan"
       @rolled-back="() => emit('refresh')"
     />
-    <PlanDetailDrawer v-model:open="detailOpen" :plan-id="detailPlanId" />
   </div>
 </template>
