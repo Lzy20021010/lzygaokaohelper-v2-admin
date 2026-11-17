@@ -4,7 +4,7 @@
  * 打开方：`api.setData({ order, onUpdated }).open()`
  *
  * 🔴 字段只有两个：订单总额、备注。
- *    不放 service_type（改了会触发「服务类型与考试类型不匹配」）、不放 student、
+ *    不放服务类型（后端已删除该字段）、不放 student、
  *    不放 product（改产品要过重复开单校验，语义上不属于「改单」）、
  *    绝不放 paid_amount（只读派生，传了后端 400）。
  */

@@ -4,13 +4,11 @@
  * 打开方：`api.setData({ studentId, examType, onCreated }).open()`
  *
  * 字段契约（后端 workflow/serializers/OrderSerializers.py 实测）：
- *  - service_type 必填，且必须与考生 exam_type 匹配（GK→VP、VE→GP），否则后端 400
+ *  - 服务产品必填；后端按考生省份／考试类型／招生年份／接单时间校验，不匹配直接 400
  *  - total_amount 必填且 > 0
  *  - notes 选填
  * 🔴 paid_amount 是只读派生字段，**传了会报错** ⇒ 本表单绝不放该字段、绝不出现在 body 里
  */
-import type { ServiceType } from '#/api/workflow/order';
-
 import { ref } from 'vue';
 
 import { useVbenModal } from '@vben/common-ui';
@@ -28,19 +26,10 @@ defineOptions({
   name: 'CreateOrderModal',
 });
 
-const SERVICE_TYPE_OPTIONS = [
-  { label: '福建高考志愿填报规划1V1咨询', value: 'VP' },
-  { label: '福建高职分类考试志愿填报规划1V1咨询', value: 'GP' },
-];
-
-/** 考生考试类型 → 服务类型（与后端 EXAM_TYPE_TO_SERVICE_TYPE 一致） */
-const EXAM_TO_SERVICE: Record<string, ServiceType> = {
-  GK: 'VP',
-  VE: 'GP',
-};
-
 const studentId = ref(0);
-const presetServiceType = ref<ServiceType>('VP');
+/** 考生招生年份与接单时间：用于只回该考生可用的产品（后端按这两个参数过滤） */
+const admissionYear = ref<number | undefined>(undefined);
+const orderDate = ref<string | undefined>(undefined);
 const onCreated = ref<(() => Promise<void> | void) | null>(null);
 const productOptions = ref<{ label: string; value: number }[]>([]);
 const productMap = ref<Record<number, ServiceProduct>>({});
@@ -54,11 +43,18 @@ const existingProductIds = ref<number[]>([]);
  *   默认值，**字段仍可手改**（立项 §三 ④）；
  * - 不支持重复开单的产品若该考生已开通，只提示不阻断（拦截落点在后端）。
  */
-async function loadProductOptions(province?: string, examType?: string) {
+async function loadProductOptions(
+  province?: string,
+  examType?: string,
+  year?: number,
+  date?: string,
+) {
   try {
     const list =
       (await getProducts({
+        admission_year: year,
         exam_type: examType || undefined,
+        order_date: date,
         province: province || undefined,
       })) ?? [];
     const map: Record<number, ServiceProduct> = {};
@@ -111,18 +107,11 @@ const [Form, formApi] = useVbenForm({
         onChange: handleProductChange,
         options: [],
         placeholder: '请选择服务产品',
+        // 下拉宽度不跟随触发框：选项带价格后文本较长，跟随会被省略号截断
+        popupMatchSelectWidth: false,
       },
       fieldName: 'product',
       label: '服务产品',
-      rules: 'selectRequired',
-    },
-    {
-      component: 'Select',
-      componentProps: {
-        options: SERVICE_TYPE_OPTIONS,
-      },
-      fieldName: 'service_type',
-      label: '服务类型',
       rules: 'selectRequired',
     },
     {
@@ -171,7 +160,6 @@ const [Modal, modalApi] = useVbenModal({
       await createOrder(studentId.value, {
         notes: values.notes || null,
         product: values.product,
-        service_type: values.service_type,
         total_amount: String(values.total_amount),
       } as any);
       message.success('订单创建成功');
@@ -188,20 +176,26 @@ const [Modal, modalApi] = useVbenModal({
       return;
     }
     const data = modalApi.getData<{
+      admissionYear?: number;
       examProvince?: string;
       examType?: string;
       existingProductIds?: number[];
       onCreated?: () => Promise<void> | void;
+      orderDate?: string;
       studentId?: number;
     }>();
     studentId.value = Number(data?.studentId ?? 0);
     onCreated.value = data?.onCreated ?? null;
-    presetServiceType.value = EXAM_TO_SERVICE[data?.examType ?? ''] ?? 'VP';
-    // 🔴 resetForm 与 setValues 均返回 Promise，必须 await 串行，否则预选值可能被重置覆盖
+    admissionYear.value = data?.admissionYear;
+    orderDate.value = data?.orderDate;
     existingProductIds.value = data?.existingProductIds ?? [];
     await formApi.resetForm();
-    await formApi.setValues({ service_type: presetServiceType.value });
-    await loadProductOptions(data?.examProvince, data?.examType);
+    await loadProductOptions(
+      data?.examProvince,
+      data?.examType,
+      data?.admissionYear,
+      data?.orderDate,
+    );
   },
   title: '新建订单',
 });

@@ -33,8 +33,10 @@ const studentId = route.params.studentId as string;
 // ===== 状态 =====
 const orders = ref<Order[]>([]);
 const studentName = ref<string>('');
-const examType = ref<string>('GK'); // 用于新建订单弹窗预选 service_type（GK→VP、VE→GP）
+const examType = ref<string>('GK'); // 新建订单弹窗按考生考试类型过滤可选产品
 const examProvince = ref<string>('');
+const admissionYear = ref<number | undefined>(undefined);
+const orderDate = ref<string | undefined>(undefined);
 const loaded = ref(false); // 首次加载完成标记：空态文案判据（未完成时不渲染任何空态文字，禁止闪“暂无订单”）
 const loadFailed = ref(false); // 后端异常标记：空态区给一句可解释的文案
 
@@ -88,12 +90,6 @@ const gridOptions: VxeTableGridOptions<Order> = {
   border: true,
   columns: [
     { field: 'id', title: '订单号', width: 90 },
-    {
-      field: 'service_type_display',
-      minWidth: 160,
-      showOverflow: 'tooltip',
-      title: '服务类型',
-    },
     {
       field: 'product_name',
       minWidth: 140,
@@ -156,12 +152,14 @@ const [OrderCreateModal, createOrderModalApi] = useVbenModal({
 function openCreateOrder() {
   createOrderModalApi
     .setData({
+      admissionYear: admissionYear.value,
       examProvince: examProvince.value,
       examType: examType.value,
       existingProductIds: orders.value
         .map((o) => o.product)
         .filter((v): v is number => typeof v === 'number'),
       onCreated: loadOrders,
+      orderDate: orderDate.value,
       studentId: Number(studentId),
     })
     .open();
@@ -176,11 +174,15 @@ async function loadStudentName() {
     studentName.value = data?.name || '';
     examType.value = data?.exam_type || 'GK';
     examProvince.value = data?.exam_province || '';
+    admissionYear.value = data?.admission_year ?? undefined;
+    orderDate.value = data?.order_date ?? undefined;
   } catch {
     // 标题降级为仅显示 ID，不阻塞订单列表加载
     studentName.value = '';
     examType.value = 'GK';
     examProvince.value = '';
+    admissionYear.value = undefined;
+    orderDate.value = undefined;
   }
 }
 

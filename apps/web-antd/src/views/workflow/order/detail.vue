@@ -202,9 +202,6 @@ onMounted(loadOrder);
             <ADescriptionsItem label="咨询师">
               {{ order.consultant_name || '-' }}
             </ADescriptionsItem>
-            <ADescriptionsItem label="服务类型">
-              {{ order.service_type_display }}
-            </ADescriptionsItem>
             <ADescriptionsItem label="服务产品">
               {{ order.product_name || '—' }}
             </ADescriptionsItem>

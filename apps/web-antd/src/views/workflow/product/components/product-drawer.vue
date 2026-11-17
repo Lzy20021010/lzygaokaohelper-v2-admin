@@ -3,9 +3,10 @@
  * 产品新建／编辑抽屉
  * 打开方：`productDrawerApi.setData({ product?, onSaved }).open()`；`product` 缺省＝新建。
  *
- * 字段：名称（必填、≤60）、服务省份（多选必填，代码 FJ／JS）、
- *       适用考试类型（多选必填，必须落到具体类型）、定价（省份 × 考试类型矩阵，逐格填金额）、
- *       支持多次开单、服务内容。
+ * 字段：名称（必填、≤60）、有效招生年份（必填、**新增与编辑均只读**：新建取列表顶部年份筛选，
+ *       编辑取产品原年度）、有效接单起止时间（必填，日期区间，限招生年度及其前一年）、
+ *       服务省份（多选必填，代码 FJ／JS）、适用考试类型（多选必填，必须落到具体类型）、
+ *       定价（省份 × 考试类型矩阵，逐格填金额）、支持多次开单、服务内容。
  *
  * 🔴 省份用代码，中文只作 label；含江苏时考试类型固定为 GK（江苏无高职分类考试，后端同校验）。
  * 🔴 定价矩阵＝服务省份 × 适用考试类型 的笛卡尔积，一档不能缺（后端强制全覆盖，无基础定价兜底）。
@@ -17,7 +18,7 @@ import type {
   ServiceProduct,
 } from '#/api/workflow/product';
 
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 
 import { useVbenDrawer } from '@vben/common-ui';
 
@@ -26,6 +27,7 @@ import {
   FormItem as AFormItem,
   Input as AInput,
   InputNumber as AInputNumber,
+  RangePicker as ARangePicker,
   Select as ASelect,
   Switch as ASwitch,
   message,
@@ -55,12 +57,18 @@ function examTypeLabel(code: ProductExamType) {
   return EXAM_TYPE_OPTIONS.find((o) => o.value === code)?.label ?? code;
 }
 
+/** 新建时若列表未带年度（理论上不会），退到当前自然年 */
+const CURRENT_YEAR = new Date().getFullYear();
+
 const product = ref<null | ServiceProduct>(null);
 const onSaved = ref<(() => Promise<void> | void) | null>(null);
 const submitting = ref(false);
 
 const form = reactive({
   name: '',
+  // 招生年份不在本抽屉里选：新建＝列表顶部年份筛选的当前值，编辑＝该产品原年度
+  valid_year: null as null | number,
+  order_range: null as null | string[],
   provinces: [] as ProductProvinceCode[],
   exam_types: [] as ProductExamType[],
   allow_repeat: false,
@@ -83,7 +91,13 @@ const cells = computed(() =>
   ),
 );
 
-const errors = reactive({ exam_types: '', name: '', provinces: '' });
+const errors = reactive({
+  exam_types: '',
+  name: '',
+  order_range: '',
+  provinces: '',
+  valid_year: '',
+});
 const cellErrors = reactive<Record<string, string>>({});
 
 const editing = computed(() => product.value !== null);
@@ -111,8 +125,31 @@ function clearCellValues() {
   }
 }
 
+/**
+ * 招生年度的接单窗口：前一年 1 月 1 日 ~ 当年 12 月 31 日。
+ * 例：2027 年度 ⇒ 2026-01-01 ~ 2027-12-31。
+ */
+function orderWindowBounds(year: null | number): [string, string] | null {
+  if (!year) {
+    return null;
+  }
+  return [`${year - 1}-01-01`, `${year}-12-31`];
+}
+
+/** 日期选择器禁用：超出接单窗口的日期不可选 */
+function disabledOrderDate(current: any) {
+  const bounds = orderWindowBounds(form.valid_year);
+  if (!bounds) {
+    return false;
+  }
+  const day = current.format('YYYY-MM-DD');
+  return day < bounds[0] || day > bounds[1];
+}
+
 function resetForm() {
   form.name = '';
+  form.valid_year = null;
+  form.order_range = null;
   form.provinces = [];
   form.exam_types = [];
   form.allow_repeat = false;
@@ -120,12 +157,19 @@ function resetForm() {
   errors.name = '';
   errors.provinces = '';
   errors.exam_types = '';
+  errors.valid_year = '';
+  errors.order_range = '';
   clearCellValues();
   clearCellErrors();
 }
 
 function fillForm(row: ServiceProduct) {
   form.name = row.name ?? '';
+  form.valid_year = row.valid_year ?? null;
+  form.order_range =
+    row.order_start_date && row.order_end_date
+      ? [row.order_start_date, row.order_end_date]
+      : null;
   form.provinces = [...(row.provinces ?? [])];
   form.exam_types = [...(row.exam_types ?? [])];
   form.allow_repeat = Boolean(row.allow_repeat);
@@ -133,6 +177,8 @@ function fillForm(row: ServiceProduct) {
   errors.name = '';
   errors.provinces = '';
   errors.exam_types = '';
+  errors.valid_year = '';
+  errors.order_range = '';
   clearCellValues();
   clearCellErrors();
   for (const rule of row.price_rules ?? []) {
@@ -158,10 +204,28 @@ function handleExamTypesChange(value: ProductExamType[]) {
 
 function validate(): boolean {
   errors.name = form.name.trim() ? '' : '请输入产品名称';
+  errors.valid_year = form.valid_year ? '' : '未取到招生年份，请关闭后重新打开';
+  errors.order_range =
+    form.order_range?.[0] && form.order_range?.[1]
+      ? ''
+      : '请选择有效接单起止时间';
+  // 接单时间必须落在「招生年度及其前一年」之内（后端同校验，这里先拦一次）
+  const bounds = orderWindowBounds(form.valid_year);
+  if (bounds && form.order_range?.[0] && form.order_range?.[1]) {
+    if (form.order_range[0] < bounds[0] || form.order_range[1] > bounds[1]) {
+      errors.order_range = `有效接单时间须在 ${bounds[0]} 至 ${bounds[1]} 之间`;
+    }
+  }
   errors.provinces = form.provinces.length > 0 ? '' : '请至少选择一个服务省份';
   errors.exam_types = form.exam_types.length > 0 ? '' : '请至少选择一个适用考试类型';
   clearCellErrors();
-  if (errors.name || errors.provinces || errors.exam_types) {
+  if (
+    errors.name ||
+    errors.valid_year ||
+    errors.order_range ||
+    errors.provinces ||
+    errors.exam_types
+  ) {
     return false;
   }
   const missing: string[] = [];
@@ -178,6 +242,45 @@ function validate(): boolean {
   }
   return true;
 }
+
+/**
+ * 值变化后清掉已不成立的错误提示。
+ * 只清不加：输入过程中不主动报错，避免用户刚聚焦就一片红。
+ */
+watch(
+  () => [
+    form.name,
+    form.valid_year,
+    form.order_range,
+    form.provinces,
+    form.exam_types,
+  ],
+  () => {
+    if (errors.name && form.name.trim()) {
+      errors.name = '';
+    }
+    if (errors.valid_year && form.valid_year) {
+      errors.valid_year = '';
+    }
+    if (errors.order_range && form.order_range?.[0] && form.order_range?.[1]) {
+      // 选全了还要落在接单窗口内才算「已不成立」，否则越界红字会被当场抹掉
+      const bounds = orderWindowBounds(form.valid_year);
+      if (
+        !bounds ||
+        (form.order_range[0] >= bounds[0] && form.order_range[1] <= bounds[1])
+      ) {
+        errors.order_range = '';
+      }
+    }
+    if (errors.provinces && form.provinces.length > 0) {
+      errors.provinces = '';
+    }
+    if (errors.exam_types && form.exam_types.length > 0) {
+      errors.exam_types = '';
+    }
+  },
+  { deep: true },
+);
 
 /**
  * 取后端 400 的业务文案（`errors` 内第一条）。
@@ -201,6 +304,8 @@ async function handleConfirm() {
       allow_repeat: form.allow_repeat,
       exam_types: [...form.exam_types],
       name: form.name.trim(),
+      order_end_date: form.order_range![1]!,
+      order_start_date: form.order_range![0]!,
       price_rules: cells.value.map((cell) => ({
         exam_type: cell.key.split('|')[1] as ProductExamType,
         price: String(Number(priceCells[cell.key] ?? 0)),
@@ -208,6 +313,7 @@ async function handleConfirm() {
       })),
       provinces: [...form.provinces],
       service_content: form.service_content,
+      valid_year: Number(form.valid_year),
     };
     if (product.value) {
       await updateProduct(product.value.id, payload);
@@ -240,6 +346,8 @@ const [Drawer, drawerApi] = useVbenDrawer({
     const data = drawerApi.getData<{
       onSaved?: () => Promise<void> | void;
       product?: ServiceProduct;
+      /** 新建时由列表顶部的年份筛选带入；编辑时忽略（用产品自身的年度） */
+      year?: number;
     }>();
     product.value = data?.product ?? null;
     onSaved.value = data?.onSaved ?? null;
@@ -247,6 +355,7 @@ const [Drawer, drawerApi] = useVbenDrawer({
       fillForm(product.value);
     } else {
       resetForm();
+      form.valid_year = data?.year ?? CURRENT_YEAR;
     }
     drawerApi.setState({ title: editing.value ? '编辑产品' : '新建产品' });
   },
@@ -272,6 +381,32 @@ const [Drawer, drawerApi] = useVbenDrawer({
           :maxlength="60"
           placeholder="如：福建高考志愿填报 1V1 咨询服务"
           show-count
+        />
+      </AFormItem>
+
+      <AFormItem
+        label="有效招生年份"
+        required
+        extra="该年度不可修改；如需维护其他年度的产品，请先在列表顶部切换年份"
+        :help="errors.valid_year"
+        :validate-status="errors.valid_year ? 'error' : undefined"
+      >
+        <AInput :value="form.valid_year ? `${form.valid_year}年` : ''" disabled />
+      </AFormItem>
+
+      <AFormItem
+        label="有效接单起止时间"
+        required
+        extra="可选范围：招生年度及其前一年"
+        :help="errors.order_range"
+        :validate-status="errors.order_range ? 'error' : undefined"
+      >
+        <ARangePicker
+          v-model:value="form.order_range"
+          class="w-full"
+          :disabled-date="disabledOrderDate"
+          :placeholder="['开始日期', '结束日期']"
+          value-format="YYYY-MM-DD"
         />
       </AFormItem>
 
@@ -314,7 +449,7 @@ const [Drawer, drawerApi] = useVbenDrawer({
             v-if="cells.length === 0"
             class="text-sm text-muted-foreground"
           >
-            先选择服务省份与适用考试类型，系统会按两者的组合逐档填写金额。
+            请先选择服务省份和适用考试类型
           </div>
           <div
             v-for="cell in cells"
@@ -344,9 +479,6 @@ const [Drawer, drawerApi] = useVbenDrawer({
               {{ cellErrors[cell.key] ? `${cell.provinceLabel} · ${cell.examTypeLabel} 未填写；` : '' }}
             </span>
           </div>
-          <div v-if="cells.length > 0" class="text-xs text-muted-foreground">
-            每个省份与考试类型的组合都要填金额，缺一项无法保存。
-          </div>
         </div>
       </AFormItem>
 
@@ -357,7 +489,7 @@ const [Drawer, drawerApi] = useVbenDrawer({
             {{
               form.allow_repeat
                 ? '同一考生可重复购买该产品'
-                : '同一考生只能开通一次，已开通时新建订单会被拦下'
+                : '同一考生只能开通一次该产品'
             }}
           </span>
         </div>

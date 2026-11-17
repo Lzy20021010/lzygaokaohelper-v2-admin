@@ -9,9 +9,6 @@ import { requestClient } from '#/api/request';
 
 import { unwrap } from './unwrap';
 
-/** 服务类型：GP=福建高职分类考试志愿填报规划1V1咨询，VP=福建高考志愿填报规划1V1咨询 */
-export type ServiceType = 'GP' | 'VP';
-
 /** 支付状态：UP=未支付，PL=部分支付，PD=已付清，RF=已退款 */
 export type PaymentStatus = 'PD' | 'PL' | 'RF' | 'UP';
 
@@ -29,9 +26,6 @@ export interface Order {
   student_name: null | string;
   /** 咨询师用户名（学生未分配咨询师时为 null） */
   consultant_name: null | string;
-  service_type: ServiceType;
-  /** 服务类型中文名 */
-  service_type_display: string;
   /** 服务产品 ID（未挂产品为 null） */
   product?: null | number;
   /** 服务产品名称（只读反射，未挂产品为 null） */
@@ -147,8 +141,8 @@ export async function getPaymentDetail(paymentId: number) {
 /**
  * 局部更新订单
  *
- * 🔴 必须用 PATCH：`updateOrder` 走 PUT（全量），而序列化器的
- * `service_type`／`student` 为必填 ⇒ 只传 `total_amount` 会被 400。
+ * 🔴 必须用 PATCH：`updateOrder` 走 PUT（全量），序列化器的 `student` 等字段为必填
+ * ⇒ 只传 `total_amount` 会被 400。
  */
 export async function patchOrder(orderId: number, data: Partial<Order>) {
   const response = await requestClient.patch<any>(

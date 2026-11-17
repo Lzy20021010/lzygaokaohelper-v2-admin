@@ -29,8 +29,14 @@ export interface ProductPriceRule {
 /** 服务产品（对应后端 ServiceProductSerializer） */
 export interface ServiceProduct {
   id: number;
-  /** 产品名称（唯一） */
+  /** 产品名称（同一年度内唯一；不同年度允许重名） */
   name: string;
+  /** 有效招生年份（必填，单一年度，如 2027）；界面由列表顶部年份筛选决定，只读 */
+  valid_year: number;
+  /** 有效接单开始时间（YYYY-MM-DD，含首尾）；须落在该年度及其前一年之内 */
+  order_start_date: string;
+  /** 有效接单结束时间（YYYY-MM-DD，含首尾）；须落在该年度及其前一年之内 */
+  order_end_date: string;
   /** 服务内容（HTML，富文本录入） */
   service_content: string;
   /** 服务省份代码，多选，非空 */
@@ -56,6 +62,10 @@ export interface ServiceProduct {
 export interface ProductQuery {
   province?: string;
   exam_type?: string;
+  /** 新建订单传考生招生年份，只回该年度的产品 */
+  admission_year?: number;
+  /** 新建订单传考生接单时间，只回处于有效接单区间内的产品 */
+  order_date?: string;
   include_inactive?: boolean;
   keyword?: string;
 }
