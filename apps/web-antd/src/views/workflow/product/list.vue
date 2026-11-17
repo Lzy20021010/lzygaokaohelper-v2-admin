@@ -251,15 +251,15 @@ onMounted(loadProducts);
             服务产品
           </h2>
           <div class="flex items-center gap-2">
+            <AButton type="primary" @click="openCreate">
+              <Plus :size="14" />
+              新建产品
+            </AButton>
             <ASelect
               v-model:value="yearFilter"
               :options="yearOptions"
               style="width: 140px"
             />
-            <AButton type="primary" @click="openCreate">
-              <Plus :size="14" />
-              新建产品
-            </AButton>
           </div>
         </div>
 
