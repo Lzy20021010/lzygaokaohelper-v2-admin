@@ -48,7 +48,7 @@ const existingProductIds = ref<number[]>([]);
 
 /**
  * 服务产品（产品管理立项 2026-11-16 §五.5）
- * - 选项按「考生省份 ＋ 考生考试类型」过滤（后端同时回通用产品 exam_type=''）；
+ * - 选项按「考生省份 ＋ 考生考试类型」过滤；
  *   考生省份已是代码（FJ/JS），与产品省份同口径，**直接透传，不要转中文**；
  * - 选项文本用 `final_price`（后端按省份×考试类型解析后的价），选中即带出为订单总额
  *   默认值，**字段仍可手改**（立项 §三 ④）；
@@ -67,7 +67,10 @@ async function loadProductOptions(province?: string, examType?: string) {
     }
     productMap.value = map;
     productOptions.value = list.map((p) => ({
-      label: `${p.name}（¥${Number(p.final_price ?? p.price ?? 0).toFixed(2)}）`,
+      label:
+        p.final_price === null || p.final_price === undefined
+          ? p.name
+          : `${p.name}（¥${Number(p.final_price).toFixed(2)}）`,
       value: p.id,
     }));
     // 🔴 updateSchema 是同步方法（packages/@core/ui-kit/form-ui/src/form-api.ts:374），
@@ -92,7 +95,7 @@ function handleProductChange(value?: number) {
   // 🔴 用 final_price：后端已按「考生省份 × 考生考试类型」解析好该产品的实际定价，
   //    前端不要再自己实现「精确档 → 同省不限类型 → 不限省限类型 → 基础价」的优先级。
   void formApi.setValues({
-    total_amount: Number(p.final_price ?? p.price ?? 0),
+    total_amount: Number(p.final_price ?? 0),
   });
   if (!p.allow_repeat && existingProductIds.value.includes(p.id)) {
     message.warning(`该考生已开通过「${p.name}」，该产品不支持重复开单`);

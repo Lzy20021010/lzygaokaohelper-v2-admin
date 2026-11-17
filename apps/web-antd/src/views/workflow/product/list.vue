@@ -10,7 +10,7 @@ import type { ServiceProduct } from '#/api/workflow/product';
 
 import { computed, onMounted, ref } from 'vue';
 
-import { Page, useVbenModal } from '@vben/common-ui';
+import { Page, useVbenDrawer } from '@vben/common-ui';
 import { Plus } from '@vben/icons';
 import { useUserStore } from '@vben/stores';
 
@@ -30,7 +30,7 @@ import {
 } from '#/api/workflow/product';
 import { getUserRoles, isSuperUser } from '#/utils/user-profile';
 
-import ProductModal from './components/product-modal.vue';
+import ProductDrawer from './components/product-drawer.vue';
 
 defineOptions({ name: 'ServiceProductListPage' });
 
@@ -46,13 +46,20 @@ const rows = ref<ServiceProduct[]>([]);
 const loaded = ref(false);
 const loadFailed = ref(false);
 
-function formatAmount(value: null | number | string | undefined) {
-  return `¥${Number(value || 0).toFixed(2)}`;
-}
-
 function formatTime(value: null | string | undefined) {
   if (!value) return '-';
   return value.replace('T', ' ').slice(0, 16);
+}
+
+/** 列表只显示区间：单一价显示一个金额，多档显示 低 ~ 高 */
+function priceSummary(row: ServiceProduct) {
+  const amounts = (row.price_rules || []).map((rule) => Number(rule.price || 0));
+  if (amounts.length === 0) return '—';
+  const min = Math.min(...amounts);
+  const max = Math.max(...amounts);
+  return min === max
+    ? `¥${min.toFixed(2)}`
+    : `¥${min.toFixed(2)} ~ ¥${max.toFixed(2)}`;
 }
 
 const gridOptions: VxeTableGridOptions<ServiceProduct> = {
@@ -71,10 +78,16 @@ const gridOptions: VxeTableGridOptions<ServiceProduct> = {
       width: 150,
     },
     {
+      field: 'exam_types',
+      slots: { default: 'examTypes' },
+      title: '考试类型',
+      width: 170,
+    },
+    {
       field: 'price',
       slots: { default: 'price' },
       title: '产品定价',
-      width: 150,
+      width: 190,
     },
     {
       field: 'allow_repeat',
@@ -110,16 +123,16 @@ const gridOptions: VxeTableGridOptions<ServiceProduct> = {
 
 const [Grid, gridApi] = useVbenVxeGrid({ gridOptions });
 
-const [ProductModalCmp, productModalApi] = useVbenModal({
-  connectedComponent: ProductModal,
+const [ProductDrawerCmp, productDrawerApi] = useVbenDrawer({
+  connectedComponent: ProductDrawer,
 });
 
 function openCreate() {
-  productModalApi.setData({ onSaved: loadProducts }).open();
+  productDrawerApi.setData({ onSaved: loadProducts }).open();
 }
 
 function openEdit(row: ServiceProduct) {
-  productModalApi.setData({ onSaved: loadProducts, product: row }).open();
+  productDrawerApi.setData({ onSaved: loadProducts, product: row }).open();
 }
 
 async function toggleActive(row: ServiceProduct) {
@@ -177,9 +190,6 @@ onMounted(loadProducts);
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-semibold">服务产品</h2>
-            <p class="mt-1 text-sm text-muted-foreground">
-              这里维护的产品会在新建订单时供选择；定价作为订单总额的默认值，可手动调整。不同省份或考试类型价格不同时，在分档定价里单独设置。
-            </p>
           </div>
           <AButton type="primary" @click="openCreate">
             <Plus :size="14" />
@@ -210,13 +220,25 @@ onMounted(loadProducts);
               </ATag>
             </div>
           </template>
+          <template #examTypes="{ row }">
+            <div class="flex flex-wrap gap-1">
+              <ATag
+                v-for="t in (row as ServiceProduct).exam_types_display ||
+                (row as ServiceProduct).exam_types ||
+                []"
+                :key="t"
+              >
+                {{ t }}
+              </ATag>
+            </div>
+          </template>
           <template #price="{ row }">
-            <div>{{ formatAmount((row as ServiceProduct).price) }}</div>
+            <div>{{ priceSummary(row as ServiceProduct) }}</div>
             <div
-              v-if="((row as ServiceProduct).price_rules || []).length > 0"
+              v-if="((row as ServiceProduct).price_rules || []).length > 1"
               class="text-xs text-muted-foreground"
             >
-              另设 {{ (row as ServiceProduct).price_rules.length }} 档差异价
+              共 {{ (row as ServiceProduct).price_rules.length }} 档
             </div>
           </template>
           <template #allowRepeat="{ row }">
@@ -266,7 +288,7 @@ onMounted(loadProducts);
         </Grid>
       </div>
 
-      <ProductModalCmp />
+      <ProductDrawerCmp />
     </template>
   </Page>
 </template>

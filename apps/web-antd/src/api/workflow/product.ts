@@ -12,15 +12,15 @@ import { requestClient } from '#/api/request';
 
 import { unwrap } from './unwrap';
 
-/** 适用考试类型：GK=普通高考，VE=高职分类考试，空字符串=不限 */
-export type ProductExamType = '' | 'GK' | 'VE';
+/** 适用考试类型：GK=普通高考，VE=高职分类考试（产品至少选一个，无「不限」） */
+export type ProductExamType = 'GK' | 'VE';
 
 /** 服务省份代码（入库值）：FJ=福建，JS=江苏 */
 export type ProductProvinceCode = 'FJ' | 'JS';
 
-/** 分档定价：province／exam_type 留空表示该维度不限；两维都空不允许（用基础定价表达） */
+/** 分档定价：省份与考试类型都必须有具体值，且覆盖 服务省份 × 适用考试类型 的全部组合 */
 export interface ProductPriceRule {
-  province: '' | ProductProvinceCode;
+  province: ProductProvinceCode;
   exam_type: ProductExamType;
   /** DecimalField 序列化为字符串 */
   price: string;
@@ -37,11 +37,10 @@ export interface ServiceProduct {
   provinces: ProductProvinceCode[];
   /** 服务省份中文名（后端只读反射，界面展示用它） */
   provinces_display?: string[];
-  exam_type: ProductExamType;
-  /** 适用考试类型中文名（空表示不限） */
-  exam_type_display: string;
-  /** 基础定价：未命中任何分档定价时使用 */
-  price: string;
+  /** 适用考试类型（多选，非空，无「不限」） */
+  exam_types: ProductExamType[];
+  /** 适用考试类型中文名（只读反射，界面展示用它） */
+  exam_types_display?: string[];
   /** 分档定价（省份 × 考试类型） */
   price_rules: ProductPriceRule[];
   /** 带 province／exam_type 查询时后端解析出的实际定价；产品管理页不带参数 ⇒ null */
