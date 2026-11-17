@@ -12,6 +12,7 @@ import { defineStore } from 'pinia';
 
 import { getUserInfoApi, loginApi, logoutApi } from '#/api';
 import { $t } from '#/locales';
+import { getUserRole, isSuperUser } from '#/utils/user-profile';
 
 export const useAuthStore = defineStore('auth', () => {
   const accessStore = useAccessStore();
@@ -19,6 +20,30 @@ export const useAuthStore = defineStore('auth', () => {
   const router = useRouter();
 
   const loginLoading = ref(false);
+
+  /**
+   * 把后端角色码补成 roles 数组，供路由与菜单按角色过滤。
+   * 后端只给单值 role；profile 接口返回外壳 { success, data }，登录接口返回裸用户
+   * ⇒ 两种形态都要写，外层给路由守卫读，data 里给 user-profile 读。
+   */
+  function withRoles(raw: any) {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const role = getUserRole(raw);
+    const roles = isSuperUser(raw)
+      ? Array.from(new Set(['SA', ...(role ? [role] : [])]))
+      : role
+        ? [role]
+        : [];
+    return {
+      ...raw,
+      roles,
+      ...(raw.data && typeof raw.data === 'object'
+        ? { data: { ...raw.data, roles } }
+        : {}),
+    };
+  }
 
   /**
    * 异步处理登录操作 - 对接 Django user_role 模块
@@ -42,7 +67,7 @@ export const useAuthStore = defineStore('auth', () => {
 
         // 优先使用登录接口返回的用户信息
         if (user) {
-          userInfo = user as unknown as UserInfo;
+          userInfo = withRoles(user) as unknown as UserInfo;
           userStore.setUserInfo(userInfo);
         } else {
           // 如果登录接口未返回用户信息，则单独获取
@@ -113,7 +138,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchUserInfo() {
     let userInfo: null | UserInfo = null;
     try {
-      userInfo = await getUserInfoApi();
+      userInfo = withRoles(await getUserInfoApi()) as unknown as UserInfo;
       userStore.setUserInfo(userInfo);
     } catch (error) {
       console.error('获取用户信息失败:', error);

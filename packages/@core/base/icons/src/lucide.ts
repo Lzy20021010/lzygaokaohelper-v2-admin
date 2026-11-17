@@ -52,6 +52,7 @@ export {
   Minimize2,
   MoonStar,
   Palette,
+  Pencil,
   PanelLeft,
   PanelRight,
   Pin,
@@ -69,6 +70,7 @@ export {
   Sun,
   SunMoon,
   SwatchBook,
+  Trash2,
   UserRoundPen,
   X,
 } from 'lucide-vue-next';

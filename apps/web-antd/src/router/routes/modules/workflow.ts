@@ -22,6 +22,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
+          authority: ['IA', 'SA'],
           icon: 'lucide:package',
           order: 12,
           title: '产品管理',

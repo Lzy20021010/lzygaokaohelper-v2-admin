@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, BookOpenText, Plus, Square } from '@vben/icons';
+import { ArrowLeft, BookOpenText, Pencil, Plus, Square, Trash2 } from '@vben/icons';
 /**
  * FE-3 · 订单详情页（考生中心化，QA-1 方案 B）
  * 路由：/workflow/students/:studentId/orders/:orderId/detail（由 FE-A1 建立，本页不改路由）
@@ -85,12 +85,38 @@ function formatTime(value: null | string | undefined) {
 
 // ===== 支付记录表格列 =====
 const paymentColumns = [
-  { dataIndex: 'amount', title: '金额', width: 130 },
-  { dataIndex: 'payment_method_display', title: '支付方式', width: 120 },
-  { dataIndex: 'transaction_id', title: '流水号', width: 200 },
-  { dataIndex: 'pay_time', title: '支付时间', width: 160 },
-  { dataIndex: 'notes', ellipsis: true, title: '备注' },
-  { fixed: 'right' as const, key: 'action', title: '操作', width: 140 },
+  { align: 'center' as const, dataIndex: 'amount', title: '金额', width: 130 },
+  {
+    align: 'center' as const,
+    dataIndex: 'payment_method_display',
+    title: '支付方式',
+    width: 120,
+  },
+  {
+    align: 'center' as const,
+    dataIndex: 'transaction_id',
+    title: '流水号',
+    width: 200,
+  },
+  {
+    align: 'center' as const,
+    dataIndex: 'pay_time',
+    title: '支付时间',
+    width: 160,
+  },
+  {
+    align: 'center' as const,
+    dataIndex: 'notes',
+    ellipsis: true,
+    title: '备注',
+  },
+  {
+    align: 'center' as const,
+    fixed: 'right' as const,
+    key: 'action',
+    title: '操作',
+    width: 180,
+  },
 ];
 
 // ===== 数据加载 =====
@@ -209,7 +235,7 @@ onMounted(loadOrder);
               {{ formatAmount(order.total_amount) }}
             </ADescriptionsItem>
             <!-- 🔴 W-1：已付金额为只读派生字段，仅展示，无编辑入口 -->
-            <ADescriptionsItem label="已付金额（只读派生）">
+            <ADescriptionsItem label="已付金额">
               {{ formatAmount(order.paid_amount) }}
             </ADescriptionsItem>
             <ADescriptionsItem label="支付状态">
@@ -258,7 +284,7 @@ onMounted(loadOrder);
             :pagination="false"
             bordered
             row-key="id"
-            :scroll="{ x: 800 }"
+            :scroll="{ x: 920 }"
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.dataIndex === 'amount'">
@@ -275,20 +301,26 @@ onMounted(loadOrder);
               </template>
               <template v-else-if="column.key === 'action'">
                 <template v-if="canManage">
-                  <AButton
-                    size="small"
-                    type="link"
-                    @click="openEditPayment(record as Payment)"
-                  >
-                    编辑
-                  </AButton>
-                  <APopconfirm
-                    description="删除后订单已付金额与支付状态将自动重算。"
-                    title="删除该支付记录？"
-                    @confirm="handleDeletePayment(record as Payment)"
-                  >
-                    <AButton danger size="small" type="link">删除</AButton>
-                  </APopconfirm>
+                  <div class="flex items-center justify-center gap-2">
+                    <AButton
+                      size="small"
+                      type="primary"
+                      @click="openEditPayment(record as Payment)"
+                    >
+                      <Pencil :size="14" />
+                      编辑
+                    </AButton>
+                    <APopconfirm
+                      description="删除后订单已付金额与支付状态将自动重算。"
+                      title="删除该支付记录？"
+                      @confirm="handleDeletePayment(record as Payment)"
+                    >
+                      <AButton danger ghost size="small">
+                        <Trash2 :size="14" />
+                        删除
+                      </AButton>
+                    </APopconfirm>
+                  </div>
                 </template>
               </template>
             </template>
