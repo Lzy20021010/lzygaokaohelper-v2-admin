@@ -108,7 +108,9 @@ const [Form, formApi] = useVbenForm({
         options: [],
         placeholder: '请选择服务产品',
         // 下拉宽度不跟随触发框：选项带价格后文本较长，跟随会被省略号截断
-        popupMatchSelectWidth: false,
+        // 注：本项目 ant-design-vue 4.x 用下拉宽度属性（5.x 的写法在此版本静默失效）
+        dropdownMatchSelectWidth: false,
+        dropdownStyle: { minWidth: '320px' },
       },
       fieldName: 'product',
       label: '服务产品',

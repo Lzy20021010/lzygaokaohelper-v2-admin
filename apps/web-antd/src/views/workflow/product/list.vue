@@ -81,6 +81,16 @@ function formatTime(value: null | string | undefined) {
   return value.replace('T', ' ').slice(0, 16);
 }
 
+/** 有效接单时间：只显示起止日期区间 */
+function orderWindowText(row: ServiceProduct) {
+  const start = row.order_start_date;
+  const end = row.order_end_date;
+  if (!start && !end) {
+    return '-';
+  }
+  return `${start || '-'} ~ ${end || '-'}`;
+}
+
 /** 列表只显示区间：单一价显示一个金额，多档显示 低 ~ 高 */
 function priceSummary(row: ServiceProduct) {
   const amounts = (row.price_rules || []).map((rule) => Number(rule.price || 0));
@@ -94,6 +104,9 @@ function priceSummary(row: ServiceProduct) {
 
 const gridOptions: VxeTableGridOptions<ServiceProduct> = {
   border: true,
+  // 全表居中：单元格与表头统一
+  align: 'center',
+  headerAlign: 'center',
   columns: [
     {
       field: 'name',
@@ -262,8 +275,11 @@ onMounted(loadProducts);
                 }}
               </template>
             </template>
+            <template #orderWindow="{ row }">
+              {{ orderWindowText(row as ServiceProduct) }}
+            </template>
             <template #provinces="{ row }">
-              <div class="flex flex-wrap gap-1">
+              <div class="flex flex-wrap justify-center gap-1">
                 <ATag
                   v-for="p in (row as ServiceProduct).provinces_display ||
                   (row as ServiceProduct).provinces ||
@@ -276,7 +292,7 @@ onMounted(loadProducts);
               </div>
             </template>
             <template #examTypes="{ row }">
-              <div class="flex flex-wrap gap-1">
+              <div class="flex flex-wrap justify-center gap-1">
                 <ATag
                   v-for="t in (row as ServiceProduct).exam_types_display ||
                   (row as ServiceProduct).exam_types ||
@@ -288,12 +304,14 @@ onMounted(loadProducts);
               </div>
             </template>
             <template #price="{ row }">
-              <div>{{ priceSummary(row as ServiceProduct) }}</div>
-              <div
-                v-if="((row as ServiceProduct).price_rules || []).length > 1"
-                class="text-xs text-muted-foreground"
-              >
-                共 {{ (row as ServiceProduct).price_rules.length }} 档
+              <div class="text-center">
+                <div>{{ priceSummary(row as ServiceProduct) }}</div>
+                <div
+                  v-if="((row as ServiceProduct).price_rules || []).length > 1"
+                  class="text-xs text-muted-foreground"
+                >
+                  共 {{ (row as ServiceProduct).price_rules.length }} 档
+                </div>
               </div>
             </template>
             <template #allowRepeat="{ row }">
@@ -316,19 +334,15 @@ onMounted(loadProducts);
               {{ formatTime((row as ServiceProduct).created_at) }}
             </template>
             <template #action="{ row }">
-              <div class="flex items-center gap-1">
+              <div class="flex items-center justify-center gap-2">
                 <AButton
                   size="small"
-                  type="link"
+                  type="primary"
                   @click="openEdit(row as ServiceProduct)"
                 >
                   编辑
                 </AButton>
-                <AButton
-                  size="small"
-                  type="link"
-                  @click="toggleActive(row as ServiceProduct)"
-                >
+                <AButton size="small" @click="toggleActive(row as ServiceProduct)">
                   {{ (row as ServiceProduct).is_active ? '停用' : '启用' }}
                 </AButton>
                 <APopconfirm
@@ -336,7 +350,7 @@ onMounted(loadProducts);
                   title="删除该产品？"
                   @confirm="handleDelete(row as ServiceProduct)"
                 >
-                  <AButton danger size="small" type="link">删除</AButton>
+                  <AButton danger ghost size="small">删除</AButton>
                 </APopconfirm>
               </div>
             </template>
