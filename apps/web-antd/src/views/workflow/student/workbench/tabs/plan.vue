@@ -35,6 +35,7 @@ import { runAgentCommand } from '#/api/agent/command';
 import { generatePlan, getPlanConfig } from '#/api/ai_analysis/plan';
 import { requestClient } from '#/api/request';
 import { createPlan, deletePlan, getPlanDetail, patchPlan } from '#/api/workflow/plan';
+import { nowLocal } from '#/utils/datetime';
 
 import CandidateModal from '../components/candidate-modal.vue';
 import DetailDrawer from '../components/detail-drawer.vue';
@@ -653,7 +654,7 @@ async function savePlan() {
           optimal_plan: nextRows,
           total_slots: nextRows.length,
         },
-        name: `工作台方案 ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
+        name: `工作台方案 ${nowLocal()}`,
         type: 'CS',
       });
       planId.value = created?.id ?? null;

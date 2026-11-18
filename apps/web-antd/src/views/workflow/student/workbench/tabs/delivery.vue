@@ -17,6 +17,7 @@ import {
 import { Download } from '@vben/icons';
 
 import { exportPlan } from '#/api/workflow/plan';
+import { todayLocal } from '#/utils/datetime';
 
 const props = defineProps<{
   plans: Plan[];
@@ -75,7 +76,7 @@ async function goExport() {
     const blob = await exportPlan(pid, { format: exportFormat.value });
     const plan = props.plans.find((p) => p.id === pid);
     const studentName = plan?.student_name || '考生';
-    const dateStr = new Date().toISOString().slice(0, 10);
+    const dateStr = todayLocal();
     const suffix = EXPORT_SUFFIX[exportFormat.value] ?? exportFormat.value;
     saveBlob(blob, `${studentName}_${plan?.name ?? '方案'}_${dateStr}.${suffix}`);
     message.success('已开始下载');
