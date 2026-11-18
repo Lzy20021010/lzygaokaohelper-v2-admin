@@ -62,7 +62,7 @@ const canManage = computed(() => {
   return roles.includes('IA') || roles.includes('SA') || isSuperUser(userStore);
 });
 
-// FE-3-OC-1：已付清（PD）订单不再允许新增支付记录（后端 W-3 对 PD 返回 400）
+// 已付清（PD）仍可登记退款：按钮不禁用，仅在悬停时提示（FE-W21-37 口径⑧）
 const isPaid = computed(() => order.value?.payment_status === 'PD');
 
 // ===== 支付记录（R12 规避：取订单详情嵌套 payments） =====
@@ -84,19 +84,22 @@ function formatTime(value: null | string | undefined) {
 }
 
 // ===== 支付记录表格列 =====
+const isRefundRow = (record: Payment) => !!record.refund_of;
+
 const paymentColumns = [
-  { align: 'center' as const, dataIndex: 'amount', title: '金额', width: 130 },
+  { align: 'center' as const, dataIndex: 'amount', title: '金额', width: 150 },
+  { align: 'center' as const, dataIndex: 'refund_of', title: '对应收款', width: 130 },
   {
     align: 'center' as const,
     dataIndex: 'payment_method_display',
     title: '支付方式',
-    width: 120,
+    width: 110,
   },
   {
     align: 'center' as const,
     dataIndex: 'transaction_id',
     title: '流水号',
-    width: 200,
+    width: 170,
   },
   {
     align: 'center' as const,
@@ -154,7 +157,11 @@ const [PaymentModal, paymentModalApi] = useVbenModal({
 
 function openAddModal() {
   paymentModalApi
-    .setData({ onCreated: loadOrder, orderId: Number(orderId) })
+    .setData({
+      onCreated: loadOrder,
+      orderId: Number(orderId),
+      payments: payments.value,
+    })
     .open();
 }
 
@@ -262,14 +269,12 @@ onMounted(loadOrder);
               <Square :size="16" class="mr-2" />
               支付记录
             </h2>
-            <!-- 仅 SA/IA 可见（CS 隐藏，后端对 CS 返回 403）；已付清（PD）置灰并提示 -->
-            <ATooltip v-if="canManage" :title="isPaid ? '订单已付清，不可新增支付记录' : ''">
-              <span>
-                <AButton :disabled="isPaid" type="primary" @click="openAddModal">
-                  <Plus :size="14" />
-                  新增支付记录
-                </AButton>
-              </span>
+            <!-- 仅 SA/IA 可见（CS 隐藏，后端对 CS 返回 403）；已付清仍可登记退款 -->
+            <ATooltip v-if="canManage" :title="isPaid ? '订单已付清，只能登记退款' : ''">
+              <AButton type="primary" @click="openAddModal">
+                <Plus :size="14" />
+                新增支付记录
+              </AButton>
             </ATooltip>
           </div>
 
@@ -284,11 +289,21 @@ onMounted(loadOrder);
             :pagination="false"
             bordered
             row-key="id"
-            :scroll="{ x: 920 }"
+            :scroll="{ x: 1100 }"
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.dataIndex === 'amount'">
-                {{ formatAmount((record as Payment).amount) }}
+                <span :class="isRefundRow(record as Payment) ? 'text-destructive' : ''">
+                  {{ formatAmount((record as Payment).amount) }}
+                </span>
+                <ATag v-if="isRefundRow(record as Payment)" class="ml-1">退款</ATag>
+              </template>
+              <template v-else-if="column.dataIndex === 'refund_of'">
+                {{
+                  (record as Payment).refund_of
+                    ? `#${(record as Payment).refund_of}`
+                    : '-'
+                }}
               </template>
               <template v-else-if="column.dataIndex === 'transaction_id'">
                 {{ (record as Payment).transaction_id || '-' }}
@@ -302,16 +317,33 @@ onMounted(loadOrder);
               <template v-else-if="column.key === 'action'">
                 <template v-if="canManage">
                   <div class="flex items-center justify-center gap-2">
-                    <AButton
-                      size="small"
-                      type="primary"
-                      @click="openEditPayment(record as Payment)"
+                    <ATooltip
+                      :title="
+                        (record as Payment).refund_count
+                          ? '该笔已有退款记录，不能修改'
+                          : ''
+                      "
                     >
-                      <Pencil :size="14" />
-                      编辑
-                    </AButton>
+                      <span>
+                        <AButton
+                          size="small"
+                          type="primary"
+                          :disabled="!!(record as Payment).refund_count"
+                          @click="openEditPayment(record as Payment)"
+                        >
+                          <Pencil :size="14" />
+                          编辑
+                        </AButton>
+                      </span>
+                    </ATooltip>
                     <APopconfirm
-                      description="删除后订单已付金额与支付状态将自动重算。"
+                      :description="
+                        (record as Payment).refund_count
+                          ? `删除后将同时删除其 ${
+                              (record as Payment).refund_count
+                            } 笔退款记录，订单已付金额与支付状态将自动重算。`
+                          : '删除后订单已付金额与支付状态将自动重算。'
+                      "
                       title="删除该支付记录？"
                       @confirm="handleDeletePayment(record as Payment)"
                     >

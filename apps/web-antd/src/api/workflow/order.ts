@@ -63,6 +63,10 @@ export interface Payment {
   /** 支付时间 */
   pay_time?: null | string;
   notes?: null | string;
+  /** 退款所属的原支付记录 id；收款行为 null */
+  refund_of?: null | number;
+  /** 该笔名下已有的退款记录条数（收款行用于判断能否再改） */
+  refund_count?: number;
 }
 
 /**

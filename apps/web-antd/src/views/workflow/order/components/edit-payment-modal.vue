@@ -6,7 +6,7 @@
  */
 import type { Payment } from '#/api/workflow/order';
 
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 import { useVbenModal } from '@vben/common-ui';
 
@@ -30,8 +30,15 @@ const METHOD_OPTIONS = [
   { label: '银行转账', value: 'BK' },
 ];
 
+function methodLabel(value?: string) {
+  return METHOD_OPTIONS.find((m) => m.value === value)?.label ?? '-';
+}
+
 const paymentId = ref<number>(0);
 const onUpdated = ref<null | (() => Promise<void> | void)>(null);
+// 退款行才有值：记录本次记录冲抵的是哪一笔收款
+const refundOf = ref<null | number>(null);
+const isRefundRow = computed(() => refundOf.value !== null);
 // 🔴 pay_time 用 any：DatePicker 配 value-format 时值是字符串，而组件声明的
 //    v-model 类型是 Dayjs；用 any 避免 typecheck 新增报错，运行时行为由 value-format 保证
 const form = reactive<{
@@ -61,7 +68,7 @@ const [Modal, modalApi] = useVbenModal({
     }
     try {
       await updatePayment(paymentId.value, {
-        amount: String(form.amount),
+        amount: String(refundOf.value ? -Math.abs(form.amount) : form.amount),
         notes: form.notes || null,
         pay_time: form.pay_time,
         payment_method: form.payment_method as Payment['payment_method'],
@@ -85,7 +92,9 @@ const [Modal, modalApi] = useVbenModal({
     const p = data?.payment;
     paymentId.value = Number(p?.id ?? 0);
     onUpdated.value = data?.onUpdated ?? null;
-    form.amount = Number(p?.amount ?? 0);
+    refundOf.value = p?.refund_of ?? null;
+    // 退款行金额为负数，取绝对值展示，提交时再按类型还原符号
+    form.amount = Math.abs(Number(p?.amount ?? 0));
     form.payment_method = p?.payment_method ?? 'WC';
     form.transaction_id = p?.transaction_id ?? '';
     form.pay_time = p?.pay_time ?? null;
@@ -98,7 +107,10 @@ const [Modal, modalApi] = useVbenModal({
 <template>
   <Modal>
     <AForm layout="vertical">
-      <AFormItem label="支付金额（元）" required>
+      <AFormItem v-if="isRefundRow" label="对应收款">
+        <span class="text-sm">#{{ refundOf }}</span>
+      </AFormItem>
+      <AFormItem :label="isRefundRow ? '退款金额（元）' : '支付金额（元）'" required>
         <AInputNumber
           v-model:value="form.amount"
           class="w-full"
@@ -107,7 +119,10 @@ const [Modal, modalApi] = useVbenModal({
         />
       </AFormItem>
       <AFormItem label="支付方式" required>
-        <ASelect v-model:value="form.payment_method" :options="METHOD_OPTIONS" />
+        <span v-if="isRefundRow" class="text-sm">
+          {{ methodLabel(form.payment_method) }}
+        </span>
+        <ASelect v-else v-model:value="form.payment_method" :options="METHOD_OPTIONS" />
       </AFormItem>
       <AFormItem label="交易流水号">
         <AInput v-model:value="form.transaction_id" :maxlength="32" placeholder="可选" />

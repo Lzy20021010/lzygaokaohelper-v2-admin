@@ -1,16 +1,16 @@
 <script setup lang="ts">
 /**
- * FE-3 · 新增支付记录弹窗（B2 自 `order/detail.vue` 抽离，校验/文案/接口调用逐字搬运）
- * 打开方：`api.setData({ orderId, onCreated }).open()`
- * 不变项（与 FE-3 验收口径一致）：
+ * 订单支付记录新增弹窗（收款／退款）
+ * 打开方：`api.setData({ orderId, payments, onCreated }).open()`
+ * 不变项：
  *  - W-1 契约：只走 POST /orders/{id}/payments/，绝不 PUT 订单，body 不含只读 `paid_amount`；
- *  - 金额必须 > 0：校验失败时 `onConfirm` 直接 return ⇒ **弹窗不关闭**；
- *  - HITL 二次确认文案逐字保留（原 antd 命令式确认框）；
- *  - 提交失败：错误提示由全局拦截器弹出，保留弹窗与已填数据；成功后回调父页刷新订单。
+ *  - 校验失败时 `onConfirm` 直接 return ⇒ 弹窗不关闭；
+ *  - HITL 二次确认；提交失败保留弹窗与已填数据；成功后回调父页刷新订单。
+ * 退款：必须选定一笔收款，金额前端填正数、提交取负；支付方式由后端沿用原笔。
  */
 import type { Payment, PaymentMethod } from '#/api/workflow/order';
 
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 import { useVbenModal } from '@vben/common-ui';
 
@@ -19,6 +19,8 @@ import {
   FormItem as AFormItem,
   Input as AInput,
   InputNumber as AInputNumber,
+  RadioButton as ARadioButton,
+  RadioGroup as ARadioGroup,
   Select as ASelect,
   Textarea as ATextarea,
   message,
@@ -38,6 +40,10 @@ const METHOD_OPTIONS = [
   { label: '银行转账', value: 'BK' },
 ];
 
+function methodLabel(value?: string) {
+  return METHOD_OPTIONS.find((m) => m.value === value)?.label ?? '-';
+}
+
 /** 金额展示格式（与订单页同款：¥ + 两位小数） */
 function formatAmount(value: null | number | string | undefined) {
   return `¥${Number(value || 0).toFixed(2)}`;
@@ -45,13 +51,51 @@ function formatAmount(value: null | number | string | undefined) {
 
 const orderId = ref<number>(0);
 const onCreated = ref<(() => Promise<void> | void) | null>(null);
+const payments = ref<Payment[]>([]);
 
 const form = reactive({
   amount: undefined as number | undefined,
   payment_method: 'WC' as PaymentMethod,
+  recordType: 'pay' as 'pay' | 'refund',
+  refund_of: undefined as number | undefined,
   transaction_id: '',
   notes: '',
 });
+
+const isRefund = computed(() => form.recordType === 'refund');
+
+/** 某笔收款已被退掉的合计（退款行为负数，求和即负值） */
+function refundedOf(paymentId: number) {
+  return payments.value
+    .filter((p) => p.refund_of === paymentId)
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+}
+
+/** 某笔收款还能退多少 */
+function availableOf(payment: Payment) {
+  return Number(payment.amount || 0) + refundedOf(payment.id);
+}
+
+/** 可选原笔：只列还有可退余额的收款 */
+const refundableOptions = computed(() =>
+  payments.value
+    .filter((p) => !p.refund_of && availableOf(p) > 0)
+    .map((p) => ({
+      label: `#${p.id}　${formatAmount(p.amount)}　${p.payment_method_display}${
+        p.pay_time ? `　${String(p.pay_time).replace('T', ' ').slice(0, 16)}` : ''
+      }`,
+      value: p.id,
+    })),
+);
+
+const selectedParent = computed(() => {
+  if (!form.refund_of) return null;
+  return payments.value.find((p) => p.id === form.refund_of) ?? null;
+});
+
+const availableAmount = computed(() =>
+  selectedParent.value ? availableOf(selectedParent.value) : 0,
+);
 
 const [ConfirmModal, confirmApi] = useVbenModal({
   connectedComponent: HitlConfirmModal,
@@ -64,17 +108,40 @@ const [Modal, modalApi] = useVbenModal({
     modalApi.close();
   },
   onConfirm() {
-    // 基础校验：金额必须 > 0（失败即返回，弹窗不关闭）
     if (!form.amount || form.amount <= 0) {
-      message.warning('请输入大于 0 的支付金额');
+      message.warning(
+        isRefund.value ? '请输入大于 0 的退款金额' : '请输入大于 0 的支付金额',
+      );
       return;
     }
-    // 二次确认（HITL 铁律）
+    if (isRefund.value) {
+      if (!selectedParent.value) {
+        message.warning('请选择要退款的原支付记录');
+        return;
+      }
+      if (form.amount > availableAmount.value) {
+        message.warning(
+          `退款金额不能超过该笔支付的可退余额 ${formatAmount(availableAmount.value)}`,
+        );
+        return;
+      }
+      confirmApi
+        .setData({
+          content: `确认对第 #${selectedParent.value.id} 笔支付（${formatAmount(
+            selectedParent.value.amount,
+          )}）退款 ${formatAmount(form.amount)}吗？确认后订单已付金额与状态将自动更新。`,
+          okText: '确认退款',
+          onOk: doCreatePayment,
+          title: '确认登记退款',
+        })
+        .open();
+      return;
+    }
     confirmApi
       .setData({
-        content: `确认为该订单补录 ${formatAmount(form.amount)}（${
-          METHOD_OPTIONS.find((m) => m.value === form.payment_method)?.label
-        }）的支付记录吗？确认后订单已付金额与状态将自动更新。`,
+        content: `确认为该订单补录 ${formatAmount(form.amount)}（${methodLabel(
+          form.payment_method,
+        )}）的支付记录吗？确认后订单已付金额与状态将自动更新。`,
         okText: '确认补录',
         onOk: doCreatePayment,
         title: '确认补录支付记录',
@@ -88,12 +155,15 @@ const [Modal, modalApi] = useVbenModal({
     const data = modalApi.getData<{
       onCreated?: () => Promise<void> | void;
       orderId?: number;
+      payments?: Payment[];
     }>();
     orderId.value = Number(data?.orderId ?? 0);
     onCreated.value = data?.onCreated ?? null;
-    // 每次打开重置（等价改造前 openAddModal 的初始化）
+    payments.value = data?.payments ?? [];
+    form.recordType = 'pay';
     form.amount = undefined;
     form.payment_method = 'WC';
+    form.refund_of = undefined;
     form.transaction_id = '';
     form.notes = '';
   },
@@ -104,14 +174,18 @@ async function doCreatePayment() {
   modalApi.setState({ confirmLoading: true });
   try {
     // W-1：只走新增支付通道，绝不 PUT 订单；body 不含 paid_amount（该字段不可写）
-    await createPayment(orderId.value, {
-      amount: String(form.amount),
-      payment_method: form.payment_method,
+    const payload: Partial<Payment> = {
+      amount: String(isRefund.value ? -Math.abs(form.amount!) : form.amount),
+      payment_method: isRefund.value
+        ? (selectedParent.value?.payment_method ?? 'WC')
+        : form.payment_method,
+      refund_of: isRefund.value ? form.refund_of : null,
       transaction_id: form.transaction_id || null,
       notes: form.notes || null,
-    } as Partial<Payment>);
-    message.success('支付记录新增成功');
-    await onCreated.value?.(); // 父页面 loadOrder()：后端已重算 paid_amount 与 payment_status
+    };
+    await createPayment(orderId.value, payload);
+    message.success(isRefund.value ? '退款记录登记成功' : '支付记录新增成功');
+    await onCreated.value?.();
     modalApi.close();
   } catch {
     // 失败提示由拦截器统一弹出；保持弹窗与已填数据
@@ -124,22 +198,57 @@ async function doCreatePayment() {
 <template>
   <Modal>
     <AForm class="mt-4" layout="vertical">
-      <AFormItem label="支付金额（元）" required>
+      <AFormItem label="记录类型" required>
+        <ARadioGroup v-model:value="form.recordType">
+          <ARadioButton value="pay">收款</ARadioButton>
+          <ARadioButton value="refund">退款</ARadioButton>
+        </ARadioGroup>
+      </AFormItem>
+
+      <AFormItem v-if="isRefund" label="对应原支付记录" required>
+        <ASelect
+          v-model:value="form.refund_of"
+          :options="refundableOptions"
+          :placeholder="
+            refundableOptions.length
+              ? '请选择要退款的那笔收款'
+              : '该订单没有可退款的收款记录'
+          "
+        />
+      </AFormItem>
+
+      <AFormItem
+        v-if="isRefund && selectedParent"
+        label="可退余额"
+      >
+        <span class="text-base font-semibold">
+          {{ formatAmount(availableAmount) }}
+        </span>
+      </AFormItem>
+
+      <AFormItem :label="isRefund ? '退款金额（元）' : '支付金额（元）'" required>
         <AInputNumber
           v-model:value="form.amount"
+          :max="isRefund ? availableAmount : undefined"
           :min="0.01"
           :precision="2"
           addon-before="¥"
-          placeholder="请输入支付金额（> 0）"
+          :placeholder="isRefund ? '请输入退款金额（> 0）' : '请输入支付金额（> 0）'"
           style="width: 100%"
         />
       </AFormItem>
+
       <AFormItem label="支付方式" required>
+        <span v-if="isRefund" class="text-sm">
+          {{ methodLabel(selectedParent?.payment_method) }}
+        </span>
         <ASelect
+          v-else
           v-model:value="form.payment_method"
           :options="METHOD_OPTIONS"
         />
       </AFormItem>
+
       <AFormItem label="第三方流水号">
         <AInput
           v-model:value="form.transaction_id"
@@ -147,6 +256,7 @@ async function doCreatePayment() {
           placeholder="可选，第三方支付平台订单号"
         />
       </AFormItem>
+
       <AFormItem label="备注">
         <ATextarea
           v-model:value="form.notes"
