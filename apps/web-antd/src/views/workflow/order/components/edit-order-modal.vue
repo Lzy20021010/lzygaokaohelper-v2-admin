@@ -201,9 +201,6 @@ const [Modal, modalApi] = useVbenModal({
           placeholder="可选"
         />
       </AFormItem>
-      <p class="text-sm text-muted-foreground">
-        已付金额由支付记录汇总，这里不能直接修改。
-      </p>
       <p v-if="paidAmount > 0" class="text-sm text-muted-foreground">
         该订单已有支付记录，变更服务产品后请核对订单总额与已付金额是否一致。
       </p>
