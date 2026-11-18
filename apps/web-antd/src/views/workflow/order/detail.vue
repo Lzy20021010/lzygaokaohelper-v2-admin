@@ -62,8 +62,13 @@ const canManage = computed(() => {
   return roles.includes('IA') || roles.includes('SA') || isSuperUser(userStore);
 });
 
-// 已付清（PD）仍可登记退款：按钮不禁用，仅在悬停时提示（FE-W21-37 口径⑧）
-const isPaid = computed(() => order.value?.payment_status === 'PD');
+// 已付清（已付 ≥ 总额，含超付）仍可登记退款：按钮不禁用，仅在悬停时提示
+// 判据用金额比较而非派生状态：与后端 PD 规则等价，但不依赖派生字段是否已刷新
+const isPaid = computed(() => {
+  const paid = Number(order.value?.paid_amount ?? 0);
+  const total = Number(order.value?.total_amount ?? 0);
+  return total > 0 && paid >= total;
+});
 
 // ===== 支付记录（R12 规避：取订单详情嵌套 payments） =====
 const payments = computed<Payment[]>(() => order.value?.payments ?? []);
@@ -155,12 +160,31 @@ const [PaymentModal, paymentModalApi] = useVbenModal({
   connectedComponent: AddPaymentModal,
 });
 
+/** 是否还存在可退款的收款（收款 = refund_of 为空；可退余额 = 本笔 + 其退款合计 > 0） */
+function canRefundAny() {
+  return payments.value.some((p) => {
+    if (p.refund_of) return false;
+    const refunded = payments.value
+      .filter((r) => r.refund_of === p.id)
+      .reduce((sum, r) => sum + Number(r.amount || 0), 0);
+    return Number(p.amount || 0) + refunded > 0;
+  });
+}
+
 function openAddModal() {
+  // 已付清且无可退原笔：不打开弹窗，直接说明原因
+  if (isPaid.value && !canRefundAny()) {
+    message.warning('订单已付清，且没有可退款的支付记录。');
+    return;
+  }
   paymentModalApi
     .setData({
       onCreated: loadOrder,
       orderId: Number(orderId),
+      paidAmount: Number(order.value?.paid_amount ?? 0),
       payments: payments.value,
+      settled: isPaid.value,
+      totalAmount: Number(order.value?.total_amount ?? 0),
     })
     .open();
 }
@@ -336,22 +360,32 @@ onMounted(loadOrder);
                         </AButton>
                       </span>
                     </ATooltip>
-                    <APopconfirm
-                      :description="
+                    <ATooltip
+                      :title="
                         (record as Payment).refund_count
-                          ? `删除后将同时删除其 ${
-                              (record as Payment).refund_count
-                            } 笔退款记录，订单已付金额与支付状态将自动重算。`
-                          : '删除后订单已付金额与支付状态将自动重算。'
+                          ? '该笔已有退款记录，不能删除'
+                          : ''
                       "
-                      title="删除该支付记录？"
-                      @confirm="handleDeletePayment(record as Payment)"
                     >
-                      <AButton danger ghost size="small">
-                        <Trash2 :size="14" />
-                        删除
-                      </AButton>
-                    </APopconfirm>
+                      <span>
+                        <APopconfirm
+                          :disabled="!!(record as Payment).refund_count"
+                          description="删除后订单已付金额与支付状态将自动重算。"
+                          title="删除该支付记录？"
+                          @confirm="handleDeletePayment(record as Payment)"
+                        >
+                          <AButton
+                            danger
+                            ghost
+                            size="small"
+                            :disabled="!!(record as Payment).refund_count"
+                          >
+                            <Trash2 :size="14" />
+                            删除
+                          </AButton>
+                        </APopconfirm>
+                      </span>
+                    </ATooltip>
                   </div>
                 </template>
               </template>

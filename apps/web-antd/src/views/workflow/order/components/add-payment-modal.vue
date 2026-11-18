@@ -52,6 +52,12 @@ function formatAmount(value: null | number | string | undefined) {
 const orderId = ref<number>(0);
 const onCreated = ref<(() => Promise<void> | void) | null>(null);
 const payments = ref<Payment[]>([]);
+/** 订单是否已付清（由父页传入；已付清时只能登记退款） */
+const settled = ref(false);
+/** 订单总额（由父页传入；<= 0 或缺省时不设收款上限，避免误锁） */
+const totalAmount = ref(0);
+/** 订单已付金额（由父页传入） */
+const paidAmount = ref(0);
 
 const form = reactive({
   amount: undefined as number | undefined,
@@ -97,6 +103,12 @@ const availableAmount = computed(() =>
   selectedParent.value ? availableOf(selectedParent.value) : 0,
 );
 
+/** 剩余应收：收款金额上限，与退款模式的「可退余额」同构 */
+const remainingAmount = computed(() => {
+  if (!totalAmount.value) return;
+  return Math.max(0, totalAmount.value - paidAmount.value);
+});
+
 const [ConfirmModal, confirmApi] = useVbenModal({
   connectedComponent: HitlConfirmModal,
 });
@@ -111,6 +123,17 @@ const [Modal, modalApi] = useVbenModal({
     if (!form.amount || form.amount <= 0) {
       message.warning(
         isRefund.value ? '请输入大于 0 的退款金额' : '请输入大于 0 的支付金额',
+      );
+      return;
+    }
+    // 收款上限与退款同构：输入框已用 max 卡住，这里兜住粘贴／精度边界
+    if (
+      !isRefund.value &&
+      remainingAmount.value !== undefined &&
+      form.amount > remainingAmount.value
+    ) {
+      message.warning(
+        `收款金额不能超过剩余应收 ${formatAmount(remainingAmount.value)}`,
       );
       return;
     }
@@ -155,12 +178,19 @@ const [Modal, modalApi] = useVbenModal({
     const data = modalApi.getData<{
       onCreated?: () => Promise<void> | void;
       orderId?: number;
+      paidAmount?: number;
       payments?: Payment[];
+      settled?: boolean;
+      totalAmount?: number;
     }>();
     orderId.value = Number(data?.orderId ?? 0);
     onCreated.value = data?.onCreated ?? null;
     payments.value = data?.payments ?? [];
-    form.recordType = 'pay';
+    settled.value = data?.settled ?? false;
+    totalAmount.value = Number(data?.totalAmount ?? 0);
+    paidAmount.value = Number(data?.paidAmount ?? 0);
+    // 已付清订单只能登记退款，直接落到退款模式，避免用户白填一遍收款
+    form.recordType = settled.value ? 'refund' : 'pay';
     form.amount = undefined;
     form.payment_method = 'WC';
     form.refund_of = undefined;
@@ -200,9 +230,12 @@ async function doCreatePayment() {
     <AForm class="mt-4" layout="vertical">
       <AFormItem label="记录类型" required>
         <ARadioGroup v-model:value="form.recordType">
-          <ARadioButton value="pay">收款</ARadioButton>
+          <ARadioButton value="pay" :disabled="settled">收款</ARadioButton>
           <ARadioButton value="refund">退款</ARadioButton>
         </ARadioGroup>
+        <div v-if="settled" class="mt-1 text-xs text-muted-foreground">
+          订单已付清，不能再记录收款。
+        </div>
       </AFormItem>
 
       <AFormItem v-if="isRefund" label="对应原支付记录" required>
@@ -229,7 +262,7 @@ async function doCreatePayment() {
       <AFormItem :label="isRefund ? '退款金额（元）' : '支付金额（元）'" required>
         <AInputNumber
           v-model:value="form.amount"
-          :max="isRefund ? availableAmount : undefined"
+          :max="isRefund ? availableAmount : remainingAmount"
           :min="0.01"
           :precision="2"
           addon-before="¥"
