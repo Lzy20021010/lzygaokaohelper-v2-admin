@@ -119,8 +119,8 @@ const SCHOOL_LEVEL_OPTIONS = computed(() => filterOptions.value?.levels ?? []);
 const CANDIDATE_CATEGORY_OPTIONS = computed(() =>
   (filterOptions.value?.candidate_categories ?? []).map((x) => ({ label: x, value: x })),
 );
-// 分析请求固定批次码：按 BE-W16-1 §4.6，当前只开放专科批（BATCH_UG_ENABLED=False），非 JC 会 400
-const BATCH_CODE = 'JC';
+// 分析请求固定批次码：按 BE-W16-1 §4.6，当前只开放专科批（BATCH_UG_ENABLED=False），非 ZK 会 400
+const BATCH_CODE = 'ZK';
 
 /** 职业目标读兼容：旧档案是单值字符串（或 null），新契约是数组；写一律数组 */
 function asCareerList(v: unknown): string[] {
