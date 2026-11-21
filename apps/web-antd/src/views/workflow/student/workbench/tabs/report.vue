@@ -91,7 +91,7 @@ async function load() {
 }
 
 // 🔴 切换方案或类型都重新请求
-watch([planId, reportType], () => void load());
+watch([planId, reportType], () => void load(), { immediate: true });
 
 function handleRegenerate() {
   if (planId.value == null) return;
