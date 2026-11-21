@@ -11,7 +11,7 @@ export const overridesPreferences = defineOverridesPreferences({
     layout: 'header-sidebar-nav',
     enableCheckUpdates: false,
     enablePreferences: false,
-    defaultHomePath: '/workspace',
+    defaultHomePath: '/dashboard',
   },
   breadcrumb: {
     showHome: true,

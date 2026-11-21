@@ -1,42 +1,16 @@
 <script setup lang="ts">
-import type { EchartsUIType } from '@vben/plugins/echarts';
-
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import dayjs from 'dayjs';
 import { Page } from '@vben/common-ui';
-import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 import { useUserStore } from '@vben/stores';
 
-import {
-  getAnalysisRecords,
-  type AnalysisRecord,
-} from '#/api/ai_analysis/records';
-import { getExamParamList } from '#/api/workflow/exam-param';
-import { getStudentListPage, type Student } from '#/api/workflow/student';
-import { describeLoadError } from '#/utils/load-error';
+import { getDashboardSummary, type DashboardSummary } from '#/api/dashboard';
 import { getDisplayName } from '#/utils/user-profile';
 
-/**
- * 仪表盘（真实数据，工作台 + 分析页合并单页）
- * 上：问候、角色降级提示、三张指标卡；下：2×2 四图。
- * API 调用次数与参数保持原两页不变：考生 page_size=1 与 100 各一次、
- * 考情参数一次、分析记录一次。
- */
 const userStore = useUserStore();
 const router = useRouter();
-
-// ===== 角色判定（AS 无业务管理权限，仅保留问候与降级提示） =====
-const info: any = (userStore.userInfo as any)?.data ?? userStore.userInfo;
-const roles: string[] =
-  Array.isArray(info?.groups) && info.groups.length > 0
-    ? info.groups
-    : info?.role
-      ? [info.role]
-      : [];
-const isSA = !!info?.is_superuser;
-const isAS = !isSA && roles.length === 1 && roles.includes('AS');
 
 // ===== 问候区 =====
 const hour = new Date().getHours();
@@ -51,297 +25,245 @@ function greetingText(): string {
 const today = dayjs().format('YYYY-MM-DD');
 const username = computed(() => getDisplayName(userStore));
 
-// ===== 数字卡 =====
-const studentCount = ref<number>(0);
-const needMarkCount = ref<number>(0);
-const autoCount = ref<number>(0);
-const statCards = computed(() => [
-  { title: '我的考生', to: '/workflow/students', value: studentCount.value },
-  { title: '待审定参数', to: '/workflow/exam-params', value: needMarkCount.value },
-  { title: '待产生参数', to: '/workflow/exam-params', value: autoCount.value },
-]);
+// ===== 汇总数据 =====
+const summary = ref<DashboardSummary | null>(null);
 
-// 数据源加载失败页面内持久标注（不弹 toast，失败可回看）
-const loadErrors = ref<string[]>([]);
-function pushLoadError(e: any, what: string) {
-  const msg = describeLoadError(e, what);
-  if (!loadErrors.value.includes(msg)) loadErrors.value.push(msg);
-}
-
-function go(path: string) {
-  router.push(path).catch(() => undefined);
-}
-
-// ===== 分析页四图 =====
-const examTypeRef = ref<EchartsUIType>();
-const candidateRef = ref<EchartsUIType>();
-const trendRef = ref<EchartsUIType>();
-const strategyRef = ref<EchartsUIType>();
-const { renderEcharts: renderExamType } = useEcharts(examTypeRef);
-const { renderEcharts: renderCandidate } = useEcharts(candidateRef);
-const { renderEcharts: renderTrend } = useEcharts(trendRef);
-const { renderEcharts: renderStrategy } = useEcharts(strategyRef);
-
-const examTypeEmpty = ref(false);
-const candidateEmpty = ref(false);
-const trendEmpty = ref(false);
-const strategyEmpty = ref(false);
-const truncated = ref(false);
-const recordsTruncated = ref(false);
-
-function countBy<T>(list: T[], pick: (item: T) => string): Record<string, number> {
-  const map: Record<string, number> = {};
-  for (const item of list) {
-    const key = pick(item);
-    if (!key) continue;
-    map[key] = (map[key] ?? 0) + 1;
-  }
-  return map;
-}
-
-/** 工作台指标 */
 onMounted(async () => {
-  if (isAS) return;
   try {
-    const sp = await getStudentListPage({ page: 1, page_size: 1 });
-    studentCount.value = sp?.count ?? 0;
-  } catch (e: any) {
-    studentCount.value = 0;
-    pushLoadError(e, '考生总数');
-  }
-  try {
-    const ep = await getExamParamList({});
-    const combos = ep?.combos ?? [];
-    needMarkCount.value = combos.reduce(
-      (sum, combo) => sum + (combo.n_needs_mark ?? 0),
-      0,
-    );
-    autoCount.value = combos.reduce((sum, combo) => sum + (combo.n_auto ?? 0), 0);
-  } catch (e: any) {
-    needMarkCount.value = 0;
-    autoCount.value = 0;
-    pushLoadError(e, '考情参数');
+    summary.value = await getDashboardSummary();
+  } catch {
+    summary.value = null;
   }
 });
 
-/** 分析页四图 */
-onMounted(async () => {
-  let students: Student[] = [];
-  try {
-    const sp = await getStudentListPage({ page: 1, page_size: 100 });
-    students = sp?.data ?? [];
-  } catch (e: any) {
-    students = [];
-    pushLoadError(e, '考生列表');
-  }
-  if (students.length >= 100) {
-    truncated.value = true; // 🔴 统计基于前 100 条，页面底部标注
-  }
+const isAvailable = computed(() => summary.value?.available === true);
 
-  let records: AnalysisRecord[] = [];
-  try {
-    const ar = await getAnalysisRecords({ page: 1, page_size: 100 });
-    records = ar?.rows ?? [];
-    if ((ar?.total ?? 0) > records.length) {
-      recordsTruncated.value = true; // 🔴 统计基于前 100 条记录，页面底部标注
-    }
-  } catch (e: any) {
-    records = [];
-    pushLoadError(e, '分析记录');
-  }
-
-  // 1) 考生考试类型分布（饼图）
-  const examMap = countBy(students, (s) => {
-    const anyS = s as any;
-    return anyS.exam_type_display ?? anyS.exam_type ?? '未知';
-  });
-  const examLabels = Object.keys(examMap);
-  if (examLabels.length === 0) {
-    examTypeEmpty.value = true;
-  } else {
-    renderExamType({
-      tooltip: { trigger: 'item' },
-      legend: { bottom: 0 },
-      series: [
-        {
-          center: ['50%', '50%'],
-          data: examLabels.map((k) => ({ name: k, value: examMap[k] })),
-          label: { show: true, formatter: '{b}: {c}' },
-          radius: '65%',
-          type: 'pie',
-        },
-      ],
-    });
-  }
-
-  // 2) 考生类别分布（横向柱图）
-  const candMap = countBy(students, (s) => {
-    const anyS = s as any;
-    return anyS.candidate_type_display ?? anyS.candidate_type ?? '未知';
-  });
-  const candLabels = Object.keys(candMap);
-  if (candLabels.length === 0) {
-    candidateEmpty.value = true;
-  } else {
-    renderCandidate({
-      grid: { bottom: '3%', containLabel: true, left: '3%', right: '4%' },
-      series: [
-        {
-          data: candLabels.map((k) => candMap[k]),
-          itemStyle: { color: '#5ab1ef' },
-          label: { show: true, position: 'right' },
-          type: 'bar',
-        },
-      ],
-      tooltip: { axisPointer: { type: 'shadow' }, trigger: 'axis' },
-      xAxis: { type: 'value' },
-      yAxis: { data: candLabels, type: 'category' },
-    });
-  }
-
-  // 3) 分析活动趋势（折线图，按日期升序）
-  const dateMap = countBy(records, (r) =>
-    (r.analysis_time || '').slice(0, 10),
-  );
-  const dates = Object.keys(dateMap).sort();
-  if (dates.length === 0) {
-    trendEmpty.value = true;
-  } else {
-    renderTrend({
-      areaStyle: {},
-      series: [
-        {
-          areaStyle: {},
-          data: dates.map((d) => dateMap[d]),
-          itemStyle: { color: '#019680' },
-          smooth: true,
-          type: 'line',
-        },
-      ],
-      tooltip: { trigger: 'axis' },
-      xAxis: { data: dates, type: 'category' },
-      yAxis: { minInterval: 1, type: 'value' },
-    });
-  }
-
-  // 4) 抽取策略分布（饼图，无值归「未知」）
-  const stratMap = countBy(records, (r) => r.strategy || '未知');
-  const stratLabels = Object.keys(stratMap);
-  if (stratLabels.length === 0) {
-    strategyEmpty.value = true;
-  } else {
-    renderStrategy({
-      tooltip: { trigger: 'item' },
-      legend: { bottom: 0 },
-      series: [
-        {
-          center: ['50%', '50%'],
-          data: stratLabels.map((k) => ({ name: k, value: stratMap[k] })),
-          label: { show: true, formatter: '{b}: {c}' },
-          radius: '65%',
-          type: 'pie',
-        },
-      ],
-    });
-  }
+const metricCards = computed(() => {
+  const m = summary.value?.metrics;
+  return [
+    { title: '我的考生', value: m ? m.student_count : null },
+    { title: '待跟进', value: m ? m.follow_up_count : null },
+    { title: '已出终稿', value: m ? m.final_plan_count : null },
+  ];
 });
+
+const stageOverview = computed(() =>
+  isAvailable.value ? (summary.value?.stage_overview ?? []) : [],
+);
+const students = computed(() =>
+  isAvailable.value ? (summary.value?.students ?? []) : [],
+);
+const revenue = computed(() =>
+  isAvailable.value ? (summary.value?.revenue ?? null) : null,
+);
+const admissions = computed(() =>
+  isAvailable.value ? (summary.value?.admissions ?? []) : [],
+);
+const recentPlans = computed(() =>
+  isAvailable.value ? (summary.value?.recent_plans ?? []) : [],
+);
+
+const revenueItems = computed(() => {
+  const r = revenue.value;
+  return r
+    ? [
+        { label: '服务订单', value: r.order_count },
+        { label: '已付清', value: r.paid_order_count },
+        { label: '收款笔数', value: r.income_count },
+        { label: '退款笔数', value: r.refund_count },
+      ]
+    : [];
+});
+
+function fmtNumber(v: number | null | undefined): string {
+  return v === null || v === undefined ? '—' : String(v);
+}
+function fmtText(v: string | null | undefined): string {
+  return v ? v : '—';
+}
+function fmtDate(v: string | null | undefined): string {
+  return v ? v.slice(0, 10) : '—';
+}
+function examTypeLabel(v: string): string {
+  if (v === 'GK') return '普通高考';
+  if (v === 'VE') return '高职分类';
+  return '—';
+}
+function planTypeLabel(v: string): string {
+  if (v === 'CS') return '咨询方案';
+  if (v === 'SD') return '自主方案';
+  return '—';
+}
+function openStudents() {
+  router.push('/workflow/students').catch(() => undefined);
+}
+function openStudent(id: number) {
+  router.push(`/workflow/students/${id}/workbench`).catch(() => undefined);
+}
 </script>
 
 <template>
-  <Page
-    content-class="p-6"
-    description="考生与分析的完整概览"
-    title="仪表盘"
-  >
-    <!-- 加载失败持久提示 -->
-    <div
-      v-if="loadErrors.length"
-      data-testid="load-error-bar"
-      class="mb-4 rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-    >
-      <div v-for="(m, i) in loadErrors" :key="i">{{ m }}</div>
-    </div>
-
+  <Page content-class="p-6">
     <!-- 问候区 -->
     <div class="rounded-lg border border-border bg-card p-5">
       <p class="text-base font-semibold">
         {{ greetingText() }}，{{ username }} · 今天是 {{ today }}
       </p>
-      <p class="mt-1 text-sm text-muted-foreground">
-        Lzy 高招咨询业务智能平台
-      </p>
     </div>
 
-    <!-- AS 降级提示 -->
+    <!-- 指标卡 -->
     <div
-      v-if="isAS"
-      class="mt-4 rounded-lg bg-primary/10 p-4 text-sm text-primary"
+      v-if="summary?.available !== false"
+      class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3"
     >
-      当前角色无业务管理权限
-    </div>
-
-    <!-- 三张数字卡 -->
-    <div v-else class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-      <div
-        v-for="c in statCards"
+      <button
+        v-for="c in metricCards"
         :key="c.title"
-        class="cursor-pointer rounded-lg border border-border bg-card p-5 transition-colors hover:border-primary/40"
-        @click="go(c.to)"
+        type="button"
+        class="cursor-pointer rounded-lg border border-border bg-card p-5 text-left transition-colors hover:border-primary/40"
+        @click="openStudents"
       >
         <div class="text-sm text-muted-foreground">{{ c.title }}</div>
-        <div class="mt-1 text-xl font-semibold tabular-nums">{{ c.value }}</div>
-      </div>
+        <div class="mt-1 text-xl font-semibold tabular-nums">
+          {{ fmtNumber(c.value) }}
+        </div>
+      </button>
     </div>
 
-    <!-- 数据分析 -->
-    <h2 class="mt-6 mb-3 text-base font-semibold">数据分析</h2>
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <div class="rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-3 text-base font-semibold">考生考试类型分布</h2>
-        <EchartsUI v-if="!examTypeEmpty" ref="examTypeRef" />
+    <!-- 服务阶段概览 -->
+    <section v-if="stageOverview.length" class="mt-6">
+      <h2 class="mb-3 text-base font-semibold">服务阶段概览</h2>
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-7">
         <div
-          v-else
-          class="flex h-[300px] items-center justify-center text-muted-foreground"
+          v-for="s in stageOverview"
+          :key="s.key"
+          class="rounded-lg border border-border bg-card p-3"
         >
-          暂无数据
+          <div class="text-xl font-semibold tabular-nums">
+            {{ fmtNumber(s.count) }}
+          </div>
+          <div class="mt-1 text-xs text-muted-foreground">{{ s.label }}</div>
         </div>
       </div>
-      <div class="rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-3 text-base font-semibold">考生类别分布</h2>
-        <EchartsUI v-if="!candidateEmpty" ref="candidateRef" />
-        <div
-          v-else
-          class="flex h-[300px] items-center justify-center text-muted-foreground"
+    </section>
+
+    <!-- 考生服务进度 -->
+    <section v-if="students.length" class="mt-6">
+      <h2 class="mb-3 text-base font-semibold">考生服务进度</h2>
+      <div class="space-y-3">
+        <button
+          v-for="s in students"
+          :key="s.id"
+          type="button"
+          class="flex w-full flex-col gap-3 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 md:flex-row md:items-center md:justify-between"
+          @click="openStudent(s.id)"
         >
-          暂无数据
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-medium">{{ fmtText(s.name) }}</span>
+            <span
+              class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
+            >
+              {{ examTypeLabel(s.exam_type) }}
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-1">
+              <template v-for="(st, si) in s.stages" :key="st.key">
+                <span
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs"
+                  :class="
+                    st.done
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-muted text-muted-foreground'
+                  "
+                >
+                  {{ st.done ? '✓' : si + 1 }}
+                </span>
+                <span
+                  v-if="si < s.stages.length - 1"
+                  class="h-0.5 w-3"
+                  :class="st.done ? 'bg-primary' : 'bg-border'"
+                ></span>
+              </template>
+            </div>
+            <span v-if="s.next_label" class="text-xs text-muted-foreground">
+              下一步：{{ s.next_label }}
+            </span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- 回款与服务订单 -->
+    <section v-if="revenue" class="mt-6">
+      <h2 class="mb-3 text-base font-semibold">回款与服务订单</h2>
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div
+          v-for="r in revenueItems"
+          :key="r.label"
+          class="rounded-lg border border-border bg-card p-4"
+        >
+          <div class="text-sm text-muted-foreground">{{ r.label }}</div>
+          <div class="mt-1 text-xl font-semibold tabular-nums">
+            {{ fmtNumber(r.value) }}
+          </div>
         </div>
       </div>
-      <div class="rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-3 text-base font-semibold">分析活动趋势</h2>
-        <EchartsUI v-if="!trendEmpty" ref="trendRef" />
-        <div
-          v-else
-          class="flex h-[300px] items-center justify-center text-muted-foreground"
+    </section>
+
+    <!-- 录取成果 -->
+    <section v-if="admissions.length" class="mt-6">
+      <h2 class="mb-3 text-base font-semibold">录取成果</h2>
+      <div class="space-y-3">
+        <button
+          v-for="(a, i) in admissions"
+          :key="`${a.student_id}-${i}`"
+          type="button"
+          class="flex w-full flex-col gap-1 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 md:flex-row md:items-center md:justify-between"
+          @click="openStudent(a.student_id)"
         >
-          暂无数据
-        </div>
+          <span class="text-sm font-medium">{{ fmtText(a.student_name) }}</span>
+          <span class="text-sm text-muted-foreground">
+            {{ fmtText(a.school) }} · {{ fmtText(a.major) }}
+          </span>
+        </button>
       </div>
-      <div class="rounded-lg border border-border bg-card p-5">
-        <h2 class="mb-3 text-base font-semibold">抽取策略分布</h2>
-        <EchartsUI v-if="!strategyEmpty" ref="strategyRef" />
-        <div
-          v-else
-          class="flex h-[300px] items-center justify-center text-muted-foreground"
+    </section>
+
+    <!-- 最近方案 -->
+    <section v-if="recentPlans.length" class="mt-6">
+      <h2 class="mb-3 text-base font-semibold">最近方案</h2>
+      <div class="space-y-3">
+        <button
+          v-for="p in recentPlans"
+          :key="p.id"
+          type="button"
+          class="flex w-full flex-col gap-2 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 md:flex-row md:items-center md:justify-between"
+          @click="openStudent(p.student_id)"
         >
-          暂无数据
-        </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-sm font-medium">{{ fmtText(p.student_name) }}</span>
+            <span class="text-sm text-muted-foreground">
+              {{ planTypeLabel(p.type) }}
+            </span>
+            <span
+              v-if="p.is_final"
+              class="rounded border border-primary/40 px-1.5 py-0.5 text-xs text-primary"
+            >
+              终稿
+            </span>
+            <span
+              v-if="p.exported"
+              class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
+            >
+              已交付
+            </span>
+          </div>
+          <span class="text-xs text-muted-foreground">
+            {{ fmtDate(p.updated_at) }}
+          </span>
+        </button>
       </div>
-    </div>
-    <p v-if="truncated" class="mt-3 text-xs text-muted-foreground">
-      统计基于最近 100 条考生
-    </p>
-    <p v-if="recordsTruncated" class="mt-1 text-xs text-muted-foreground">
-      统计基于最近 100 条分析记录
-    </p>
+    </section>
   </Page>
 </template>
