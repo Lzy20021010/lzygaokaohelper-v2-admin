@@ -284,35 +284,41 @@ function openStudent(id: number) {
           class="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
           @click="openStudent(p.student_id)"
         >
-          <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <span class="text-sm font-medium">{{ fmtText(p.student_name) }}</span>
-            <div
-              v-for="it in studentInfoItems(p)"
-              :key="it.k"
-              class="flex flex-col leading-tight whitespace-nowrap"
-            >
-              <span class="text-xs text-muted-foreground">{{ it.k }}</span>
-              <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
+          <div class="grid grid-cols-1 items-center gap-2 md:grid-cols-3">
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <span class="text-sm font-medium">{{ fmtText(p.student_name) }}</span>
+              <div
+                v-for="it in studentInfoItems(p)"
+                :key="it.k"
+                class="flex flex-col leading-tight whitespace-nowrap"
+              >
+                <span class="text-xs text-muted-foreground">{{ it.k }}</span>
+                <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
+              </div>
             </div>
-            <span class="text-sm font-medium">{{ fmtText(p.name) }}</span>
-            <span class="text-sm text-muted-foreground">
-              {{ planTypeLabel(p.type) }}
-            </span>
-            <span
-              v-if="p.is_final"
-              class="rounded border border-primary/40 px-1.5 py-0.5 text-xs text-primary"
-            >
-              终稿
-            </span>
-            <span
-              v-if="p.exported"
-              class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
-            >
-              已交付
-            </span>
-            <span class="ml-auto text-xs text-muted-foreground">
-              {{ fmtDate(p.updated_at) }}
-            </span>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <span class="text-sm font-medium">{{ fmtText(p.name) }}</span>
+              <span class="text-sm text-muted-foreground">
+                {{ planTypeLabel(p.type) }}
+              </span>
+              <span
+                v-if="p.is_final"
+                class="rounded border border-primary/40 px-1.5 py-0.5 text-xs text-primary"
+              >
+                终稿
+              </span>
+              <span
+                v-if="p.exported"
+                class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
+              >
+                已交付
+              </span>
+            </div>
+            <div class="flex items-center justify-end">
+              <span class="text-xs text-muted-foreground">
+                {{ fmtDate(p.updated_at) }}
+              </span>
+            </div>
           </div>
         </button>
       </div>
