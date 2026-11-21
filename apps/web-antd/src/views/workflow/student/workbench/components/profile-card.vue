@@ -5,7 +5,10 @@ import { computed } from 'vue';
 
 import { Tag as ATag } from 'ant-design-vue';
 
+import { useUserStore } from '@vben/stores';
+
 import { EXAM_TYPE_OPTIONS, getEnumLabel } from '#/api/workflow/student';
+import { getUserRoles as readUserRoles } from '#/utils/user-profile';
 
 // 候选类别枚举映射（本文件内补充，不新建文件）
 const CANDIDATE_TYPE_OPTIONS = [
@@ -15,6 +18,9 @@ const CANDIDATE_TYPE_OPTIONS = [
 ];
 
 const props = defineProps<{ student: null | Student }>();
+
+const userStore = useUserStore();
+const isCs = computed(() => readUserRoles(userStore).includes('CS'));
 
 const examTypeLabel = computed(() =>
   props.student ? getEnumLabel(EXAM_TYPE_OPTIONS, props.student.exam_type) : '-',
@@ -55,7 +61,7 @@ const items = computed(() => {
   ];
   if (isVeGs.value) list.push({ k: '等位分', v: fmt(s.manual_eq_score) });
   // 咨询师显示用户名；consultant_name 由后端返回（consultant 为 null 时该字段为 null）
-  list.push({ k: '咨询师', v: s.consultant_name || DASH });
+  if (!isCs.value) list.push({ k: '咨询师', v: s.consultant_name || DASH });
   return list;
 });
 </script>

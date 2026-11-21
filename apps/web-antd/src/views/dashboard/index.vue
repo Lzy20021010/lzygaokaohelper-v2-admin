@@ -7,7 +7,7 @@ import { Page } from '@vben/common-ui';
 import { useUserStore } from '@vben/stores';
 
 import { getDashboardSummary, type DashboardSummary } from '#/api/dashboard';
-import { getDisplayName } from '#/utils/user-profile';
+import { getDisplayName, getUserRoles as readUserRoles } from '#/utils/user-profile';
 
 const userStore = useUserStore();
 const router = useRouter();
@@ -24,6 +24,7 @@ function greetingText(): string {
 }
 const today = dayjs().format('YYYY-MM-DD');
 const username = computed(() => getDisplayName(userStore));
+const isCs = computed(() => readUserRoles(userStore).includes('CS'));
 
 // ===== 汇总数据 =====
 const summary = ref<DashboardSummary | null>(null);
@@ -136,7 +137,9 @@ function studentInfoItems(row: StudentInfoRow): Array<{ k: string; v: string }> 
   if (row.exam_type === 'VE' && row.candidate_type === 'GS') {
     list.push({ k: '等位分', v: fmt(row.manual_eq_score) });
   }
-  list.push({ k: '咨询师', v: row.consultant_name || '—' });
+  if (!isCs.value) {
+    list.push({ k: '咨询师', v: row.consultant_name || '—' });
+  }
   return list;
 }
 
@@ -197,9 +200,7 @@ function openStudent(id: number) {
               <span class="text-xs text-muted-foreground">{{ it.k }}</span>
               <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
             </div>
-          </div>
-          <div class="mt-2 flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-1">
+            <div class="ml-auto flex items-center gap-1">
               <template v-for="(st, si) in s.stages" :key="st.key">
                 <span
                   class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs"
@@ -256,9 +257,6 @@ function openStudent(id: number) {
         >
           <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
             <span class="text-sm font-medium">{{ fmtText(a.student_name) }}</span>
-            <span class="text-sm text-muted-foreground">
-              {{ fmtText(a.school) }} · {{ fmtText(a.major) }}
-            </span>
             <div
               v-for="it in studentInfoItems(a)"
               :key="it.k"
@@ -267,6 +265,9 @@ function openStudent(id: number) {
               <span class="text-xs text-muted-foreground">{{ it.k }}</span>
               <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
             </div>
+            <span class="ml-auto text-sm text-muted-foreground">
+              {{ fmtText(a.school) }} · {{ fmtText(a.major) }}
+            </span>
           </div>
         </button>
       </div>
@@ -309,7 +310,7 @@ function openStudent(id: number) {
             >
               已交付
             </span>
-            <span class="text-xs text-muted-foreground">
+            <span class="ml-auto text-xs text-muted-foreground">
               {{ fmtDate(p.updated_at) }}
             </span>
           </div>
