@@ -38,15 +38,6 @@ onMounted(async () => {
 
 const isAvailable = computed(() => summary.value?.available === true);
 
-const metricCards = computed(() => {
-  const m = summary.value?.metrics;
-  return [
-    { title: '我的考生', value: m ? m.student_count : null },
-    { title: '待跟进', value: m ? m.follow_up_count : null },
-    { title: '已出终稿', value: m ? m.final_plan_count : null },
-  ];
-});
-
 const stageOverview = computed(() =>
   isAvailable.value ? (summary.value?.stage_overview ?? []) : [],
 );
@@ -75,8 +66,32 @@ const revenueItems = computed(() => {
     : [];
 });
 
-function fmtNumber(v: number | null | undefined): string {
-  return v === null || v === undefined ? '—' : String(v);
+// ===== 信息条 =====
+const CANDIDATE_TYPE_MAP: Record<string, string> = {
+  GS: '面向高中生类',
+  LS: '历史组',
+  WL: '物理组',
+};
+const SUBJECT_MAP: Record<string, string> = {
+  BI: '生物',
+  CH: '化学',
+  GE: '地理',
+  PO: '政治',
+};
+
+interface StudentInfoRow {
+  admission_year: number | null;
+  exam_type: string;
+  candidate_type: string | null;
+  optional_subjects: string | null;
+  score: string | null;
+  rank: string | null;
+  manual_eq_score: string | null;
+  consultant_name: string | null;
+}
+
+function fmt(v: unknown): string {
+  return v === null || v === undefined || v === '' ? '—' : String(v);
 }
 function fmtText(v: string | null | undefined): string {
   return v ? v : '—';
@@ -94,9 +109,37 @@ function planTypeLabel(v: string): string {
   if (v === 'SD') return '自主方案';
   return '—';
 }
-function openStudents() {
-  router.push('/workflow/students').catch(() => undefined);
+function candidateTypeLabel(v: string | null): string {
+  if (!v) return '—';
+  return CANDIDATE_TYPE_MAP[v] ?? '—';
 }
+function optionalSubjectsText(raw: string | null): string {
+  if (!raw) return '—';
+  const text = raw
+    .split(/,\s*/)
+    .filter((c) => c.trim())
+    .map((c) => SUBJECT_MAP[c.trim()] || c.trim())
+    .join('、');
+  return text || '—';
+}
+function studentInfoItems(row: StudentInfoRow): Array<{ k: string; v: string }> {
+  const isVe = row.exam_type === 'VE';
+  const list: Array<{ k: string; v: string }> = [
+    { k: '届次', v: fmt(row.admission_year) },
+    { k: '考生类别', v: candidateTypeLabel(row.candidate_type) },
+    ...(isVe
+      ? []
+      : [{ k: '再选科目', v: optionalSubjectsText(row.optional_subjects) }]),
+    { k: '分数', v: fmt(row.score) },
+    { k: '位次', v: fmt(row.rank) },
+  ];
+  if (row.exam_type === 'VE' && row.candidate_type === 'GS') {
+    list.push({ k: '等位分', v: fmt(row.manual_eq_score) });
+  }
+  list.push({ k: '咨询师', v: row.consultant_name || '—' });
+  return list;
+}
+
 function openStudent(id: number) {
   router.push(`/workflow/students/${id}/workbench`).catch(() => undefined);
 }
@@ -111,36 +154,17 @@ function openStudent(id: number) {
       </p>
     </div>
 
-    <!-- 指标卡 -->
-    <div
-      v-if="summary?.available !== false"
-      class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3"
-    >
-      <button
-        v-for="c in metricCards"
-        :key="c.title"
-        type="button"
-        class="cursor-pointer rounded-lg border border-border bg-card p-5 text-left transition-colors hover:border-primary/40"
-        @click="openStudents"
-      >
-        <div class="text-sm text-muted-foreground">{{ c.title }}</div>
-        <div class="mt-1 text-xl font-semibold tabular-nums">
-          {{ fmtNumber(c.value) }}
-        </div>
-      </button>
-    </div>
-
-    <!-- 服务阶段概览 -->
+    <!-- 服务阶段：建档、付费、需求、初稿、终稿、交付、录取、已完成 -->
     <section v-if="stageOverview.length" class="mt-6">
       <h2 class="mb-3 text-base font-semibold">服务阶段概览</h2>
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-7">
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-8">
         <div
           v-for="s in stageOverview"
           :key="s.key"
           class="rounded-lg border border-border bg-card p-3"
         >
           <div class="text-xl font-semibold tabular-nums">
-            {{ fmtNumber(s.count) }}
+            {{ fmt(s.count) }}
           </div>
           <div class="mt-1 text-xs text-muted-foreground">{{ s.label }}</div>
         </div>
@@ -155,40 +179,52 @@ function openStudent(id: number) {
           v-for="s in students"
           :key="s.id"
           type="button"
-          class="flex w-full flex-col gap-3 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 md:flex-row md:items-center md:justify-between"
+          class="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
           @click="openStudent(s.id)"
         >
-          <div class="flex items-center gap-2">
-            <span class="text-sm font-medium">{{ fmtText(s.name) }}</span>
-            <span
-              class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
-            >
-              {{ examTypeLabel(s.exam_type) }}
-            </span>
-          </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-1">
-              <template v-for="(st, si) in s.stages" :key="st.key">
-                <span
-                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs"
-                  :class="
-                    st.done
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-muted text-muted-foreground'
-                  "
-                >
-                  {{ st.done ? '✓' : si + 1 }}
-                </span>
-                <span
-                  v-if="si < s.stages.length - 1"
-                  class="h-0.5 w-3"
-                  :class="st.done ? 'bg-primary' : 'bg-border'"
-                ></span>
-              </template>
+          <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium">{{ fmtText(s.name) }}</span>
+              <span
+                class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
+              >
+                {{ examTypeLabel(s.exam_type) }}
+              </span>
             </div>
-            <span v-if="s.next_label" class="text-xs text-muted-foreground">
-              下一步：{{ s.next_label }}
-            </span>
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center gap-1">
+                <template v-for="(st, si) in s.stages" :key="st.key">
+                  <span
+                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs"
+                    :class="
+                      st.done
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-muted text-muted-foreground'
+                    "
+                  >
+                    {{ st.done ? '✓' : si + 1 }}
+                  </span>
+                  <span
+                    v-if="si < s.stages.length - 1"
+                    class="h-0.5 w-3"
+                    :class="st.done ? 'bg-primary' : 'bg-border'"
+                  ></span>
+                </template>
+              </div>
+              <span v-if="s.next_label" class="text-xs text-muted-foreground">
+                下一步：{{ s.next_label }}
+              </span>
+            </div>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div
+              v-for="it in studentInfoItems(s)"
+              :key="it.k"
+              class="flex flex-col leading-tight whitespace-nowrap"
+            >
+              <span class="text-xs text-muted-foreground">{{ it.k }}</span>
+              <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
+            </div>
           </div>
         </button>
       </div>
@@ -205,7 +241,7 @@ function openStudent(id: number) {
         >
           <div class="text-sm text-muted-foreground">{{ r.label }}</div>
           <div class="mt-1 text-xl font-semibold tabular-nums">
-            {{ fmtNumber(r.value) }}
+            {{ fmt(r.value) }}
           </div>
         </div>
       </div>
@@ -219,13 +255,25 @@ function openStudent(id: number) {
           v-for="(a, i) in admissions"
           :key="`${a.student_id}-${i}`"
           type="button"
-          class="flex w-full flex-col gap-1 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 md:flex-row md:items-center md:justify-between"
+          class="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
           @click="openStudent(a.student_id)"
         >
-          <span class="text-sm font-medium">{{ fmtText(a.student_name) }}</span>
-          <span class="text-sm text-muted-foreground">
-            {{ fmtText(a.school) }} · {{ fmtText(a.major) }}
-          </span>
+          <div class="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
+            <span class="text-sm font-medium">{{ fmtText(a.student_name) }}</span>
+            <span class="text-sm text-muted-foreground">
+              {{ fmtText(a.school) }} · {{ fmtText(a.major) }}
+            </span>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div
+              v-for="it in studentInfoItems(a)"
+              :key="it.k"
+              class="flex flex-col leading-tight whitespace-nowrap"
+            >
+              <span class="text-xs text-muted-foreground">{{ it.k }}</span>
+              <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
+            </div>
+          </div>
         </button>
       </div>
     </section>
@@ -238,30 +286,43 @@ function openStudent(id: number) {
           v-for="p in recentPlans"
           :key="p.id"
           type="button"
-          class="flex w-full flex-col gap-2 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40 md:flex-row md:items-center md:justify-between"
+          class="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
           @click="openStudent(p.student_id)"
         >
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-medium">{{ fmtText(p.student_name) }}</span>
-            <span class="text-sm text-muted-foreground">
-              {{ planTypeLabel(p.type) }}
-            </span>
-            <span
-              v-if="p.is_final"
-              class="rounded border border-primary/40 px-1.5 py-0.5 text-xs text-primary"
-            >
-              终稿
-            </span>
-            <span
-              v-if="p.exported"
-              class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
-            >
-              已交付
+          <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-medium">{{ fmtText(p.student_name) }}</span>
+              <span class="text-sm font-medium">{{ fmtText(p.name) }}</span>
+              <span class="text-sm text-muted-foreground">
+                {{ planTypeLabel(p.type) }}
+              </span>
+              <span
+                v-if="p.is_final"
+                class="rounded border border-primary/40 px-1.5 py-0.5 text-xs text-primary"
+              >
+                终稿
+              </span>
+              <span
+                v-if="p.exported"
+                class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
+              >
+                已交付
+              </span>
+            </div>
+            <span class="text-xs text-muted-foreground">
+              {{ fmtDate(p.updated_at) }}
             </span>
           </div>
-          <span class="text-xs text-muted-foreground">
-            {{ fmtDate(p.updated_at) }}
-          </span>
+          <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div
+              v-for="it in studentInfoItems(p)"
+              :key="it.k"
+              class="flex flex-col leading-tight whitespace-nowrap"
+            >
+              <span class="text-xs text-muted-foreground">{{ it.k }}</span>
+              <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
+            </div>
+          </div>
         </button>
       </div>
     </section>
