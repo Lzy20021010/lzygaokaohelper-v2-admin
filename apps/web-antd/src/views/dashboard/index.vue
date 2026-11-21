@@ -182,41 +182,13 @@ function openStudent(id: number) {
           class="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
           @click="openStudent(s.id)"
         >
-          <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div class="flex items-center gap-2">
-              <span class="text-sm font-medium">{{ fmtText(s.name) }}</span>
-              <span
-                class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
-              >
-                {{ examTypeLabel(s.exam_type) }}
-              </span>
-            </div>
-            <div class="flex flex-wrap items-center gap-3">
-              <div class="flex items-center gap-1">
-                <template v-for="(st, si) in s.stages" :key="st.key">
-                  <span
-                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs"
-                    :class="
-                      st.done
-                        ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-border bg-muted text-muted-foreground'
-                    "
-                  >
-                    {{ st.done ? '✓' : si + 1 }}
-                  </span>
-                  <span
-                    v-if="si < s.stages.length - 1"
-                    class="h-0.5 w-3"
-                    :class="st.done ? 'bg-primary' : 'bg-border'"
-                  ></span>
-                </template>
-              </div>
-              <span v-if="s.next_label" class="text-xs text-muted-foreground">
-                下一步：{{ s.next_label }}
-              </span>
-            </div>
-          </div>
-          <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span class="text-sm font-medium">{{ fmtText(s.name) }}</span>
+            <span
+              class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
+            >
+              {{ examTypeLabel(s.exam_type) }}
+            </span>
             <div
               v-for="it in studentInfoItems(s)"
               :key="it.k"
@@ -225,6 +197,30 @@ function openStudent(id: number) {
               <span class="text-xs text-muted-foreground">{{ it.k }}</span>
               <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
             </div>
+          </div>
+          <div class="mt-2 flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-1">
+              <template v-for="(st, si) in s.stages" :key="st.key">
+                <span
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs"
+                  :class="
+                    st.done
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-muted text-muted-foreground'
+                  "
+                >
+                  {{ st.done ? '✓' : si + 1 }}
+                </span>
+                <span
+                  v-if="si < s.stages.length - 1"
+                  class="h-0.5 w-3"
+                  :class="st.done ? 'bg-primary' : 'bg-border'"
+                ></span>
+              </template>
+            </div>
+            <span v-if="s.next_label" class="text-xs text-muted-foreground">
+              下一步：{{ s.next_label }}
+            </span>
           </div>
         </button>
       </div>
@@ -258,13 +254,11 @@ function openStudent(id: number) {
           class="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
           @click="openStudent(a.student_id)"
         >
-          <div class="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
             <span class="text-sm font-medium">{{ fmtText(a.student_name) }}</span>
             <span class="text-sm text-muted-foreground">
               {{ fmtText(a.school) }} · {{ fmtText(a.major) }}
             </span>
-          </div>
-          <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
             <div
               v-for="it in studentInfoItems(a)"
               :key="it.k"
@@ -289,31 +283,8 @@ function openStudent(id: number) {
           class="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
           @click="openStudent(p.student_id)"
         >
-          <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium">{{ fmtText(p.student_name) }}</span>
-              <span class="text-sm font-medium">{{ fmtText(p.name) }}</span>
-              <span class="text-sm text-muted-foreground">
-                {{ planTypeLabel(p.type) }}
-              </span>
-              <span
-                v-if="p.is_final"
-                class="rounded border border-primary/40 px-1.5 py-0.5 text-xs text-primary"
-              >
-                终稿
-              </span>
-              <span
-                v-if="p.exported"
-                class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
-              >
-                已交付
-              </span>
-            </div>
-            <span class="text-xs text-muted-foreground">
-              {{ fmtDate(p.updated_at) }}
-            </span>
-          </div>
-          <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span class="text-sm font-medium">{{ fmtText(p.student_name) }}</span>
             <div
               v-for="it in studentInfoItems(p)"
               :key="it.k"
@@ -322,6 +293,25 @@ function openStudent(id: number) {
               <span class="text-xs text-muted-foreground">{{ it.k }}</span>
               <span class="text-sm font-semibold tabular-nums">{{ it.v }}</span>
             </div>
+            <span class="text-sm font-medium">{{ fmtText(p.name) }}</span>
+            <span class="text-sm text-muted-foreground">
+              {{ planTypeLabel(p.type) }}
+            </span>
+            <span
+              v-if="p.is_final"
+              class="rounded border border-primary/40 px-1.5 py-0.5 text-xs text-primary"
+            >
+              终稿
+            </span>
+            <span
+              v-if="p.exported"
+              class="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground"
+            >
+              已交付
+            </span>
+            <span class="text-xs text-muted-foreground">
+              {{ fmtDate(p.updated_at) }}
+            </span>
           </div>
         </button>
       </div>
