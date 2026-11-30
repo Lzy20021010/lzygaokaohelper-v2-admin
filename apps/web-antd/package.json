@@ -8,7 +8,6 @@
     "url": "git+https://github.com/vbenjs/vue-vben-admin.git",
     "directory": "apps/web-antd"
   },
-  "license": "MIT",
   "author": {
     "name": "vben",
     "email": "ann.vben@gmail.com",
